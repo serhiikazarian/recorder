@@ -77,4 +77,19 @@
     <string name="background_open">Open</string>
     <string name="background_done">Done</string>
     <string name="background_later">Later</string>
+    <string name="update_checking">Checking for updates…</string>
+    <string name="update_latest_title">You have the latest version</string>
+    <string name="update_latest_text">Recorder %1$s is the newest.</string>
+    <string name="update_available_title">Recorder %1$s is available</string>
+    <string name="update_available_text">You have %1$s. The update is about %2$d MB. It installs over this version and keeps your recordings.</string>
+    <string name="update_install">Update</string>
+    <string name="update_later">Later</string>
+    <string name="update_ok">OK</string>
+    <string name="update_downloading">Downloading Recorder %1$s…</string>
+    <string name="update_permission_title">Allow Recorder to install the update</string>
+    <string name="update_permission_text">Android asks this once. Turn on Allow from this source, then come back. The update installs right away.</string>
+    <string name="update_check_failed">Couldn’t check for updates</string>
+    <string name="update_download_failed">Couldn’t download the update</string>
+    <string name="update_install_failed">Couldn’t open the installer</string>
+    <string name="update_failed_text">Check your internet connection and try again.</string>
 </resources>

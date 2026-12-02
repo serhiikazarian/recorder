@@ -7,6 +7,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
+import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -20,6 +21,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import io.github.serhiikazarian.recorder.ui.BackgroundActions
 import io.github.serhiikazarian.recorder.ui.BackgroundSetupDialog
@@ -28,7 +30,14 @@ import io.github.serhiikazarian.recorder.ui.PlaybackUi
 import io.github.serhiikazarian.recorder.ui.RecorderActions
 import io.github.serhiikazarian.recorder.ui.RecorderScreen
 import io.github.serhiikazarian.recorder.ui.RecorderTheme
+import io.github.serhiikazarian.recorder.ui.UpdateActions
+import io.github.serhiikazarian.recorder.ui.UpdateDialog
+import io.github.serhiikazarian.recorder.ui.UpdateUi
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import java.io.File
 
 class MainActivity : ComponentActivity() {
 
@@ -36,6 +45,10 @@ class MainActivity : ComponentActivity() {
     private var showPermissionDialog by mutableStateOf(false)
     private var showBackgroundSetup by mutableStateOf(false)
     private var backgroundStatus by mutableStateOf(BackgroundStatus())
+    private var update by mutableStateOf<UpdateUi?>(null)
+    private var updateJob: Job? = null
+    /** Downloaded, waiting for the user to let Recorder install apps. */
+    private var pendingApk: File? = null
 
     private val permissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
@@ -90,6 +103,7 @@ class MainActivity : ComponentActivity() {
                         delete = viewModel::delete,
                         share = ::share,
                         openBackgroundSetup = { showBackgroundSetup = true },
+                        checkForUpdates = ::checkForUpdates,
                     )
                 }
 
@@ -128,6 +142,19 @@ class MainActivity : ComponentActivity() {
                     )
                 }
 
+                update?.let { shown ->
+                    UpdateDialog(
+                        state = shown,
+                        actions = remember {
+                            UpdateActions(
+                                update = ::downloadUpdate,
+                                allowInstall = { Updater.openInstallPermission(this) },
+                                cancel = ::closeUpdate,
+                            )
+                        },
+                    )
+                }
+
                 if (showPermissionDialog) {
                     MicPermissionDialog(
                         onDismiss = { showPermissionDialog = false },
@@ -160,6 +187,66 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         // Back from a settings screen: show what changed.
         backgroundStatus = BackgroundSetup.status(this)
+        // Back from allowing Recorder to install apps: carry on with the update.
+        val apk = pendingApk
+        if (apk != null && Updater.canInstall(this)) {
+            pendingApk = null
+            installUpdate(apk)
+        }
+    }
+
+    private fun checkForUpdates() {
+        updateJob?.cancel()
+        update = UpdateUi.Checking
+        updateJob = lifecycleScope.launch {
+            val installed = Updater.installedVersion(this@MainActivity)
+            update = try {
+                val release = Updater.check(this@MainActivity)
+                if (release != null) UpdateUi.Available(release, installed) else UpdateUi.UpToDate(installed)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "Update check failed", e)
+                UpdateUi.Failed(R.string.update_check_failed)
+            }
+        }
+    }
+
+    private fun downloadUpdate(release: Release) {
+        updateJob?.cancel()
+        update = UpdateUi.Downloading(release, 0f)
+        updateJob = lifecycleScope.launch {
+            val file = try {
+                Updater.download(this@MainActivity, release) { progress ->
+                    runOnUiThread {
+                        if (update is UpdateUi.Downloading) update = UpdateUi.Downloading(release, progress)
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "Update download failed", e)
+                update = UpdateUi.Failed(R.string.update_download_failed)
+                return@launch
+            }
+            if (Updater.canInstall(this@MainActivity)) {
+                installUpdate(file)
+            } else {
+                pendingApk = file
+                update = UpdateUi.NeedsPermission(release)
+            }
+        }
+    }
+
+    private fun installUpdate(file: File) {
+        update = if (Updater.install(this, file)) null else UpdateUi.Failed(R.string.update_install_failed)
+    }
+
+    private fun closeUpdate() {
+        updateJob?.cancel()
+        updateJob = null
+        pendingApk = null
+        update = null
     }
 
     /** The launcher shortcut and the widget (when permission is missing) arrive with ACTION_START. */
@@ -210,5 +297,6 @@ class MainActivity : ComponentActivity() {
 
     private companion object {
         const val KEY_ASKED_NOTIFICATIONS = "asked_notifications"
+        const val TAG = "MainActivity"
     }
 }

@@ -12,6 +12,11 @@
     <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
     <!-- Lets the app show the system "let it run in the background?" prompt. -->
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <!-- Check for updates: asks GitHub for the newest release and downloads it, only when
+         the user taps it. Nothing else goes online. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Hands the downloaded update to Android's installer. Android asks the user once. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <uses-feature
         android:name="android.hardware.microphone"
@@ -60,5 +65,16 @@
         <receiver
             android:name=".WidgetActionReceiver"
             android:exported="false" />
+
+        <!-- Shares the downloaded update with the installer, nothing else. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.files"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
     </application>
 </manifest>

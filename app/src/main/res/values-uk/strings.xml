@@ -81,4 +81,19 @@
     <string name="background_open">Відкрити</string>
     <string name="background_done">Готово</string>
     <string name="background_later">Пізніше</string>
+    <string name="update_checking">Перевіряємо оновлення…</string>
+    <string name="update_latest_title">У вас остання версія</string>
+    <string name="update_latest_text">Диктофон %1$s — найновіший.</string>
+    <string name="update_available_title">Доступний Диктофон %1$s</string>
+    <string name="update_available_text">У вас %1$s. Оновлення важить близько %2$d МБ. Воно встановиться поверх цієї версії й збереже ваші записи.</string>
+    <string name="update_install">Оновити</string>
+    <string name="update_later">Пізніше</string>
+    <string name="update_ok">Гаразд</string>
+    <string name="update_downloading">Завантажуємо Диктофон %1$s…</string>
+    <string name="update_permission_title">Дозвольте Диктофону встановити оновлення</string>
+    <string name="update_permission_text">Android питає про це один раз. Увімкніть «Дозволити з цього джерела» і поверніться. Оновлення встановиться одразу.</string>
+    <string name="update_check_failed">Не вдалося перевірити оновлення</string>
+    <string name="update_download_failed">Не вдалося завантажити оновлення</string>
+    <string name="update_install_failed">Не вдалося відкрити інсталятор</string>
+    <string name="update_failed_text">Перевірте підключення до інтернету й спробуйте ще раз.</string>
 </resources>

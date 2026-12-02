@@ -206,3 +206,14 @@ Built on the 1.4 branch (PR #7), which is built on 1.3 (PR #6): both must merge 
   costs nothing then. It is not what lets the widget start a recording (that is
   `QuickRecordActivity`); it only stops ColorOS's battery saver from closing a long
   screen-off recording.
+
+## 1.9 in-app updates (2 Dec 2026)
+
+- ⋮ > Check for updates runs `Updater.check` (GitHub `releases/latest` API, first `.apk` asset),
+  compares with the installed versionName numerically (`Updater.isNewer`, unit-tested),
+  then `UpdateDialog` shows Checking / Up to date / Available / Downloading / Needs permission / Failed.
+- Download goes to `cacheDir/updates/` (one file kept) and opens the system installer through a
+  `FileProvider` (`${applicationId}.files`, `xml/file_paths.xml`). If "install unknown apps" isn't
+  allowed yet, the app opens that setting and installs on return (`MainActivity.onResume`).
+- New permissions: INTERNET, REQUEST_INSTALL_PACKAGES. Serj chose **no automatic check**: the
+  app goes online only when the menu item is tapped.
