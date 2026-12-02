@@ -22,15 +22,10 @@
             android:gravity="center_vertical"
             android:orientation="vertical">
 
-            <TextView
-                android:id="@+id/widget_time_static"
-                style="@style/WidgetTime"
-                android:text="00:00" />
-
             <Chronometer
                 android:id="@+id/widget_time"
                 style="@style/WidgetTime"
-                android:visibility="gone" />
+                android:format="00:00" />
         </LinearLayout>
 
         <ImageButton

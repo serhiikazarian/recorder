@@ -10,7 +10,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.SystemClock
-import android.view.View
 import android.widget.RemoteViews
 
 /** The home-screen pill: a timer on the left, one record/stop button on the right. No text label. */
@@ -46,18 +45,9 @@ class RecorderWidget : AppWidgetProvider() {
 
                 is RecState.Active -> {
                     if (state.paused) {
-                        // A stopped Chronometer would recompute its text whenever the launcher
-                        // re-inflates the widget, so a frozen time is shown as plain text.
                         views.showStaticTime(formatClock(state.elapsedMs()))
                     } else {
-                        views.setViewVisibility(R.id.widget_time_static, View.GONE)
-                        views.setViewVisibility(R.id.widget_time, View.VISIBLE)
-                        views.setChronometer(
-                            R.id.widget_time,
-                            SystemClock.elapsedRealtime() - state.elapsedMs(),
-                            null,
-                            true,
-                        )
+                        views.showRunningTime(SystemClock.elapsedRealtime() - state.elapsedMs())
                     }
                     views.setImageViewResource(R.id.widget_button, R.drawable.widget_button_stop)
                     views.setContentDescription(R.id.widget_button, context.getString(R.string.action_stop))
@@ -99,11 +89,27 @@ class RecorderWidget : AppWidgetProvider() {
                 )
             }
 
+        /*
+         * The time is one Chronometer, always visible, so nothing is swapped or re-laid out
+         * when recording starts, pauses or stops. RemoteViews actions run in the order they
+         * are added, and setBase() redraws the text with whatever format is set at that
+         * moment, so the format always goes first.
+         */
+
+        /** A ticking clock counting from [base] (an [SystemClock.elapsedRealtime] value). */
+        private fun RemoteViews.showRunningTime(base: Long) {
+            setString(R.id.widget_time, "setFormat", null)
+            setChronometer(R.id.widget_time, base, null, true)
+        }
+
+        /**
+         * A frozen time. The text is the format itself (it has no %s), so the clock reads
+         * [text] at once and keeps reading it, even when the launcher redraws the widget
+         * later, for example on returning to the home screen.
+         */
         private fun RemoteViews.showStaticTime(text: String) {
-            setChronometer(R.id.widget_time, SystemClock.elapsedRealtime(), null, false)
-            setViewVisibility(R.id.widget_time, View.GONE)
-            setViewVisibility(R.id.widget_time_static, View.VISIBLE)
-            setTextViewText(R.id.widget_time_static, text)
+            setString(R.id.widget_time, "setFormat", text)
+            setChronometer(R.id.widget_time, SystemClock.elapsedRealtime(), text, false)
         }
     }
 }

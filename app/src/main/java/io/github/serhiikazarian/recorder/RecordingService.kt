@@ -223,6 +223,9 @@ class RecordingService : Service() {
         val active = Recorder.state.value as? RecState.Active ?: return false
         // Flip the state first so a re-entrant call (error listener, onDestroy) is a no-op.
         Recorder.state.value = RecState.Idle
+        // The widget goes back to 00:00 first, before the file is finished, so it never
+        // keeps ticking while the recorder is closed and the file is written.
+        RecorderWidget.updateAll(this)
         jobs?.cancel()
         jobs = null
 
@@ -246,7 +249,6 @@ class RecordingService : Service() {
         }
         releaseCpu()
         vibrate()
-        RecorderWidget.updateAll(this)
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
         return saved
