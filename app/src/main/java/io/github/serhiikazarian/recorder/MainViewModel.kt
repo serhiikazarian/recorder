@@ -4,6 +4,7 @@ import android.app.Application
 import android.database.ContentObserver
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
@@ -42,8 +43,25 @@ class MainViewModel(private val app: Application) : AndroidViewModel(app) {
         refreshJob?.cancel()
         refreshJob = viewModelScope.launch {
             if (debounce) delay(200)
-            val writing = (Recorder.state.value as? RecState.Active)?.uri
-            _recordings.value = withContext(Dispatchers.IO) { Recordings.list(app, exclude = writing) }
+            // Shared storage can be briefly unavailable (just after boot, while the system's
+            // media service restarts). Keep what is on screen and try again shortly.
+            while (true) {
+                val writing = (Recorder.state.value as? RecState.Active)?.uri
+                val loaded = withContext(Dispatchers.IO) {
+                    try {
+                        Recordings.list(app, exclude = writing)
+                    } catch (e: RuntimeException) {
+                        Log.w("MainViewModel", "Could not list recordings", e)
+                        null
+                    }
+                }
+                if (loaded != null) {
+                    _recordings.value = loaded
+                    break
+                }
+                if (_recordings.value == null) _recordings.value = emptyList()
+                delay(2_000)
+            }
         }
     }
 
