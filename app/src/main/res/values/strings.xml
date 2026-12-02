@@ -40,8 +40,6 @@
     <string name="rename_title">Rename</string>
     <string name="rename_hint">Name</string>
 
-    <string name="empty_title">No recordings yet</string>
-    <string name="empty_text">Tap the red button to start.</string>
     <plurals name="recordings_count">
         <item quantity="one">%d recording</item>
         <item quantity="other">%d recordings</item>
