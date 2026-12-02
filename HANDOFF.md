@@ -127,9 +127,11 @@ the first thing to try is force-stop the app and open it again.
 
 ## Visual polish (branch `claude/project-thread-ema4q9`, 2 Dec 2026)
 
-Same layout and features; only gloss and motion. Written on a machine that could not
-reach Google's servers, so it was **not compiled or rendered there**: the first job is
-`./gradlew assembleRelease updateDebugScreenshotTest` in the `recorder` environment.
+Same layout and features; only gloss and motion. Compiled and rendered on 2 Dec 2026 in
+the `recorder` environment with no code changes needed; the screenshot references in
+`app/src/screenshotTestDebug/reference` now show the polished look (old ones: commit
+`e8931d2`). The release APK was signed with the permanent project key (kept only in the
+project's private files, never in this repo). Animations are not verified on a device yet.
 
 - Record button: vertical red gradient, a faint top sheen, a soft red glow, a ring that
   fades slightly toward the bottom, a bouncier press and a gentle overshoot when the disc
