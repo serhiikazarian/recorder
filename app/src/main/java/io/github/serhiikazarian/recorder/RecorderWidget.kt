@@ -13,7 +13,7 @@ import android.os.SystemClock
 import android.view.View
 import android.widget.RemoteViews
 
-/** The home-screen pill: a timer on the left, one record/stop button on the right. */
+/** The home-screen pill: a timer on the left, one record/stop button on the right. No text label. */
 class RecorderWidget : AppWidgetProvider() {
 
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
@@ -39,7 +39,6 @@ class RecorderWidget : AppWidgetProvider() {
             when (state) {
                 is RecState.Idle -> {
                     views.showStaticTime(formatClock(0))
-                    views.setTextViewText(R.id.widget_label, context.getString(R.string.app_name))
                     views.setImageViewResource(R.id.widget_button, R.drawable.widget_button_record)
                     views.setContentDescription(R.id.widget_button, context.getString(R.string.action_record))
                     views.setOnClickPendingIntent(R.id.widget_button, recordIntent(context, immutable))
@@ -60,10 +59,6 @@ class RecorderWidget : AppWidgetProvider() {
                             true,
                         )
                     }
-                    views.setTextViewText(
-                        R.id.widget_label,
-                        context.getString(if (state.paused) R.string.state_paused else R.string.state_recording),
-                    )
                     views.setImageViewResource(R.id.widget_button, R.drawable.widget_button_stop)
                     views.setContentDescription(R.id.widget_button, context.getString(R.string.action_stop))
                     views.setOnClickPendingIntent(

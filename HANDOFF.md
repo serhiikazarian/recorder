@@ -7,7 +7,7 @@ without re-deriving anything.
 
 A plain, fast voice recorder for a **OnePlus 15 on ColorOS 17** (Android 16).
 - Big, modern, clean interface. **No AI features**, no accounts, no cloud.
-- A home-screen **widget shaped like a pill**: timer + label on the left, red round
+- A home-screen **widget shaped like a pill**: timer on the left, red round
   button on the right, matching the stock ColorOS "Диктофон" widget.
 - One tap on the widget starts recording immediately, without opening the app.
 
