@@ -23,6 +23,7 @@ import androidx.core.content.ContextCompat
 class Player(context: Context) {
 
     private val context = context.applicationContext
+    private val prefs = this.context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     var currentId by mutableStateOf<Long?>(null)
         private set
@@ -31,6 +32,10 @@ class Player(context: Context) {
     var positionMs by mutableLongStateOf(0L)
         private set
     var durationMs by mutableLongStateOf(0L)
+        private set
+
+    /** Recordings that play on repeat, by MediaStore id, which survives renaming. */
+    var looped by mutableStateOf(loadLooped())
         private set
 
     private var media: MediaPlayer? = null
@@ -61,6 +66,17 @@ class Player(context: Context) {
         } else {
             open(recording)
         }
+    }
+
+    fun toggleLoop(recording: Recording) {
+        val on = recording.id !in looped
+        saveLooped(if (on) looped + recording.id else looped - recording.id)
+        if (currentId == recording.id) media?.isLooping = on
+    }
+
+    /** Called once recordings are gone, so their ids do not linger. */
+    fun forgetLoops(ids: Collection<Long>) {
+        if (looped.any { it in ids }) saveLooped(looped - ids)
     }
 
     /** Before the file has opened, the position is kept and applied once it has. */
@@ -133,6 +149,7 @@ class Player(context: Context) {
         media = player
         try {
             player.setAudioAttributes(attributes)
+            player.isLooping = recording.id in looped
             player.setDataSource(context, recording.uri)
             player.setOnPreparedListener {
                 if (media !== it) return@setOnPreparedListener
@@ -159,6 +176,14 @@ class Player(context: Context) {
         }
     }
 
+    private fun loadLooped(): Set<Long> =
+        prefs.getStringSet(KEY_LOOPED, null).orEmpty().mapNotNullTo(HashSet()) { it.toLongOrNull() }
+
+    private fun saveLooped(ids: Set<Long>) {
+        looped = ids
+        prefs.edit().putStringSet(KEY_LOOPED, ids.mapTo(HashSet()) { it.toString() }).apply()
+    }
+
     private fun fail() {
         close()
         Recorder.notify(context, R.string.error_play)
@@ -176,5 +201,10 @@ class Player(context: Context) {
         playing = false
         watchNoisy(false)
         audioManager.abandonAudioFocusRequest(focusRequest)
+    }
+
+    private companion object {
+        const val PREFS = "playback"
+        const val KEY_LOOPED = "looped"
     }
 }
