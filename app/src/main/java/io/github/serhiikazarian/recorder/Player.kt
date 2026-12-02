@@ -63,6 +63,7 @@ class Player(context: Context) {
         }
     }
 
+    /** Before the file has opened, the position is kept and applied once it has. */
     fun seekTo(ms: Long) {
         val target = ms.coerceIn(0, durationMs.coerceAtLeast(0))
         positionMs = target
@@ -137,6 +138,8 @@ class Player(context: Context) {
                 if (media !== it) return@setOnPreparedListener
                 prepared = true
                 durationMs = it.duration.toLong()
+                // The slider may have been dragged while the file was still opening.
+                if (positionMs > 0) it.seekTo(positionMs.coerceAtMost(durationMs), MediaPlayer.SEEK_CLOSEST)
                 play()
             }
             player.setOnCompletionListener {

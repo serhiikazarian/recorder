@@ -27,9 +27,16 @@ sealed interface RecState {
         val paused: Boolean get() = resumedAt == null
 
         fun elapsedMs(now: Long = SystemClock.elapsedRealtime()): Long =
-            accumulatedMs + (resumedAt?.let { now - it } ?: 0L)
+            capturedMs(accumulatedMs, resumedAt, now)
     }
 }
+
+/**
+ * Time captured so far: what was recorded before the last resume, plus the current run if
+ * one is going. Separate from [RecState.Active] so it can be tested without Android.
+ */
+internal fun capturedMs(accumulatedMs: Long, resumedAt: Long?, now: Long): Long =
+    accumulatedMs + (resumedAt?.let { (now - it).coerceAtLeast(0) } ?: 0L)
 
 /** Process-wide recording state, shared by the service, the app UI and the widget. */
 object Recorder {

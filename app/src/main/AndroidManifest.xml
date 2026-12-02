@@ -45,10 +45,12 @@
                 android:resource="@xml/shortcuts" />
         </activity>
 
+        <!-- microphone: the recording. shortService: only to end a widget tap cleanly when
+             recording cannot start (see RecordingService.settleForeground). -->
         <service
             android:name=".RecordingService"
             android:exported="false"
-            android:foregroundServiceType="microphone" />
+            android:foregroundServiceType="microphone|shortService" />
 
         <receiver
             android:name=".RecorderWidget"

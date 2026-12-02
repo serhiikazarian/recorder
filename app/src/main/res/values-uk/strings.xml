@@ -49,6 +49,7 @@
     <string name="mic_permission_text">Щоб записувати, дозвольте доступ до мікрофона в налаштуваннях.</string>
 
     <string name="error_start">Не вдалося почати запис</string>
+    <string name="error_no_mic">Диктофону потрібен доступ до мікрофона. Натисніть кнопку запису ще раз, щоб дозволити.</string>
     <string name="error_storage">Запис зупинено: пам’ять майже заповнена</string>
     <string name="error_interrupted">Запис несподівано зупинився. Записане збережено.</string>
     <string name="error_lost">Запис несподівано зупинився, і його не вдалося зберегти</string>

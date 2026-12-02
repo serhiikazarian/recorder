@@ -5,6 +5,7 @@ import android.content.ContentValues
 import android.content.Context
 import android.media.MediaMetadataRetriever
 import android.net.Uri
+import android.os.Bundle
 import android.os.Environment
 import android.provider.MediaStore
 import android.util.Log
@@ -12,6 +13,7 @@ import java.io.FileNotFoundException
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.concurrent.thread
 
 data class Recording(
     val id: Long,
@@ -39,13 +41,18 @@ object Recordings {
 
     val observedUri: Uri get() = collection
 
-    /** Creates an empty file for a new recording. Returns its uri and display name. */
+    /**
+     * Creates an empty file for a new recording. Returns its uri and display name.
+     * The file is marked pending, so other apps (and the list) see it only once [publish]
+     * says it is finished. A pending file nobody publishes is removed by Android after a week.
+     */
     fun create(context: Context): Pair<Uri, String> {
         val name = SimpleDateFormat("yyyy-MM-dd HH.mm", Locale.US).format(Date())
         val values = ContentValues().apply {
             put(MediaStore.Audio.Media.DISPLAY_NAME, name + EXTENSION)
             put(MediaStore.Audio.Media.MIME_TYPE, MIME)
             put(MediaStore.Audio.Media.RELATIVE_PATH, FOLDER)
+            put(MediaStore.Audio.Media.IS_PENDING, 1)
         }
         val uri = context.contentResolver.insert(collection, values)
             ?: error("MediaStore refused to create a recording")
@@ -103,19 +110,59 @@ object Recordings {
         }
     }
 
+    /** Marks a finished recording as complete, so it shows up everywhere. */
+    fun publish(context: Context, uri: Uri): Boolean = try {
+        val values = ContentValues().apply { put(MediaStore.Audio.Media.IS_PENDING, 0) }
+        context.contentResolver.update(uri, values, null, null) > 0
+    } catch (e: RuntimeException) {
+        Log.w(TAG, "Could not publish $uri", e)
+        false
+    }
+
+    /** Retries [publish] a few times on a background thread, then runs [then] if it worked. */
+    fun publishInBackground(context: Context, uri: Uri, then: () -> Unit) {
+        val app = context.applicationContext
+        thread(name = "publish-recording") {
+            repeat(5) {
+                Thread.sleep(2_000)
+                if (publish(app, uri)) {
+                    then()
+                    return@thread
+                }
+            }
+        }
+    }
+
     fun delete(context: Context, uri: Uri): Boolean = try {
         context.contentResolver.delete(uri, null, null) > 0
     } catch (e: RuntimeException) {
         false
     }
 
-    /** Notes the file being written, so it can be dealt with if the process dies mid-recording. */
-    fun rememberInProgress(context: Context, uri: Uri) {
-        prefs(context).edit().putString(KEY_IN_PROGRESS, uri.toString()).apply()
+    /** [delete] on a background thread, then [then] there too. For callers on the main thread. */
+    fun deleteInBackground(context: Context, uri: Uri, then: () -> Unit = {}) {
+        val app = context.applicationContext
+        thread(name = "delete-recording") {
+            delete(app, uri)
+            then()
+        }
     }
 
-    fun forgetInProgress(context: Context) {
-        prefs(context).edit().remove(KEY_IN_PROGRESS).apply()
+    /** Notes the file being written, so it can be dealt with if the process dies mid-recording. */
+    fun rememberInProgress(context: Context, uri: Uri) {
+        synchronized(this) {
+            prefs(context).edit().putString(KEY_IN_PROGRESS, uri.toString()).apply()
+        }
+    }
+
+    /** Forgets [uri] as the file in progress, unless a newer recording has taken its place. */
+    fun forgetInProgress(context: Context, uri: Uri) {
+        val prefs = prefs(context)
+        synchronized(this) {
+            if (prefs.getString(KEY_IN_PROGRESS, null) == uri.toString()) {
+                prefs.edit().remove(KEY_IN_PROGRESS).apply()
+            }
+        }
     }
 
     /**
@@ -132,8 +179,8 @@ object Recordings {
     /**
      * Removes a file left behind by a recording that never finished. Such a file has no
      * index (MediaRecorder writes it on stop), so no player can open it and it would only
-     * sit in the list as a broken entry. A file that does play is left alone, and so is
-     * one that cannot be read right now (storage still mounting after a reboot).
+     * sit in the list as a broken entry. A file that does play is published and kept, and
+     * one that cannot be read right now (storage still mounting after a reboot) is left alone.
      * Blocking: call off the main thread.
      */
     fun discardIfBroken(context: Context, uri: Uri) {
@@ -146,7 +193,9 @@ object Recordings {
             return
         }
         val playable = fd.use { probeDuration(it.fileDescriptor) > 0 }
-        if (!playable) {
+        if (playable) {
+            publish(context, uri)
+        } else {
             Log.w(TAG, "Removing an unfinished recording left by a killed process: $uri")
             delete(context, uri)
         }
@@ -164,9 +213,13 @@ object Recordings {
             .take(80)
             .trim()
 
+    /** Reads the name of a file, pending or not. */
     private fun displayName(context: Context, uri: Uri): String? =
         context.contentResolver.query(
-            uri, arrayOf(MediaStore.Audio.Media.DISPLAY_NAME), null, null, null,
+            uri,
+            arrayOf(MediaStore.Audio.Media.DISPLAY_NAME),
+            Bundle().apply { putInt(MediaStore.QUERY_ARG_MATCH_PENDING, MediaStore.MATCH_INCLUDE) },
+            null,
         )?.use { c ->
             if (c.moveToFirst()) c.getString(0)?.removeSuffix(EXTENSION) else null
         }

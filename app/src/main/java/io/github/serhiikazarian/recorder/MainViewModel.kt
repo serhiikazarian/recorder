@@ -5,8 +5,13 @@ import android.database.ContentObserver
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import io.github.serhiikazarian.recorder.ui.UpdateUi
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -16,6 +21,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 
 class MainViewModel(private val app: Application) : AndroidViewModel(app) {
 
@@ -57,7 +63,7 @@ class MainViewModel(private val app: Application) : AndroidViewModel(app) {
                     try {
                         Recordings.list(app, exclude = writing)
                     } catch (e: RuntimeException) {
-                        Log.w("MainViewModel", "Could not list recordings", e)
+                        Log.w(TAG, "Could not list recordings", e)
                         null
                     }
                 }
@@ -91,8 +97,82 @@ class MainViewModel(private val app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /*
+     * Updates live here rather than in the activity, so turning the phone or switching
+     * dark mode does not cancel a download or close the dialog.
+     */
+
+    /** What the update dialog shows; null when it is closed. */
+    var update by mutableStateOf<UpdateUi?>(null)
+        private set
+
+    /** Downloaded and waiting for the screen to hand it to Android's installer. */
+    var readyApk by mutableStateOf<File?>(null)
+        private set
+
+    private var updateJob: Job? = null
+
+    fun checkForUpdates() {
+        updateJob?.cancel()
+        update = UpdateUi.Checking
+        updateJob = viewModelScope.launch {
+            val installed = Updater.installedVersion(app)
+            update = try {
+                val release = Updater.check(app)
+                if (release != null) UpdateUi.Available(release, installed) else UpdateUi.UpToDate(installed)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "Update check failed", e)
+                UpdateUi.Failed(R.string.update_check_failed)
+            }
+        }
+    }
+
+    fun downloadUpdate(release: Release) {
+        updateJob?.cancel()
+        update = UpdateUi.Downloading(release, 0f)
+        updateJob = viewModelScope.launch {
+            val file = try {
+                Updater.download(app, release) { progress ->
+                    // Called on the download thread; the dialog's state belongs to the main one.
+                    viewModelScope.launch {
+                        if (update is UpdateUi.Downloading) update = UpdateUi.Downloading(release, progress)
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "Update download failed", e)
+                update = UpdateUi.Failed(R.string.update_download_failed)
+                return@launch
+            }
+            readyApk = file
+            // Until Recorder may install apps, the dialog asks for that; the screen installs
+            // as soon as it comes back allowed.
+            update = if (Updater.canInstall(app)) UpdateUi.Downloading(release, 1f) else UpdateUi.NeedsPermission(release)
+        }
+    }
+
+    /** The screen opened the installer on [readyApk], or failed to. */
+    fun installStarted(ok: Boolean) {
+        readyApk = null
+        update = if (ok) null else UpdateUi.Failed(R.string.update_install_failed)
+    }
+
+    fun closeUpdate() {
+        updateJob?.cancel()
+        updateJob = null
+        readyApk = null
+        update = null
+    }
+
     override fun onCleared() {
         app.contentResolver.unregisterContentObserver(observer)
         player.close()
+    }
+
+    private companion object {
+        const val TAG = "MainViewModel"
     }
 }

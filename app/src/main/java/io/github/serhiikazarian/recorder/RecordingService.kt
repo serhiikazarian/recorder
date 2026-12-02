@@ -85,7 +85,11 @@ class RecordingService : Service() {
     private fun start() {
         if (Recorder.state.value is RecState.Active) return
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            Recorder.notify(this, R.string.error_start)
+            // Microphone access was taken away after the widget was drawn. The widget's
+            // next tap opens the app, where it can be asked for again.
+            settleForeground()
+            RecorderWidget.updateAll(this)
+            Recorder.notify(this, R.string.error_no_mic)
             return
         }
         try {
@@ -96,6 +100,7 @@ class RecordingService : Service() {
             )
         } catch (e: RuntimeException) {
             Log.e(TAG, "Not allowed to start the microphone service", e)
+            settleForeground()
             Recorder.notify(this, R.string.error_start)
             return
         }
@@ -119,7 +124,7 @@ class RecordingService : Service() {
         } catch (e: Exception) {
             Log.e(TAG, "Could not start recording", e)
             releaseRecorder()
-            created?.let { Recordings.delete(this, it) }
+            created?.let { Recordings.deleteInBackground(this, it) }
             Recorder.notify(this, R.string.error_start)
             stopForeground(STOP_FOREGROUND_REMOVE)
             return
@@ -239,8 +244,21 @@ class RecordingService : Service() {
         }
         releaseRecorder()
         val saved = keep && valid
-        if (!saved) Recordings.delete(this, active.uri)
-        Recordings.forgetInProgress(this)
+        if (saved) {
+            // Makes the finished file visible to other apps and to the list. Quick, so it
+            // happens here, before the service lets go. Should MediaStore refuse, it is tried
+            // again in the background, and the file stays marked in progress until it works.
+            val uri = active.uri
+            if (Recordings.publish(this, uri)) {
+                Recordings.forgetInProgress(this, uri)
+            } else {
+                Recordings.publishInBackground(this, uri) { Recordings.forgetInProgress(this, uri) }
+            }
+        } else {
+            // Deleting can take a moment; nothing waits for it. The file is still marked
+            // in progress until it is gone, so a process killed meanwhile cleans it up later.
+            Recordings.deleteInBackground(this, active.uri) { Recordings.forgetInProgress(this, active.uri) }
+        }
 
         Recorder.levels.value = FloatArray(0)
         if (shutdownRegistered) {
@@ -252,6 +270,32 @@ class RecordingService : Service() {
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
         return saved
+    }
+
+    /**
+     * A service started with startForegroundService() (the widget's Record tap) must call
+     * startForeground() before it stops, or Android closes the whole app with a crash. When
+     * recording cannot start, keep that promise with a notification removed at once. From
+     * Android 14 on it is a short service, which needs no permission (the microphone type
+     * does); before that, the microphone type was not checked against the permission.
+     */
+    private fun settleForeground() {
+        try {
+            val notification = NotificationCompat.Builder(this, CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_wave)
+                .setContentTitle(getString(R.string.app_name))
+                .setSilent(true)
+                .build()
+            val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_SHORT_SERVICE
+            } else {
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+            }
+            startForeground(NOTIFICATION_ID, notification, type)
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "Could not settle the foreground start", e)
+        }
+        stopForeground(STOP_FOREGROUND_REMOVE)
     }
 
     /**

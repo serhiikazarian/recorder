@@ -45,6 +45,7 @@
     <string name="mic_permission_text">Allow microphone access in settings to record.</string>
 
     <string name="error_start">Couldn’t start recording</string>
+    <string name="error_no_mic">Recorder needs microphone access. Tap the record button again to allow it.</string>
     <string name="error_storage">Recording stopped: storage is almost full</string>
     <string name="error_interrupted">Recording stopped unexpectedly. What was captured has been saved.</string>
     <string name="error_lost">Recording stopped unexpectedly and couldn’t be saved</string>

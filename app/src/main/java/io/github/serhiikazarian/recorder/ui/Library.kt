@@ -93,6 +93,12 @@ private val SelectionSaver = Saver<Set<Long>, LongArray>(
     restore = { it.toSet() },
 )
 
+/** The same for a set that may be absent (no delete dialog open). */
+private val IdsSaver = Saver<Set<Long>?, LongArray>(
+    save = { it?.toLongArray() },
+    restore = { it.toSet() },
+)
+
 @Composable
 internal fun LibraryPane(
     recordings: List<Recording>?,
@@ -101,12 +107,15 @@ internal fun LibraryPane(
     actions: RecorderActions,
     initialSelection: Set<Long> = emptySet(),
 ) {
-    var renaming by remember { mutableStateOf<Recording?>(null) }
-    var deleting by remember { mutableStateOf<List<Recording>?>(null) }
+    // Kept by id, so the rename and delete dialogs stay open when the phone is turned.
+    var renamingId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var deletingIds by rememberSaveable(stateSaver = IdsSaver) { mutableStateOf<Set<Long>?>(null) }
     // Long-pressing a recording starts selection mode; it ends when nothing is selected.
     var selected by rememberSaveable(stateSaver = SelectionSaver) { mutableStateOf(initialSelection) }
     val selecting = selected.isNotEmpty()
     val list = recordings.orEmpty()
+    val renaming = renamingId?.let { id -> list.find { it.id == id } }
+    val deleting = deletingIds?.let { ids -> list.filter { it.id in ids } }?.takeIf { it.isNotEmpty() }
     val haptics = LocalHapticFeedback.current
     val background = MaterialTheme.colorScheme.background
 
@@ -155,8 +164,8 @@ internal fun LibraryPane(
                         if (selecting) haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
                         selected = if (isSelected) selected - recording.id else selected + recording.id
                     },
-                    onRename = { renaming = recording },
-                    onDelete = { deleting = listOf(recording) },
+                    onRename = { renamingId = recording.id },
+                    onDelete = { deletingIds = setOf(recording.id) },
                     // New cards fade in, removed ones fade out, the rest slide softly into place.
                     modifier = Modifier.animateItem(
                         fadeInSpec = tween(260, easing = EaseOutSoft),
@@ -196,7 +205,7 @@ internal fun LibraryPane(
                 onClose = { selected = emptySet() },
                 onSelectAll = { selected = if (allSelected) emptySet() else list.mapTo(HashSet()) { it.id } },
                 onShare = { actions.share(list.filter { it.id in selected }) },
-                onDelete = { deleting = list.filter { it.id in selected } },
+                onDelete = { deletingIds = selected },
             )
         }
     }
@@ -205,10 +214,10 @@ internal fun LibraryPane(
         RenameDialog(
             initial = recording.name,
             onConfirm = { name ->
-                renaming = null
+                renamingId = null
                 if (name != recording.name) actions.rename(recording, name)
             },
-            onDismiss = { renaming = null },
+            onDismiss = { renamingId = null },
         )
     }
     deleting?.let { doomed ->
@@ -226,11 +235,11 @@ internal fun LibraryPane(
             },
             confirm = stringResource(R.string.action_delete),
             onConfirm = {
-                deleting = null
+                deletingIds = null
                 selected = selected - doomed.mapTo(HashSet()) { it.id }
                 actions.delete(doomed)
             },
-            onDismiss = { deleting = null },
+            onDismiss = { deletingIds = null },
         )
     }
 }
