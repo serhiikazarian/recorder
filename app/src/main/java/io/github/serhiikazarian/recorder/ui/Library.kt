@@ -23,6 +23,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -503,13 +504,18 @@ private fun RecordingCard(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false),
                     )
-                    // Stays beside the name for as long as the recording is set to repeat.
+                    // Stays beside the name while the recording repeats; tapping it turns that off.
                     AnimatedVisibility(visible = looping) {
                         Icon(
                             painter = painterResource(R.drawable.ic_repeat),
-                            contentDescription = stringResource(R.string.looping),
+                            contentDescription = stringResource(R.string.action_loop_off),
                             tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.padding(start = 6.dp).size(18.dp),
+                            modifier = Modifier
+                                .padding(start = 2.dp)
+                                .clip(CircleShape)
+                                .clickable(enabled = !selecting, role = Role.Button) { actions.toggleLoop(recording) }
+                                .padding(4.dp)
+                                .size(18.dp),
                         )
                     }
                 }

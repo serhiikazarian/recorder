@@ -89,11 +89,10 @@ class MainViewModel(private val app: Application) : AndroidViewModel(app) {
         if (recordings.any { it.id == player.currentId }) player.close()
         viewModelScope.launch {
             // Each file is tried even if an earlier one fails; one message covers them all.
-            val deleted = withContext(Dispatchers.IO) {
-                recordings.filter { Recordings.delete(app, it.uri) }
+            val failed = withContext(Dispatchers.IO) {
+                recordings.count { !Recordings.delete(app, it.uri) }
             }
-            player.forgetLoops(deleted.map { it.id })
-            if (deleted.size < recordings.size) Recorder.notify(app, R.string.error_delete)
+            if (failed > 0) Recorder.notify(app, R.string.error_delete)
             refresh()
         }
     }
