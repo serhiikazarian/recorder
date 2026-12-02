@@ -30,8 +30,6 @@ import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.ColorUtils
-import kotlin.math.PI
-import kotlin.math.cos
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -138,7 +136,6 @@ class RecordingService : Service() {
         jobs = scope.launch {
             launch { sampleLevels() }
             launch { watchStorage() }
-            launch { animateCard() }
         }
         publish()
     }
@@ -294,29 +291,14 @@ class RecordingService : Service() {
         RecorderWidget.updateAll(this)
     }
 
-    private fun publishNotification(active: RecState.Active, phase: Int = 0) {
-        val notification = buildNotification(active.name, active.elapsedMs(), active.paused, phase)
+    /**
+     * The notification is posted only when something changes (start, pause, resume), never
+     * on a timer: ColorOS draws the pill on its own and ignores per-frame changes anyway.
+     */
+    private fun publishNotification(active: RecState.Active) {
+        val notification = buildNotification(active.name, active.elapsedMs(), active.paused)
         getSystemService(NotificationManager::class.java)
             .notify(NOTIFICATION_ID, notification)
-    }
-
-    /**
-     * Slowly brightens and fades the red line in the expanded pill while recording.
-     * A notification can't animate by itself, so this re-posts it a few times a second,
-     * under the system's limit. The pill's icon stays the same. Only while the screen is on
-     * and audio is being captured: nobody sees it otherwise, and the phone stays idle.
-     */
-    private suspend fun animateCard() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.BAKLAVA) return
-        val power = getSystemService(PowerManager::class.java)
-        var phase = 0
-        while (true) {
-            delay(GLOW_FRAME_MS)
-            val active = Recorder.state.value as? RecState.Active ?: break
-            if (active.paused || !power.isInteractive) continue
-            phase = (phase + 1) % GLOW_STEPS
-            publishNotification(active, phase)
-        }
     }
 
     /** Feeds the on-screen waveform, and only while a screen is actually showing it. */
@@ -372,12 +354,7 @@ class RecordingService : Service() {
         }
     }
 
-    private fun buildNotification(
-        name: String,
-        elapsedMs: Long,
-        paused: Boolean,
-        phase: Int = 0,
-    ): Notification {
+    private fun buildNotification(name: String, elapsedMs: Long, paused: Boolean): Notification {
         val immutable = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         val open = PendingIntent.getActivity(
             this, 0, Intent(this, MainActivity::class.java), immutable,
@@ -397,16 +374,17 @@ class RecordingService : Service() {
             .setCategory(NotificationCompat.CATEGORY_STOPWATCH)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+            // No running clock: the status-bar pill would show it next to the icon. The app
+            // and the widget show the time.
+            .setShowWhen(false)
             // Android 16 "Live Update": asks the system to promote this notification to the
             // status-bar chip, which ColorOS shows as its Fluid Cloud pill. Ignored elsewhere.
             .addExtras(Bundle().apply { putBoolean(EXTRA_REQUEST_PROMOTED_ONGOING, true) })
         if (paused) {
-            builder.setContentText(formatClock(elapsedMs)).setShowWhen(false)
+            builder.setContentText(formatClock(elapsedMs))
             builder.addAction(0, getString(R.string.action_resume), action(1, Recorder.ACTION_RESUME))
         } else {
-            // No running clock: the status-bar pill would show it next to the icon. The app
-            // and the widget show the time.
-            builder.setContentText(name).setShowWhen(false)
+            builder.setContentText(name)
             builder.addAction(0, getString(R.string.action_pause), action(2, Recorder.ACTION_PAUSE))
         }
         builder.addAction(0, getString(R.string.action_stop_short), action(3, Recorder.ACTION_STOP))
@@ -416,14 +394,11 @@ class RecordingService : Service() {
         // Live Updates must use one of a few standard layouts. The progress layout is the one
         // ColorOS apps are known to get into Fluid Cloud with. Here it is not a progress bar:
         // the line is always full and one piece (separate segments would be drawn with gaps),
-        // and its red slowly brightens and fades while recording. Evenly dim while paused.
-        // The tracker that would mark "progress" is a blank image. No short text and no
-        // clock, so the pill shows only the icon.
+        // solid red while recording, dim while paused. The tracker that would mark "progress"
+        // is a blank image. No short text and no clock, so the pill shows only the icon.
         val red = getColor(R.color.record_red)
-        val dim = ColorUtils.blendARGB(red, Color.BLACK, 0.55f)
-        val glow = if (paused) 0f else 0.5f - 0.5f * cos(2f * PI.toFloat() * phase / GLOW_STEPS)
         val line = Notification.ProgressStyle.Segment(LINE_LENGTH)
-            .setColor(ColorUtils.blendARGB(dim, red, glow))
+            .setColor(if (paused) ColorUtils.blendARGB(red, Color.BLACK, 0.55f) else red)
         val style = Notification.ProgressStyle()
             .setStyledByProgress(false)
             .setProgressSegments(listOf(line))
@@ -432,7 +407,6 @@ class RecordingService : Service() {
         return Notification.Builder.recoverBuilder(this, notification)
             .setStyle(style)
             .build()
-            .also { if (!it.hasPromotableCharacteristics()) Log.w(TAG, "Notification is not promotable") }
     }
 
     companion object {
@@ -448,8 +422,6 @@ class RecordingService : Service() {
         private const val MAX_LEVELS = 240
         private const val STORAGE_CHECK_MS = 15_000L
         private const val MIN_FREE_BYTES = 64L * 1024 * 1024
-        private const val GLOW_FRAME_MS = 300L
-        private const val GLOW_STEPS = 12 // one fade in and out every 3.6 s
         private const val LINE_LENGTH = 100
 
         /** Stands in for the progress tracker, so nothing marks a position on the line. */

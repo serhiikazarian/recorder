@@ -5,5 +5,4 @@
     <color name="icon_background">#FF161618</color>
     <color name="widget_background">#EB29292C</color>
     <color name="widget_text">#FFFFFFFF</color>
-    <color name="widget_text_muted">#FFA3A3AA</color>
 </resources>

@@ -41,7 +41,6 @@
     <string name="rename_title">Rename</string>
     <string name="rename_hint">Name</string>
 
-
     <string name="mic_permission_title">Microphone access needed</string>
     <string name="mic_permission_text">Allow microphone access in settings to record.</string>
 
@@ -68,7 +67,7 @@
     <string name="background_activity_title">Allow background activity</string>
     <string name="background_activity_text">In App info, open Battery usage and turn on Allow background activity.</string>
     <string name="background_notifications_title">Notifications</string>
-    <string name="background_notifications_text">For the timer with Pause and Stop while you’re in other apps.</string>
+    <string name="background_notifications_text">For Pause and Stop while you’re in other apps.</string>
     <string name="background_pill_title">Live updates</string>
     <string name="background_pill_text">Shows the recording in the pill at the top of the screen.</string>
     <string name="background_lock_tip">Tip: lock Recorder in Recent apps so cleaning them up never closes it.</string>

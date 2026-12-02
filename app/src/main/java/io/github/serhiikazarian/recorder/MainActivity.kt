@@ -69,8 +69,8 @@ class MainActivity : ComponentActivity() {
         setContent {
             RecorderTheme {
                 val state by Recorder.state.collectAsStateWithLifecycle()
-                // Not unwrapped here: the waveform and the progress bar read these themselves,
-                // so their many updates per second do not recompose the whole screen.
+                // Not unwrapped here: the waveform reads these itself, so their many updates
+                // per second do not recompose the whole screen.
                 val levels = Recorder.levels.collectAsStateWithLifecycle()
                 val recordings by viewModel.recordings.collectAsStateWithLifecycle()
                 val player = viewModel.player

@@ -62,9 +62,9 @@ object Updater {
      */
     suspend fun download(context: Context, release: Release, onProgress: (Float) -> Unit): File =
         withContext(Dispatchers.IO) {
-            val dir = File(context.cacheDir, "updates").apply { mkdirs() }
             // Only one update file is ever kept.
-            dir.listFiles()?.forEach { it.delete() }
+            clearDownloads(context)
+            val dir = updatesDir(context).apply { mkdirs() }
             val file = File(dir, "Recorder-${release.version}.apk")
             val connection = open(release.apkUrl)
             try {
@@ -99,6 +99,16 @@ object Updater {
                 connection.disconnect()
             }
         }
+
+    /**
+     * Removes downloaded update files. Called when a new process starts, i.e. after an update
+     * has installed (or was abandoned), so an old APK never sits in the cache. Blocking.
+     */
+    fun clearDownloads(context: Context) {
+        updatesDir(context).listFiles()?.forEach { it.delete() }
+    }
+
+    private fun updatesDir(context: Context) = File(context.cacheDir, "updates")
 
     /** Android asks once whether Recorder may install apps; until then installing is refused. */
     fun canInstall(context: Context): Boolean = context.packageManager.canRequestPackageInstalls()

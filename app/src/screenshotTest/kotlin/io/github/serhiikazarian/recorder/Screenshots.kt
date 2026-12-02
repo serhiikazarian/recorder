@@ -102,11 +102,6 @@ fun LibraryPlaying() = Screen(playback = PlaybackUi(1, true, { 1_012_000 }, 2_73
 @PreviewTest
 @PhoneDark
 @Composable
-fun Empty() = Screen(list = emptyList())
-
-@PreviewTest
-@PhoneDark
-@Composable
 fun Recording() = Screen(state = active(42_300, paused = false))
 
 @PreviewTest

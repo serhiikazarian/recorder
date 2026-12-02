@@ -1,7 +1,7 @@
 # Recorder (Диктофон)
 
 A plain voice recorder for Android: one big button, a home-screen widget, nothing else.
-No accounts, no cloud, no AI, no internet permission.
+No accounts, no cloud, no AI. It goes online only when you tap **Check for updates**.
 
 <p>
   <img src="app/src/screenshotTestDebug/reference/io/github/serhiikazarian/recorder/ScreenshotsKt/Recording_895d713e_0.png" width="240" alt="Recording screen">
@@ -19,6 +19,8 @@ No accounts, no cloud, no AI, no internet permission.
 - **In the background**: recording continues with the screen off or the app closed,
   with a notification that has Pause and Stop.
 - Long-press the app icon for a "New recording" shortcut.
+- Updates: ⋮ > **Check for updates** downloads the newest release and opens Android's installer.
+  Nothing checks on its own.
 - Interface in English and Ukrainian, light and dark.
 
 ## Where the files are

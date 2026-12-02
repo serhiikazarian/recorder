@@ -45,7 +45,6 @@
     <string name="rename_title">Перейменувати</string>
     <string name="rename_hint">Назва</string>
 
-
     <string name="mic_permission_title">Потрібен доступ до мікрофона</string>
     <string name="mic_permission_text">Щоб записувати, дозвольте доступ до мікрофона в налаштуваннях.</string>
 
@@ -72,7 +71,7 @@
     <string name="background_activity_title">Дозволити роботу у фоні</string>
     <string name="background_activity_text">У «Про застосунок» відкрийте «Використання батареї» й увімкніть «Дозволити роботу у фоновому режимі».</string>
     <string name="background_notifications_title">Сповіщення</string>
-    <string name="background_notifications_text">Для таймера з кнопками «Пауза» і «Стоп», коли ви в інших застосунках.</string>
+    <string name="background_notifications_text">Для кнопок «Пауза» і «Стоп», коли ви в інших застосунках.</string>
     <string name="background_pill_title">Живі оновлення</string>
     <string name="background_pill_text">Показує запис у «пігулці» вгорі екрана.</string>
     <string name="background_lock_tip">Порада: закріпіть Диктофон у недавніх застосунках, щоб очищення їх ніколи його не закривало.</string>

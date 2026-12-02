@@ -83,6 +83,8 @@ class Player(context: Context) {
         }
         playing = false
         watchNoisy(false)
+        // Let other apps' audio have the speaker back while this one waits.
+        audioManager.abandonAudioFocusRequest(focusRequest)
     }
 
     fun close() {

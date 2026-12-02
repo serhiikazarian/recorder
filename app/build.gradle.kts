@@ -62,8 +62,11 @@ android {
         applicationId = "io.github.serhiikazarian.recorder"
         minSdk = 31
         targetSdk = 36
-        versionCode = 13
-        versionName = "1.12"
+        versionCode = 14
+        versionName = "1.13"
+
+        // The app speaks English and Ukrainian; leave out the libraries' other translations.
+        resourceConfigurations += listOf("en", "uk")
     }
 
     signingConfigs {
@@ -96,6 +99,22 @@ android {
 
     buildFeatures {
         compose = true
+    }
+
+    // Size: no Play-store dependency report and no library metadata nobody reads on a phone.
+    dependenciesInfo {
+        includeInApk = false
+        includeInBundle = false
+    }
+    packaging {
+        resources {
+            excludes += setOf(
+                "/META-INF/*.version",
+                "/META-INF/*.kotlin_module",
+                "/kotlin/**",
+                "/DebugProbesKt.bin",
+            )
+        }
     }
 
     // Renders the @PreviewTest composables in src/screenshotTest to PNG files.

@@ -4,7 +4,7 @@ import kotlin.math.log10
 
 /**
  * `00:42`, or `1:02:42` from an hour up. Always Latin digits, whatever the phone's language,
- * and cheap enough to call ten times a second (it runs for the big timer and the pill).
+ * and cheap enough to call ten times a second (the big timer does).
  */
 fun formatClock(ms: Long): String {
     val totalSeconds = ms.coerceAtLeast(0) / 1000
