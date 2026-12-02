@@ -1,0 +1,356 @@
+package io.github.serhiikazarian.recorder
+
+import android.Manifest
+import android.app.Notification
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.PackageManager
+import android.content.pm.ServiceInfo
+import android.media.MediaRecorder
+import android.net.Uri
+import android.os.Environment
+import android.os.IBinder
+import android.os.ParcelFileDescriptor
+import android.os.PowerManager
+import android.os.StatFs
+import android.os.SystemClock
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.util.Log
+import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+
+/**
+ * Owns the microphone. Runs as a foreground service so a recording keeps going
+ * with the screen off or the app swiped away.
+ */
+class RecordingService : Service() {
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var recorder: MediaRecorder? = null
+    private var output: ParcelFileDescriptor? = null
+    private var wakeLock: PowerManager.WakeLock? = null
+    private var jobs: Job? = null
+    private var shutdownRegistered = false
+
+    /** The phone is powering off: close the file properly while we still can. */
+    private val shutdownReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            finish(keep = true)
+        }
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        when (intent?.action) {
+            Recorder.ACTION_START -> start()
+            Recorder.ACTION_STOP -> finish(keep = true)
+            Recorder.ACTION_DISCARD -> finish(keep = false)
+            Recorder.ACTION_PAUSE -> pause()
+            Recorder.ACTION_RESUME -> resume()
+        }
+        if (Recorder.state.value is RecState.Idle) stopSelf()
+        return START_NOT_STICKY
+    }
+
+    override fun onDestroy() {
+        // Normally already idle; this covers the system tearing the service down.
+        finish(keep = true)
+        scope.cancel()
+        super.onDestroy()
+    }
+
+    private fun start() {
+        if (Recorder.state.value is RecState.Active) return
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            Recorder.notify(this, R.string.error_start)
+            return
+        }
+        try {
+            startForeground(
+                NOTIFICATION_ID,
+                buildNotification(name = "", elapsedMs = 0, paused = false),
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE,
+            )
+        } catch (e: RuntimeException) {
+            Log.e(TAG, "Not allowed to start the microphone service", e)
+            Recorder.notify(this, R.string.error_start)
+            return
+        }
+
+        var created: Uri? = null
+        try {
+            val (uri, name) = Recordings.create(this)
+            created = uri
+            openRecorder(uri)
+            vibrate()
+            recorder!!.start()
+            Recorder.levels.value = FloatArray(0)
+            Recorder.state.value = RecState.Active(
+                uri = uri,
+                name = name,
+                accumulatedMs = 0,
+                resumedAt = SystemClock.elapsedRealtime(),
+            )
+        } catch (e: Exception) {
+            Log.e(TAG, "Could not start recording", e)
+            releaseRecorder()
+            created?.let { Recordings.delete(this, it) }
+            Recorder.notify(this, R.string.error_start)
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            return
+        }
+
+        wakeLock = getSystemService(PowerManager::class.java)
+            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "recorder:recording")
+            .apply { acquire() }
+        ContextCompat.registerReceiver(
+            this,
+            shutdownReceiver,
+            IntentFilter(Intent.ACTION_SHUTDOWN),
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
+        shutdownRegistered = true
+        jobs = scope.launch {
+            launch { sampleLevels() }
+            launch { watchStorage() }
+        }
+        publish()
+    }
+
+    /** Prepares a recorder writing to [uri]: stereo first, mono if the device refuses. */
+    private fun openRecorder(uri: Uri) {
+        var lastError: Exception? = null
+        for (channels in intArrayOf(2, 1)) {
+            try {
+                val fd = contentResolver.openFileDescriptor(uri, "rwt")
+                    ?: error("Cannot open $uri for writing")
+                output = fd
+                recorder = MediaRecorder(this).apply {
+                    setAudioSource(MediaRecorder.AudioSource.MIC)
+                    setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
+                    setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
+                    setAudioChannels(channels)
+                    setAudioSamplingRate(SAMPLE_RATE)
+                    setAudioEncodingBitRate(BIT_RATE_PER_CHANNEL * channels)
+                    setOutputFile(fd.fileDescriptor)
+                    setOnErrorListener { _, what, extra ->
+                        Log.e(TAG, "MediaRecorder error $what/$extra")
+                        Recorder.notify(this@RecordingService, R.string.error_interrupted)
+                        finish(keep = true)
+                    }
+                    setOnInfoListener { _, what, _ ->
+                        if (what == MediaRecorder.MEDIA_RECORDER_INFO_MAX_FILESIZE_REACHED ||
+                            what == MediaRecorder.MEDIA_RECORDER_INFO_MAX_DURATION_REACHED
+                        ) {
+                            Recorder.notify(this@RecordingService, R.string.error_interrupted)
+                            finish(keep = true)
+                        }
+                    }
+                    prepare()
+                }
+                return
+            } catch (e: Exception) {
+                Log.w(TAG, "Recorder setup failed with $channels channel(s)", e)
+                lastError = e
+                releaseRecorder()
+            }
+        }
+        throw lastError ?: IllegalStateException("Recorder setup failed")
+    }
+
+    private fun pause() {
+        val active = Recorder.state.value as? RecState.Active ?: return
+        if (active.paused) return
+        try {
+            recorder?.pause()
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "pause failed", e)
+            return
+        }
+        Recorder.state.value = active.copy(accumulatedMs = active.elapsedMs(), resumedAt = null)
+        publish()
+    }
+
+    private fun resume() {
+        val active = Recorder.state.value as? RecState.Active ?: return
+        if (!active.paused) return
+        try {
+            recorder?.resume()
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "resume failed", e)
+            return
+        }
+        Recorder.state.value = active.copy(resumedAt = SystemClock.elapsedRealtime())
+        publish()
+    }
+
+    /** Ends the recording. With [keep] false, or if nothing usable was captured, the file is removed. */
+    private fun finish(keep: Boolean) {
+        val active = Recorder.state.value as? RecState.Active ?: return
+        // Flip the state first so a re-entrant call (error listener, onDestroy) is a no-op.
+        Recorder.state.value = RecState.Idle
+        jobs?.cancel()
+        jobs = null
+
+        var valid = true
+        try {
+            recorder?.stop()
+        } catch (e: RuntimeException) {
+            // Thrown when stop() comes before any audio reached the file.
+            valid = false
+        }
+        releaseRecorder()
+        if (!keep || !valid) Recordings.delete(this, active.uri)
+
+        Recorder.levels.value = FloatArray(0)
+        if (shutdownRegistered) {
+            unregisterReceiver(shutdownReceiver)
+            shutdownRegistered = false
+        }
+        wakeLock?.let { if (it.isHeld) it.release() }
+        wakeLock = null
+        vibrate()
+        RecorderWidget.updateAll(this)
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf()
+    }
+
+    private fun releaseRecorder() {
+        try {
+            recorder?.release()
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "release failed", e)
+        }
+        recorder = null
+        try {
+            output?.close()
+        } catch (e: Exception) {
+            Log.w(TAG, "closing the output failed", e)
+        }
+        output = null
+    }
+
+    /** Pushes the current state to the notification and the widget. */
+    private fun publish() {
+        val active = Recorder.state.value as? RecState.Active ?: return
+        val notification = buildNotification(active.name, active.elapsedMs(), active.paused)
+        getSystemService(NotificationManager::class.java)
+            .notify(NOTIFICATION_ID, notification)
+        RecorderWidget.updateAll(this)
+    }
+
+    /** Feeds the on-screen waveform, and only while a screen is actually showing it. */
+    private suspend fun sampleLevels() {
+        Recorder.levels.subscriptionCount
+            .map { it > 0 }
+            .distinctUntilChanged()
+            .collectLatest { watched ->
+                if (!watched) return@collectLatest
+                recorder?.maxAmplitude // resets the peak accumulated while nobody watched
+                while (true) {
+                    delay(LEVEL_INTERVAL_MS)
+                    val active = Recorder.state.value as? RecState.Active ?: break
+                    if (active.paused) continue
+                    val amplitude = try {
+                        recorder?.maxAmplitude ?: 0
+                    } catch (e: RuntimeException) {
+                        0
+                    }
+                    val old = Recorder.levels.value
+                    val keep = minOf(old.size, MAX_LEVELS - 1)
+                    val next = FloatArray(keep + 1)
+                    old.copyInto(next, 0, old.size - keep, old.size)
+                    next[keep] = levelFromAmplitude(amplitude)
+                    Recorder.levels.value = next
+                }
+            }
+    }
+
+    /** Stops and saves before the disk fills up, rather than losing the file to a write error. */
+    private suspend fun watchStorage() {
+        while (true) {
+            delay(STORAGE_CHECK_MS)
+            val free = try {
+                StatFs(Environment.getExternalStorageDirectory().path).availableBytes
+            } catch (e: RuntimeException) {
+                Long.MAX_VALUE
+            }
+            if (free < MIN_FREE_BYTES) {
+                Recorder.notify(this, R.string.error_storage)
+                finish(keep = true)
+                break
+            }
+        }
+    }
+
+    private fun vibrate() {
+        try {
+            getSystemService(Vibrator::class.java)
+                ?.vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_CLICK))
+        } catch (e: RuntimeException) {
+            // Feedback only; never worth failing a recording over.
+        }
+    }
+
+    private fun buildNotification(name: String, elapsedMs: Long, paused: Boolean): Notification {
+        val immutable = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        val open = PendingIntent.getActivity(
+            this, 0, Intent(this, MainActivity::class.java), immutable,
+        )
+        fun action(requestCode: Int, action: String) =
+            PendingIntent.getService(this, requestCode, Recorder.intent(this, action), immutable)
+
+        val builder = NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_mic)
+            .setContentTitle(getString(if (paused) R.string.state_paused else R.string.state_recording))
+            .setContentIntent(open)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setSilent(true)
+            .setColor(getColor(R.color.record_red))
+            .setCategory(NotificationCompat.CATEGORY_STOPWATCH)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+        if (paused) {
+            builder.setContentText(formatClock(elapsedMs)).setShowWhen(false)
+            builder.addAction(0, getString(R.string.action_resume), action(1, Recorder.ACTION_RESUME))
+        } else {
+            builder.setContentText(name)
+                .setUsesChronometer(true)
+                .setShowWhen(true)
+                .setWhen(System.currentTimeMillis() - elapsedMs)
+            builder.addAction(0, getString(R.string.action_pause), action(2, Recorder.ACTION_PAUSE))
+        }
+        builder.addAction(0, getString(R.string.action_stop_short), action(3, Recorder.ACTION_STOP))
+        return builder.build()
+    }
+
+    companion object {
+        const val CHANNEL_ID = "recording"
+        private const val TAG = "RecordingService"
+        private const val NOTIFICATION_ID = 1
+        private const val SAMPLE_RATE = 48_000
+        private const val BIT_RATE_PER_CHANNEL = 128_000
+        private const val LEVEL_INTERVAL_MS = 60L
+        private const val MAX_LEVELS = 240
+        private const val STORAGE_CHECK_MS = 15_000L
+        private const val MIN_FREE_BYTES = 64L * 1024 * 1024
+    }
+}

@@ -1,0 +1,170 @@
+package io.github.serhiikazarian.recorder
+
+import android.Manifest
+import android.content.ClipData
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Bundle
+import android.provider.Settings
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
+import io.github.serhiikazarian.recorder.ui.MicPermissionDialog
+import io.github.serhiikazarian.recorder.ui.PlaybackUi
+import io.github.serhiikazarian.recorder.ui.RecorderActions
+import io.github.serhiikazarian.recorder.ui.RecorderScreen
+import io.github.serhiikazarian.recorder.ui.RecorderTheme
+import kotlinx.coroutines.delay
+
+class MainActivity : ComponentActivity() {
+
+    private val viewModel: MainViewModel by viewModels()
+    private var showPermissionDialog by mutableStateOf(false)
+
+    private val permissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
+            when {
+                hasPermission(Manifest.permission.RECORD_AUDIO) -> Recorder.start(this)
+                // Refused, and Android will not show its own prompt again: point to settings.
+                result.containsKey(Manifest.permission.RECORD_AUDIO) &&
+                    !shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO) ->
+                    showPermissionDialog = true
+            }
+        }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge()
+        super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) handleIntent(intent)
+
+        setContent {
+            RecorderTheme {
+                val state by Recorder.state.collectAsStateWithLifecycle()
+                val levels by Recorder.levels.collectAsStateWithLifecycle()
+                val recordings by viewModel.recordings.collectAsStateWithLifecycle()
+                val player = viewModel.player
+                val snackbar = remember { SnackbarHostState() }
+
+                LaunchedEffect(Unit) {
+                    // Only while visible: otherwise the service falls back to a toast.
+                    repeatOnLifecycle(Lifecycle.State.STARTED) {
+                        Recorder.messages.collect { snackbar.showSnackbar(getString(it)) }
+                    }
+                }
+                LaunchedEffect(player.playing) {
+                    while (player.playing) {
+                        player.tick()
+                        delay(50)
+                    }
+                }
+
+                val actions = remember {
+                    RecorderActions(
+                        record = ::record,
+                        stop = { Recorder.stop(this) },
+                        pause = { Recorder.pause(this) },
+                        resume = { Recorder.resume(this) },
+                        discard = { Recorder.discard(this) },
+                        togglePlay = player::toggle,
+                        seek = player::seekTo,
+                        rename = viewModel::rename,
+                        delete = viewModel::delete,
+                        share = ::share,
+                    )
+                }
+
+                RecorderScreen(
+                    state = state,
+                    levels = levels,
+                    recordings = recordings,
+                    playback = PlaybackUi(
+                        id = player.currentId,
+                        playing = player.playing,
+                        positionMs = player.positionMs,
+                        durationMs = player.durationMs,
+                    ),
+                    snackbar = snackbar,
+                    actions = actions,
+                )
+
+                if (showPermissionDialog) {
+                    MicPermissionDialog(
+                        onDismiss = { showPermissionDialog = false },
+                        onOpenSettings = {
+                            showPermissionDialog = false
+                            startActivity(
+                                Intent(
+                                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                    Uri.fromParts("package", packageName, null),
+                                ),
+                            )
+                        },
+                    )
+                }
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleIntent(intent)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        viewModel.refresh()
+    }
+
+    /** The launcher shortcut and the widget (when permission is missing) arrive with ACTION_START. */
+    private fun handleIntent(intent: Intent?) {
+        if (intent?.action == Recorder.ACTION_START && Recorder.state.value is RecState.Idle) record()
+    }
+
+    private fun record() {
+        val prefs = getPreferences(MODE_PRIVATE)
+        val askNotifications = !hasPermission(Manifest.permission.POST_NOTIFICATIONS) &&
+            !prefs.getBoolean(KEY_ASKED_NOTIFICATIONS, false)
+        val hasMic = hasPermission(Manifest.permission.RECORD_AUDIO)
+
+        // Never keep the user waiting on a dialog when the microphone is already allowed.
+        if (hasMic) Recorder.start(this)
+
+        val missing = buildList {
+            if (!hasMic) add(Manifest.permission.RECORD_AUDIO)
+            if (askNotifications) add(Manifest.permission.POST_NOTIFICATIONS)
+        }
+        if (missing.isNotEmpty()) {
+            if (askNotifications) prefs.edit().putBoolean(KEY_ASKED_NOTIFICATIONS, true).apply()
+            permissionLauncher.launch(missing.toTypedArray())
+        }
+    }
+
+    private fun share(recording: Recording) {
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = "audio/mp4"
+            putExtra(Intent.EXTRA_STREAM, recording.uri)
+            clipData = ClipData.newRawUri(recording.name, recording.uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        startActivity(Intent.createChooser(send, null))
+    }
+
+    private fun hasPermission(permission: String) =
+        checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
+
+    private companion object {
+        const val KEY_ASKED_NOTIFICATIONS = "asked_notifications"
+    }
+}

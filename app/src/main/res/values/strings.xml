@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Recorder</string>
+
+    <string name="state_recording">Recording</string>
+    <string name="state_paused">Paused</string>
+
+    <string name="action_record">Start recording</string>
+    <string name="action_stop">Stop and save</string>
+    <string name="action_pause">Pause</string>
+    <string name="action_resume">Resume</string>
+    <string name="action_discard">Discard</string>
+    <string name="action_stop_short">Stop</string>
+    <string name="action_play">Play</string>
+    <string name="action_more">More</string>
+    <string name="action_rename">Rename</string>
+    <string name="action_share">Share</string>
+    <string name="action_delete">Delete</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_save">Save</string>
+    <string name="action_open_settings">Open settings</string>
+
+    <string name="discard_title">Discard this recording?</string>
+    <string name="discard_text">It will be deleted for good.</string>
+    <string name="delete_title">Delete recording?</string>
+    <string name="delete_text">“%1$s” will be deleted for good.</string>
+    <string name="rename_title">Rename</string>
+    <string name="rename_hint">Name</string>
+
+    <string name="empty_title">No recordings yet</string>
+    <string name="empty_text">Tap the red button to start.</string>
+    <plurals name="recordings_count">
+        <item quantity="one">%d recording</item>
+        <item quantity="other">%d recordings</item>
+    </plurals>
+
+    <string name="mic_permission_title">Microphone access needed</string>
+    <string name="mic_permission_text">Allow microphone access in settings to record.</string>
+
+    <string name="error_start">Couldn’t start recording</string>
+    <string name="error_storage">Recording stopped: storage is almost full</string>
+    <string name="error_interrupted">Recording stopped unexpectedly. What was captured has been saved.</string>
+    <string name="error_rename">Couldn’t rename</string>
+    <string name="error_delete">Couldn’t delete</string>
+    <string name="error_play">Couldn’t play this recording</string>
+
+    <string name="notification_channel">Recording</string>
+    <string name="widget_description">Start and stop a recording from the home screen</string>
+    <string name="shortcut_record_short">New recording</string>
+    <string name="shortcut_record_long">Start a new recording</string>
+</resources>

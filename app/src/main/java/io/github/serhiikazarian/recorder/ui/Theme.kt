@@ -1,0 +1,53 @@
+package io.github.serhiikazarian.recorder.ui
+
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.Color
+
+val RecordRed = Color(0xFFE5483A)
+
+private val Dark = darkColorScheme(
+    primary = RecordRed,
+    onPrimary = Color.White,
+    background = Color(0xFF0B0B0C),
+    onBackground = Color(0xFFF4F4F5),
+    surface = Color(0xFF0B0B0C),
+    onSurface = Color(0xFFF4F4F5),
+    onSurfaceVariant = Color(0xFF9D9DA6),
+    surfaceContainerLow = Color(0xFF141416),
+    surfaceContainer = Color(0xFF19191B),
+    surfaceContainerHigh = Color(0xFF232326),
+    surfaceContainerHighest = Color(0xFF2D2D31),
+    inverseSurface = Color(0xFFF4F4F5),
+    inverseOnSurface = Color(0xFF141416),
+    outline = Color(0xFF5B5B63),
+    outlineVariant = Color(0xFF2E2E33),
+    error = RecordRed,
+)
+
+private val Light = lightColorScheme(
+    primary = RecordRed,
+    onPrimary = Color.White,
+    background = Color(0xFFF4F3F0),
+    onBackground = Color(0xFF141416),
+    surface = Color(0xFFF4F3F0),
+    onSurface = Color(0xFF141416),
+    onSurfaceVariant = Color(0xFF6A6A72),
+    surfaceContainerLow = Color(0xFFFAFAF8),
+    surfaceContainer = Color(0xFFFFFFFF),
+    surfaceContainerHigh = Color(0xFFEBEAE6),
+    surfaceContainerHighest = Color(0xFFE2E1DC),
+    inverseSurface = Color(0xFF1D1D20),
+    inverseOnSurface = Color(0xFFF4F4F5),
+    outline = Color(0xFF8A8A92),
+    outlineVariant = Color(0xFFD9D8D3),
+    error = RecordRed,
+)
+
+@Composable
+fun RecorderTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
+    MaterialTheme(colorScheme = if (dark) Dark else Light, content = content)
+}

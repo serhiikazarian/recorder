@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Диктофон</string>
+
+    <string name="state_recording">Запис</string>
+    <string name="state_paused">Пауза</string>
+
+    <string name="action_record">Почати запис</string>
+    <string name="action_stop">Зупинити і зберегти</string>
+    <string name="action_pause">Пауза</string>
+    <string name="action_resume">Продовжити</string>
+    <string name="action_discard">Не зберігати</string>
+    <string name="action_stop_short">Стоп</string>
+    <string name="action_play">Відтворити</string>
+    <string name="action_more">Більше</string>
+    <string name="action_rename">Перейменувати</string>
+    <string name="action_share">Поділитися</string>
+    <string name="action_delete">Видалити</string>
+    <string name="action_cancel">Скасувати</string>
+    <string name="action_save">Зберегти</string>
+    <string name="action_open_settings">Відкрити налаштування</string>
+
+    <string name="discard_title">Не зберігати цей запис?</string>
+    <string name="discard_text">Його буде видалено назавжди.</string>
+    <string name="delete_title">Видалити запис?</string>
+    <string name="delete_text">«%1$s» буде видалено назавжди.</string>
+    <string name="rename_title">Перейменувати</string>
+    <string name="rename_hint">Назва</string>
+
+    <string name="empty_title">Записів ще немає</string>
+    <string name="empty_text">Натисніть червону кнопку, щоб почати.</string>
+    <plurals name="recordings_count">
+        <item quantity="one">%d запис</item>
+        <item quantity="few">%d записи</item>
+        <item quantity="many">%d записів</item>
+        <item quantity="other">%d запису</item>
+    </plurals>
+
+    <string name="mic_permission_title">Потрібен доступ до мікрофона</string>
+    <string name="mic_permission_text">Щоб записувати, дозвольте доступ до мікрофона в налаштуваннях.</string>
+
+    <string name="error_start">Не вдалося почати запис</string>
+    <string name="error_storage">Запис зупинено: пам’ять майже заповнена</string>
+    <string name="error_interrupted">Запис несподівано зупинився. Записане збережено.</string>
+    <string name="error_rename">Не вдалося перейменувати</string>
+    <string name="error_delete">Не вдалося видалити</string>
+    <string name="error_play">Не вдалося відтворити цей запис</string>
+
+    <string name="notification_channel">Запис</string>
+    <string name="widget_description">Починайте й зупиняйте запис просто з головного екрана</string>
+    <string name="shortcut_record_short">Новий запис</string>
+    <string name="shortcut_record_long">Почати новий запис</string>
+</resources>

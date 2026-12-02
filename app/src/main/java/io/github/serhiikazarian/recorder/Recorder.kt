@@ -1,0 +1,86 @@
+package io.github.serhiikazarian.recorder
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.SystemClock
+import android.widget.Toast
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+
+sealed interface RecState {
+    data object Idle : RecState
+
+    /**
+     * @param accumulatedMs time captured before the current run (i.e. before the last resume)
+     * @param resumedAt [SystemClock.elapsedRealtime] at which the current run began, null while paused
+     */
+    data class Active(
+        val uri: Uri,
+        val name: String,
+        val accumulatedMs: Long,
+        val resumedAt: Long?,
+    ) : RecState {
+        val paused: Boolean get() = resumedAt == null
+
+        fun elapsedMs(now: Long = SystemClock.elapsedRealtime()): Long =
+            accumulatedMs + (resumedAt?.let { now - it } ?: 0L)
+    }
+}
+
+/** Process-wide recording state, shared by the service, the app UI and the widget. */
+object Recorder {
+    const val ACTION_START = "io.github.serhiikazarian.recorder.action.START"
+    const val ACTION_STOP = "io.github.serhiikazarian.recorder.action.STOP"
+    const val ACTION_PAUSE = "io.github.serhiikazarian.recorder.action.PAUSE"
+    const val ACTION_RESUME = "io.github.serhiikazarian.recorder.action.RESUME"
+    const val ACTION_DISCARD = "io.github.serhiikazarian.recorder.action.DISCARD"
+
+    val state = MutableStateFlow<RecState>(RecState.Idle)
+
+    /** Recent input levels, oldest first, each 0..1. Only filled while someone is collecting. */
+    val levels = MutableStateFlow(FloatArray(0))
+
+    /** One-off user-facing messages (string resource ids). */
+    val messages = MutableSharedFlow<Int>(
+        extraBufferCapacity = 4,
+        onBufferOverflow = BufferOverflow.DROP_OLDEST,
+    )
+
+    /**
+     * Must be called while the app is in the foreground (an activity is on screen):
+     * that is the condition under which Android lets a microphone service start.
+     */
+    fun start(context: Context): Boolean = send(context, ACTION_START)
+
+    fun stop(context: Context) = sendIfActive(context, ACTION_STOP)
+    fun pause(context: Context) = sendIfActive(context, ACTION_PAUSE)
+    fun resume(context: Context) = sendIfActive(context, ACTION_RESUME)
+    fun discard(context: Context) = sendIfActive(context, ACTION_DISCARD)
+
+    fun intent(context: Context, action: String): Intent =
+        Intent(context, RecordingService::class.java).setAction(action)
+
+    private fun sendIfActive(context: Context, action: String) {
+        if (state.value is RecState.Active) send(context, action)
+    }
+
+    /** Shows a message in the app if it is on screen, as a toast otherwise. */
+    fun notify(context: Context, message: Int) {
+        if (messages.subscriptionCount.value > 0) {
+            messages.tryEmit(message)
+        } else {
+            Toast.makeText(context.applicationContext, message, Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun send(context: Context, action: String): Boolean = try {
+        context.startService(intent(context, action))
+        true
+    } catch (e: RuntimeException) {
+        // IllegalStateException when the system considers us in the background.
+        notify(context, R.string.error_start)
+        false
+    }
+}

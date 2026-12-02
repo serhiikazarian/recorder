@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="record_red">#FFE5483A</color>
+    <color name="window_background">#FFF4F3F0</color>
+    <color name="icon_background">#FF161618</color>
+    <color name="widget_background">#EB29292C</color>
+    <color name="widget_text">#FFFFFFFF</color>
+    <color name="widget_text_muted">#FFA3A3AA</color>
+</resources>
