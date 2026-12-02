@@ -24,6 +24,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.Saver
@@ -35,6 +36,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
@@ -45,12 +47,19 @@ import androidx.compose.ui.unit.sp
 import io.github.serhiikazarian.recorder.R
 import io.github.serhiikazarian.recorder.Recording
 import io.github.serhiikazarian.recorder.formatClock
+import io.github.serhiikazarian.recorder.readPeaks
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import kotlin.math.abs
+import kotlin.math.max
 import kotlin.math.min
 
 /** The shortest piece a recording can be trimmed down to. */
 private const val MIN_LENGTH_MS = 1_000f
+
+/** Bars in the waveform above the trim bar. */
+private const val PEAK_COUNT = 90
 
 /** Keeps the handles where they were when the phone is turned. */
 private val RangeSaver = Saver<ClosedFloatingPointRange<Float>, FloatArray>(
@@ -77,6 +86,14 @@ internal fun TrimDialog(
     val opened = playback.id == recording.id
     val previewing = opened && playback.playing
     val changed = startMs > 0 || endMs < recording.durationMs
+
+    // Decoded each time the window opens; until then, or if it cannot be, the bar stands alone.
+    val context = LocalContext.current
+    val peaks by produceState<FloatArray?>(null, recording.uri) {
+        value = withContext(Dispatchers.IO) {
+            runCatching { readPeaks(context, recording.uri, PEAK_COUNT) }.getOrNull()
+        }
+    }
 
     LaunchedEffect(previewing, endMs) {
         while (previewing) {
@@ -123,6 +140,7 @@ internal fun TrimDialog(
                     duration = duration,
                     range = range,
                     onRangeChange = { range = it },
+                    peaks = peaks,
                     dot = if (opened) ({ playback.positionMs().toFloat() }) else null,
                     onSeek = actions.seek,
                 )
@@ -172,8 +190,9 @@ private val DotRadius = 6.dp
 private val TrackHeight = 6.dp
 
 /**
- * A bar with a start and an end handle and, while [dot] is given, a red dot at the playback
- * position. A touch takes whichever of the three is nearest (a handle when tied) and drags it;
+ * A waveform over a bar with a start and an end handle and, while [dot] is given, a red dot at
+ * the playback position. Lines down from the handles and the dot show where they fall in the sound.
+ * The waveform is bright between the handles and faint where it will be cut away. A touch takes whichever of the three is nearest (a handle when tied) and drags it;
  * a dragged dot seeks where it is let go.
  */
 @Composable
@@ -181,6 +200,8 @@ private fun TrimBar(
     duration: Float,
     range: ClosedFloatingPointRange<Float>,
     onRangeChange: (ClosedFloatingPointRange<Float>) -> Unit,
+    /** Loudness slices, 0..1, spread evenly over the recording; null while not known. */
+    peaks: FloatArray?,
     /** The playback position in ms; read while drawing, so its movement redraws only the bar. */
     dot: (() -> Float)?,
     onSeek: (Long) -> Unit,
@@ -198,7 +219,7 @@ private fun TrimBar(
     Canvas(
         Modifier
             .fillMaxWidth()
-            .height(44.dp)
+            .height(104.dp)
             .pointerInput(duration) {
                 val inset = HandleRadius.toPx()
                 fun msAt(x: Float) = ((x - inset) / (size.width - 2 * inset) * duration).coerceIn(0f, duration)
@@ -232,13 +253,36 @@ private fun TrimBar(
             },
     ) {
         val inset = HandleRadius.toPx()
-        fun at(ms: Float) = Offset(inset + ms / duration * (size.width - 2 * inset), size.height / 2)
+        val width = size.width - 2 * inset
+        val trackY = size.height - inset
+        val waveHeight = trackY - inset - 8.dp.toPx()
+        fun x(ms: Float) = inset + ms / duration * width
+        fun at(ms: Float) = Offset(x(ms), trackY)
+
+        peaks?.let { slices ->
+            val barWidth = width / slices.size * 0.6f
+            val minBar = 2.dp.toPx()
+            slices.forEachIndexed { i, peak ->
+                val ms = (i + 0.5f) / slices.size * duration
+                val half = max(peak * waveHeight, minBar) / 2
+                val color = handleColor.copy(alpha = if (ms in range) 0.75f else 0.2f)
+                drawLine(color, Offset(x(ms), waveHeight / 2 - half), Offset(x(ms), waveHeight / 2 + half), barWidth, StrokeCap.Round)
+            }
+        }
+        val marker = 1.5.dp.toPx()
+        fun mark(ms: Float, color: Color) = drawLine(color, Offset(x(ms), 0f), at(ms), marker)
+        mark(range.start, handleColor)
+        mark(range.endInclusive, handleColor)
+
         val stroke = TrackHeight.toPx()
         drawLine(trackColor, at(0f), at(duration), stroke, StrokeCap.Round)
         drawLine(handleColor, at(range.start), at(range.endInclusive), stroke, StrokeCap.Round)
         drawCircle(handleColor, HandleRadius.toPx(), at(range.start))
         drawCircle(handleColor, HandleRadius.toPx(), at(range.endInclusive))
-        (dragged ?: dot?.invoke())?.let { drawCircle(dotColor, DotRadius.toPx(), at(it)) }
+        (dragged ?: dot?.invoke())?.let {
+            mark(it, dotColor)
+            drawCircle(dotColor, DotRadius.toPx(), at(it))
+        }
     }
 }
 
