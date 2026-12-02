@@ -79,11 +79,14 @@ class MainViewModel(private val app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun delete(recording: Recording) {
-        if (player.currentId == recording.id) player.close()
+    fun delete(recordings: List<Recording>) {
+        if (recordings.any { it.id == player.currentId }) player.close()
         viewModelScope.launch {
-            val ok = withContext(Dispatchers.IO) { Recordings.delete(app, recording.uri) }
-            if (!ok) Recorder.notify(app, R.string.error_delete)
+            // Each file is tried even if an earlier one fails; one message covers them all.
+            val failed = withContext(Dispatchers.IO) {
+                recordings.count { !Recordings.delete(app, it.uri) }
+            }
+            if (failed > 0) Recorder.notify(app, R.string.error_delete)
             refresh()
         }
     }

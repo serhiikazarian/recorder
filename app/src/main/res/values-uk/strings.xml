@@ -19,11 +19,28 @@
     <string name="action_cancel">Скасувати</string>
     <string name="action_save">Зберегти</string>
     <string name="action_open_settings">Відкрити налаштування</string>
+    <string name="action_select">Вибрати</string>
+    <string name="action_select_all">Вибрати все</string>
+    <string name="action_deselect_all">Зняти вибір</string>
+    <string name="action_close_selection">Скасувати вибір</string>
 
     <string name="discard_title">Не зберігати цей запис?</string>
     <string name="discard_text">Його буде видалено назавжди.</string>
     <string name="delete_title">Видалити запис?</string>
     <string name="delete_text">«%1$s» буде видалено назавжди.</string>
+    <plurals name="delete_many_title">
+        <item quantity="one">Видалити %d запис?</item>
+        <item quantity="few">Видалити %d записи?</item>
+        <item quantity="many">Видалити %d записів?</item>
+        <item quantity="other">Видалити %d запису?</item>
+    </plurals>
+    <string name="delete_many_text">Їх буде видалено назавжди.</string>
+    <plurals name="selected_count">
+        <item quantity="one">Вибрано: %d</item>
+        <item quantity="few">Вибрано: %d</item>
+        <item quantity="many">Вибрано: %d</item>
+        <item quantity="other">Вибрано: %d</item>
+    </plurals>
     <string name="rename_title">Перейменувати</string>
     <string name="rename_hint">Назва</string>
 
