@@ -100,10 +100,7 @@ internal fun LibraryPane(
     playback: PlaybackUi,
     setup: BackgroundStatus,
     actions: RecorderActions,
-<<<<<<< HEAD
     initialSelection: Set<Long> = emptySet(),
-=======
->>>>>>> origin/main
 ) {
     var renaming by remember { mutableStateOf<Recording?>(null) }
     var deleting by remember { mutableStateOf<List<Recording>?>(null) }
@@ -129,7 +126,6 @@ internal fun LibraryPane(
             contentPadding = PaddingValues(top = 20.dp, bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-<<<<<<< HEAD
             item(key = "header") {
                 // Fades out under the selection bar instead of peeking out below it.
                 val headerAlpha by animateFloatAsState(if (selecting) 0f else 1f, tween(180), label = "header")
@@ -139,9 +135,6 @@ internal fun LibraryPane(
                     modifier = Modifier.graphicsLayer { alpha = headerAlpha },
                 )
             }
-=======
-            item(key = "header") { Header(count = recordings?.size ?: 0, onSetup = actions.openBackgroundSetup) }
->>>>>>> origin/main
             if (setup.needsAttention) {
                 item(key = "background") {
                     BackgroundBanner(
@@ -151,12 +144,8 @@ internal fun LibraryPane(
                     )
                 }
             }
-<<<<<<< HEAD
             items(list, key = { it.id }) { recording ->
                 val isSelected = recording.id in selected
-=======
-            items(recordings.orEmpty(), key = { it.id }) { recording ->
->>>>>>> origin/main
                 RecordingCard(
                     recording = recording,
                     playback = playback.takeIf { it.id == recording.id },
@@ -249,7 +238,6 @@ internal fun LibraryPane(
 }
 
 @Composable
-<<<<<<< HEAD
 private fun SelectionBar(
     count: Int,
     allSelected: Boolean,
@@ -330,10 +318,6 @@ private fun BarButton(icon: Int, label: Int, onClick: () -> Unit, modifier: Modi
 @Composable
 private fun Header(count: Int, onSetup: () -> Unit, modifier: Modifier = Modifier) {
     Column(modifier.padding(start = 24.dp, end = 12.dp, bottom = 10.dp)) {
-=======
-private fun Header(count: Int, onSetup: () -> Unit) {
-    Column(Modifier.padding(start = 24.dp, end = 12.dp, bottom = 10.dp)) {
->>>>>>> origin/main
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 text = stringResource(R.string.app_name),

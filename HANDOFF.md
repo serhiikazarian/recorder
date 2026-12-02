@@ -170,7 +170,6 @@ Built on the 1.3 branch (PR #6), so 1.3 must merge first. No visible change; the
 - **`formatClock`** builds the string by hand (no `String.format`), Latin digits always.
 - **LeakCanary 2.14** in `debugImplementation` only (debug builds get a "Leaks" app).
 - Unit tests: `LevelsTest`, extra `FormatTest` cases.
-<<<<<<< HEAD
 
 ## 1.5 multi-select (branch `claude/project-thread-0kq91c`, 2 Dec 2026)
 
@@ -192,5 +191,3 @@ Built on the 1.4 branch (PR #7), which is built on 1.3 (PR #6): both must merge 
   seek bar collapses. Playback is not stopped.
 - `RecorderScreen(initialSelection = …)` exists for the `Selecting`/`SelectingLight`
   screenshot previews.
-=======
->>>>>>> origin/main

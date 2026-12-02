@@ -98,14 +98,9 @@ class RecorderActions(
     val togglePlay: (Recording) -> Unit = {},
     val seek: (Long) -> Unit = {},
     val rename: (Recording, String) -> Unit = { _, _ -> },
-<<<<<<< HEAD
     /** One recording from its menu, or several from selection mode. */
     val delete: (List<Recording>) -> Unit = {},
     val share: (List<Recording>) -> Unit = {},
-=======
-    val delete: (Recording) -> Unit = {},
-    val share: (Recording) -> Unit = {},
->>>>>>> origin/main
     val openBackgroundSetup: () -> Unit = {},
 )
 
@@ -123,11 +118,8 @@ fun RecorderScreen(
     snackbar: SnackbarHostState,
     actions: RecorderActions,
     background: BackgroundStatus = BackgroundStatus(),
-<<<<<<< HEAD
     /** Recordings shown as selected when the list first appears; for previews. */
     initialSelection: Set<Long> = emptySet(),
-=======
->>>>>>> origin/main
 ) {
     val active = state as? RecState.Active
     Column(
@@ -156,11 +148,7 @@ fun RecorderScreen(
                 if (shown != null) {
                     RecordingPane(shown, levels)
                 } else {
-<<<<<<< HEAD
                     LibraryPane(recordings, playback, background, actions, initialSelection)
-=======
-                    LibraryPane(recordings, playback, background, actions)
->>>>>>> origin/main
                 }
             }
             SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter)) { data ->
