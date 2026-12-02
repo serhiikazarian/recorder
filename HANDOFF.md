@@ -30,7 +30,6 @@ Code map (`app/src/main/java/io/github/serhiikazarian/recorder/`):
 | `RecordingService.kt` | Foreground microphone service: MediaRecorder, pause/resume, notification, wake lock, low-storage and shutdown handling |
 | `Recordings.kt` | MediaStore storage in `Recordings/Recorder/` (create, list, rename, delete) |
 | `RecorderWidget.kt` | Home-screen widget + receiver for its stop tap |
-| `QuickRecordActivity.kt` | Invisible activity behind the widget's record button (lets the mic start from the home screen) |
 | `MainActivity.kt`, `MainViewModel.kt`, `Player.kt` | App screen, list loading, playback |
 | `ui/` | Compose UI: theme, main screen, big timer, waveform, list, dialogs. `Motion.kt` holds the shared easings, the glossy red brush and the reduce-motion check |
 
