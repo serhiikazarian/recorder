@@ -191,3 +191,19 @@ Built on the 1.4 branch (PR #7), which is built on 1.3 (PR #6): both must merge 
   seek bar collapses. Playback is not stopped.
 - `RecorderScreen(initialSelection = …)` exists for the `Selecting`/`SelectingLight`
   screenshot previews.
+
+## Title overflow menu and battery audit (branch `claude/project-thread-zlxyli`, 2 Dec 2026)
+
+- The battery icon next to the title is now a ⋮ overflow menu (same `DropdownMenu`
+  style as the cards) with one item, "Record with the screen off", which opens the
+  existing setup guide. The banner is unchanged.
+- `RecordingService` now holds its partial wake lock only while audio is captured:
+  `holdCpu()` on start and resume, `releaseCpu()` on pause and finish. Before, a paused
+  recording kept the CPU awake (and the pill ticker waking every second) until Stop.
+- Audit: no WorkManager, alarms or sticky services; the widget has
+  `updatePeriodMillis="0"`; waveform sampling runs only while the screen shows it; the
+  pill ticker skips updates with the screen off; storage is checked every 15 s while
+  recording. When idle the app runs nothing, so the battery-optimization exemption
+  costs nothing then. It is not what lets the widget start a recording (that is
+  `QuickRecordActivity`); it only stops ColorOS's battery saver from closing a long
+  screen-off recording.

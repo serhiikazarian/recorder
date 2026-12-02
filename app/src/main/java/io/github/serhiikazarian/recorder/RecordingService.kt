@@ -121,13 +121,7 @@ class RecordingService : Service() {
             return
         }
 
-        // Not reference-counted, so one release() always lets go, however it was reached.
-        wakeLock = getSystemService(PowerManager::class.java)
-            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "recorder:recording")
-            .apply {
-                setReferenceCounted(false)
-                acquire()
-            }
+        holdCpu()
         ContextCompat.registerReceiver(
             this,
             shutdownReceiver,
@@ -192,6 +186,8 @@ class RecordingService : Service() {
             return
         }
         Recorder.state.value = active.copy(accumulatedMs = active.elapsedMs(), resumedAt = null)
+        // Nothing is being captured, so the phone may sleep until Resume.
+        releaseCpu()
         publish()
     }
 
@@ -204,6 +200,7 @@ class RecordingService : Service() {
             Log.w(TAG, "resume failed", e)
             return
         }
+        holdCpu()
         Recorder.state.value = active.copy(resumedAt = SystemClock.elapsedRealtime())
         publish()
     }
@@ -244,13 +241,29 @@ class RecordingService : Service() {
             unregisterReceiver(shutdownReceiver)
             shutdownRegistered = false
         }
-        wakeLock?.let { if (it.isHeld) it.release() }
-        wakeLock = null
+        releaseCpu()
         vibrate()
         RecorderWidget.updateAll(this)
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
         return saved
+    }
+
+    /**
+     * Keeps the CPU awake while audio is actually being captured, and only then: taken on
+     * start and resume, let go on pause and stop. Not reference-counted, so one release()
+     * always lets go, however it was reached.
+     */
+    private fun holdCpu() {
+        val lock = wakeLock ?: getSystemService(PowerManager::class.java)
+            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "recorder:recording")
+            .apply { setReferenceCounted(false) }
+            .also { wakeLock = it }
+        if (!lock.isHeld) lock.acquire()
+    }
+
+    private fun releaseCpu() {
+        wakeLock?.let { if (it.isHeld) it.release() }
     }
 
     private fun releaseRecorder() {
