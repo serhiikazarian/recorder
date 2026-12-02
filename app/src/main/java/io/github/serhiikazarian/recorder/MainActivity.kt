@@ -188,12 +188,13 @@ class MainActivity : ComponentActivity() {
 
     private fun share(recordings: List<Recording>) {
         val first = recordings.firstOrNull() ?: return
-        val send = if (recordings.size == 1) {
+        val base = if (recordings.size == 1) {
             Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_STREAM, first.uri)
         } else {
             Intent(Intent.ACTION_SEND_MULTIPLE)
                 .putParcelableArrayListExtra(Intent.EXTRA_STREAM, recordings.mapTo(ArrayList()) { it.uri })
-        }.apply {
+        }
+        val send = base.apply {
             type = "audio/mp4"
             // The clip carries the read permission for every file to the app that receives them.
             clipData = ClipData.newRawUri(first.name, first.uri).also { clip ->
