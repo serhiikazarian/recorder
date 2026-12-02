@@ -29,6 +29,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -114,6 +116,7 @@ internal fun TrimDialog(
                     activeTrackColor = MaterialTheme.colorScheme.onSurface,
                     inactiveTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                 )
+                val marker = MaterialTheme.colorScheme.primary
                 val thumb = @Composable {
                     Box(
                         Modifier
@@ -131,7 +134,16 @@ internal fun TrimDialog(
                     track = { state ->
                         SliderDefaults.Track(
                             rangeSliderState = state,
-                            modifier = Modifier.height(6.dp),
+                            // A dot marks where the preview is; read while drawing, so only it moves.
+                            modifier = Modifier
+                                .height(6.dp)
+                                .drawWithContent {
+                                    drawContent()
+                                    if (opened) {
+                                        val x = size.width * playback.positionMs() / duration
+                                        drawCircle(marker, radius = 5.dp.toPx(), center = Offset(x, size.height / 2))
+                                    }
+                                },
                             colors = colors,
                             drawStopIndicator = null,
                             thumbTrackGapSize = 0.dp,

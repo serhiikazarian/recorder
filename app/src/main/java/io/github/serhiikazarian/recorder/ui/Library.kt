@@ -21,6 +21,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -558,7 +559,10 @@ private fun RecordingCard(
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
+                        // A name too long to fit slides past once when its recording starts playing.
+                        modifier = Modifier
+                            .weight(1f, fill = false)
+                            .then(if (current && !selecting) Modifier.basicMarquee(iterations = 1) else Modifier),
                     )
                     // Stays beside the name while the recording repeats; tapping it turns that off.
                     AnimatedVisibility(visible = looping) {
