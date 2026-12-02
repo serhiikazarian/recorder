@@ -107,7 +107,7 @@ fun MicPermissionDialog(onDismiss: () -> Unit, onOpenSettings: () -> Unit) {
 }
 
 @Composable
-private fun NeutralButton(label: String, onClick: () -> Unit) {
+internal fun NeutralButton(label: String, onClick: () -> Unit) {
     TextButton(
         onClick = onClick,
         colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),

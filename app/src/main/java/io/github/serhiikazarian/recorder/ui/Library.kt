@@ -72,7 +72,6 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -131,6 +130,7 @@ internal fun LibraryPane(
                 val headerAlpha by animateFloatAsState(if (selecting) 0f else 1f, tween(180), label = "header")
                 Header(
                     onSetup = actions.openBackgroundSetup,
+                    onUpdates = actions.checkForUpdates,
                     modifier = Modifier.graphicsLayer { alpha = headerAlpha },
                 )
             }
@@ -314,8 +314,7 @@ private fun BarButton(icon: Int, label: Int, onClick: () -> Unit, modifier: Modi
 }
 
 @Composable
-private fun Header(onSetup: () -> Unit, modifier: Modifier = Modifier) {
-    val uriHandler = LocalUriHandler.current
+private fun Header(onSetup: () -> Unit, onUpdates: () -> Unit, modifier: Modifier = Modifier) {
     Row(
         modifier.padding(start = 24.dp, end = 12.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -349,21 +348,14 @@ private fun Header(onSetup: () -> Unit, modifier: Modifier = Modifier) {
                     menuOpen = false
                     onSetup()
                 }
-                // New versions come as APKs on GitHub, so this is where updates are.
                 MenuItem(R.string.action_updates, R.drawable.ic_update) {
                     menuOpen = false
-                    try {
-                        uriHandler.openUri(RELEASES_URL)
-                    } catch (e: RuntimeException) {
-                        // No browser on the phone (Compose wraps ActivityNotFoundException).
-                    }
+                    onUpdates()
                 }
             }
         }
     }
 }
-
-private const val RELEASES_URL = "https://github.com/serhiikazarian/recorder/releases/latest"
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

@@ -102,6 +102,7 @@ class RecorderActions(
     val delete: (List<Recording>) -> Unit = {},
     val share: (List<Recording>) -> Unit = {},
     val openBackgroundSetup: () -> Unit = {},
+    val checkForUpdates: () -> Unit = {},
 )
 
 /**
