@@ -85,10 +85,9 @@ the first thing to try is force-stop the app and open it again.
 
 ## Open items / next steps (suggested order)
 
-1. **Stable signing key.** Generate a keystore once, keep it outside the public repo
-   (the repo is public; `keystore.properties` and `*.jks` are git-ignored). Ask the
-   owner where to keep it (e.g. their Google Drive). Without this, every update
-   means uninstalling.
+1. **Stable signing key.** Done 2026-12-02: one permanent key, kept outside the
+   repo; see `SIGNING.md`. Phones with an APK signed by an older throwaway key must
+   uninstall once before installing a build signed with the permanent key.
 2. **Test on the real phone**, especially: widget tap on ColorOS's launcher, a long
    (30+ min) recording with the screen off, and whether ColorOS kills the service.
 3. Test Delete and Discard.

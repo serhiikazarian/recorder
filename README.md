@@ -38,17 +38,10 @@ Needs JDK 17+ and the Android SDK (platform 36).
 ./gradlew assembleRelease
 ```
 
-The APK is written to `app/build/outputs/apk/release/app-release.apk`. Without a
-`keystore.properties` file it is signed with the local debug key. For a stable signature
-(so that updates install over the previous version), create `keystore.properties` in the
-project root; it is git-ignored:
-
-```properties
-storeFile=/path/to/recorder.jks
-storePassword=...
-keyAlias=...
-keyPassword=...
-```
+The APK is written to `app/build/outputs/apk/release/app-release.apk`. Release builds
+are signed with the project's permanent key, which is kept outside this public repo.
+[SIGNING.md](SIGNING.md) explains how a build finds it and how to back it up. Without
+the key, the build falls back to the local debug key and prints a warning.
 
 ## Checking the look without a phone
 
