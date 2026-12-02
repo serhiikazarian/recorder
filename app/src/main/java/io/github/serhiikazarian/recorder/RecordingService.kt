@@ -11,6 +11,9 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.graphics.drawable.Icon
 import android.media.MediaRecorder
 import android.net.Uri
 import android.os.Build
@@ -26,6 +29,9 @@ import android.os.Vibrator
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
+import androidx.core.graphics.ColorUtils
+import kotlin.math.PI
+import kotlin.math.cos
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -132,7 +138,7 @@ class RecordingService : Service() {
         jobs = scope.launch {
             launch { sampleLevels() }
             launch { watchStorage() }
-            launch { animatePill() }
+            launch { animateCard() }
         }
         publish()
     }
@@ -288,45 +294,29 @@ class RecordingService : Service() {
         RecorderWidget.updateAll(this)
     }
 
-    private fun publishNotification(active: RecState.Active, frame: Int = 0, level: Float = 0f) {
-        val notification =
-            buildNotification(active.name, active.elapsedMs(), active.paused, frame, level)
+    private fun publishNotification(active: RecState.Active, phase: Int = 0) {
+        val notification = buildNotification(active.name, active.elapsedMs(), active.paused, phase)
         getSystemService(NotificationManager::class.java)
             .notify(NOTIFICATION_ID, notification)
     }
 
     /**
-     * Brings the Live Update to life while recording: the pill's wave icon steps through
-     * [WAVE_FRAMES], and the bar in the expanded card shows the current sound level.
-     * Notification icons can't animate by themselves, so this re-posts the notification a
-     * few times a second, well under the system's limit. Only while the screen is on and
-     * audio is being captured: nobody sees it otherwise, and the phone stays idle.
+     * Slowly brightens and fades the red line in the expanded pill while recording.
+     * A notification can't animate by itself, so this re-posts it a few times a second,
+     * under the system's limit. The pill's icon stays the same. Only while the screen is on
+     * and audio is being captured: nobody sees it otherwise, and the phone stays idle.
      */
-    private suspend fun animatePill() {
+    private suspend fun animateCard() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.BAKLAVA) return
         val power = getSystemService(PowerManager::class.java)
-        var frame = 0
+        var phase = 0
         while (true) {
-            delay(PILL_FRAME_MS)
+            delay(GLOW_FRAME_MS)
             val active = Recorder.state.value as? RecState.Active ?: break
             if (active.paused || !power.isInteractive) continue
-            frame = (frame + 1) % WAVE_FRAMES.size
-            publishNotification(active, frame, currentLevel())
+            phase = (phase + 1) % GLOW_STEPS
+            publishNotification(active, phase)
         }
-    }
-
-    /**
-     * The loudest level since the last frame. While the app's waveform is on screen it
-     * owns the recorder's peak reading, so the level comes from its recent samples instead.
-     */
-    private fun currentLevel(): Float {
-        if (Recorder.levels.subscriptionCount.value == 0) return levelFromAmplitude(readAmplitude())
-        val recent = Recorder.levels.value
-        var peak = 0f
-        for (i in maxOf(0, recent.size - SAMPLES_PER_FRAME) until recent.size) {
-            peak = maxOf(peak, recent[i])
-        }
-        return peak
     }
 
     /** Feeds the on-screen waveform, and only while a screen is actually showing it. */
@@ -386,8 +376,7 @@ class RecordingService : Service() {
         name: String,
         elapsedMs: Long,
         paused: Boolean,
-        frame: Int = 0,
-        level: Float = 0f,
+        phase: Int = 0,
     ): Notification {
         val immutable = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         val open = PendingIntent.getActivity(
@@ -397,9 +386,8 @@ class RecordingService : Service() {
             PendingIntent.getService(this, requestCode, Recorder.intent(this, action), immutable)
 
         val builder = NotificationCompat.Builder(this, CHANNEL_ID)
-            // The icon is all the pill shows: a moving sound wave while recording, pause bars
-            // while paused.
-            .setSmallIcon(if (paused) R.drawable.ic_pause else WAVE_FRAMES[frame % WAVE_FRAMES.size])
+            // The icon is all the pill shows: a sound wave while recording, pause bars while paused.
+            .setSmallIcon(if (paused) R.drawable.ic_pause else R.drawable.ic_wave)
             .setContentTitle(getString(if (paused) R.string.state_paused else R.string.state_recording))
             .setContentIntent(open)
             .setOngoing(true)
@@ -426,15 +414,21 @@ class RecordingService : Service() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.BAKLAVA) return notification
 
         // Live Updates must use one of a few standard layouts. The progress layout is the one
-        // ColorOS apps are known to get into Fluid Cloud with. Its bar is a red sound-level
-        // meter here, moving with the voice while recording and empty while paused. No short
-        // text and no clock, so the pill shows only the icon.
+        // ColorOS apps are known to get into Fluid Cloud with. Here it is not a progress bar:
+        // the line is always full and one piece (separate segments would be drawn with gaps),
+        // and its red slowly brightens and fades while recording. Evenly dim while paused.
+        // The tracker that would mark "progress" is a blank image. No short text and no
+        // clock, so the pill shows only the icon.
+        val red = getColor(R.color.record_red)
+        val dim = ColorUtils.blendARGB(red, Color.BLACK, 0.55f)
+        val glow = if (paused) 0f else 0.5f - 0.5f * cos(2f * PI.toFloat() * phase / GLOW_STEPS)
+        val line = Notification.ProgressStyle.Segment(LINE_LENGTH)
+            .setColor(ColorUtils.blendARGB(dim, red, glow))
         val style = Notification.ProgressStyle()
-            .setStyledByProgress(true)
-            .setProgressSegments(
-                listOf(Notification.ProgressStyle.Segment(LEVEL_STEPS).setColor(getColor(R.color.record_red))),
-            )
-            .setProgress(if (paused) 0 else (level.coerceIn(0f, 1f) * LEVEL_STEPS).toInt())
+            .setStyledByProgress(false)
+            .setProgressSegments(listOf(line))
+            .setProgress(LINE_LENGTH)
+            .setProgressTrackerIcon(blankIcon)
         return Notification.Builder.recoverBuilder(this, notification)
             .setStyle(style)
             .build()
@@ -454,14 +448,13 @@ class RecordingService : Service() {
         private const val MAX_LEVELS = 240
         private const val STORAGE_CHECK_MS = 15_000L
         private const val MIN_FREE_BYTES = 64L * 1024 * 1024
-        private const val PILL_FRAME_MS = 350L
-        private val SAMPLES_PER_FRAME = (PILL_FRAME_MS / LEVEL_INTERVAL_MS).toInt()
-        private const val LEVEL_STEPS = 100
-        private val WAVE_FRAMES = intArrayOf(
-            R.drawable.ic_wave,
-            R.drawable.ic_wave_1,
-            R.drawable.ic_wave_2,
-            R.drawable.ic_wave_3,
-        )
+        private const val GLOW_FRAME_MS = 300L
+        private const val GLOW_STEPS = 12 // one fade in and out every 3.6 s
+        private const val LINE_LENGTH = 100
+
+        /** Stands in for the progress tracker, so nothing marks a position on the line. */
+        private val blankIcon: Icon by lazy {
+            Icon.createWithBitmap(Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888))
+        }
     }
 }
