@@ -53,6 +53,7 @@ object Recorder {
     /**
      * Must be called while the app is in the foreground (an activity is on screen):
      * that is the condition under which Android lets a microphone service start.
+     * The widget does not use this; it starts the service through its own PendingIntent.
      */
     fun start(context: Context): Boolean = send(context, ACTION_START)
 

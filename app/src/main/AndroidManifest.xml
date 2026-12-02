@@ -40,16 +40,6 @@
                 android:resource="@xml/shortcuts" />
         </activity>
 
-        <!-- Invisible hop used by the widget: starting from an activity is what lets
-             the microphone service start while the app itself is not on screen. -->
-        <activity
-            android:name=".QuickRecordActivity"
-            android:excludeFromRecents="true"
-            android:exported="false"
-            android:noHistory="true"
-            android:taskAffinity=""
-            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
-
         <service
             android:name=".RecordingService"
             android:exported="false"
