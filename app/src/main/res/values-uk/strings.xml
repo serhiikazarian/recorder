@@ -16,6 +16,7 @@
     <string name="action_updates">Перевірити оновлення</string>
     <string name="action_loop">Повторювати</string>
     <string name="action_loop_off">Вимкнути повтор</string>
+    <string name="action_overdub">Оверлап</string>
     <string name="action_trim">Обрізати</string>
     <string name="action_rename">Перейменувати</string>
     <string name="action_share">Поділитися</string>

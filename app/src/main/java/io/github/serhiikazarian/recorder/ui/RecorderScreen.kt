@@ -88,6 +88,8 @@ data class PlaybackUi(
     val durationMs: Long = 0,
     /** Recordings set to play on repeat. */
     val looped: Set<Long> = emptySet(),
+    /** The recording a new one is being recorded over, if any. */
+    val overdubId: Long? = null,
 )
 
 class RecorderActions(
@@ -99,6 +101,8 @@ class RecorderActions(
     val togglePlay: (Recording) -> Unit = {},
     val seek: (Long) -> Unit = {},
     val toggleLoop: (Recording) -> Unit = {},
+    /** Records a new part while this recording plays quietly. */
+    val overdub: (Recording) -> Unit = {},
     /** Stops playback and lets the playing row fold back. */
     val closePlayer: () -> Unit = {},
     val rename: (Recording, String) -> Unit = { _, _ -> },
@@ -141,7 +145,8 @@ fun RecorderScreen(
                 .fillMaxWidth(),
         ) {
             AnimatedContent(
-                targetState = active,
+                // An overdub keeps the list on screen, with its backing recording marked.
+                targetState = active.takeIf { playback.overdubId == null },
                 contentKey = { it != null },
                 transitionSpec = {
                     (

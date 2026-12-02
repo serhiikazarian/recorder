@@ -177,6 +177,7 @@ internal fun LibraryPane(
                         recording = recording,
                         playback = playback.takeIf { it.id == recording.id },
                         looping = recording.id in playback.looped,
+                        overdubbing = recording.id == playback.overdubId,
                         actions = actions,
                         selection = if (selecting) isSelected else null,
                         onToggleSelect = {
@@ -428,6 +429,8 @@ private fun RecordingCard(
     recording: Recording,
     playback: PlaybackUi?,
     looping: Boolean,
+    /** A new recording is being made over this one. */
+    overdubbing: Boolean,
     actions: RecorderActions,
     /** Null outside selection mode; otherwise whether this card is selected. */
     selection: Boolean?,
@@ -487,7 +490,7 @@ private fun RecordingCard(
         ) {
             // The play disc turns glossy red when its recording is the current one, and in
             // selection mode it becomes a check box that turns red with a white tick.
-            val lit = if (selecting) checked else current
+            val lit = if (selecting) checked else current || overdubbing
             val red by animateFloatAsState(if (lit) 1f else 0f, tween(280, easing = EaseOutSoft), label = "red")
             val plain = MaterialTheme.colorScheme.surfaceContainerHighest
             val tint by animateColorAsState(
@@ -498,6 +501,7 @@ private fun RecordingCard(
             val disc = when {
                 selecting && checked -> Disc.Checked
                 selecting -> Disc.Unchecked
+                overdubbing -> Disc.Overdub
                 playing -> Disc.Pause
                 else -> Disc.Play
             }
@@ -532,6 +536,7 @@ private fun RecordingCard(
                             painter = painterResource(
                                 when (shown) {
                                     Disc.Checked -> R.drawable.ic_check
+                                    Disc.Overdub -> R.drawable.ic_mic
                                     Disc.Pause -> R.drawable.ic_pause
                                     else -> R.drawable.ic_play
                                 },
@@ -598,6 +603,10 @@ private fun RecordingCard(
                     MenuItem(R.string.action_loop, R.drawable.ic_repeat, checked = looping) {
                         menuOpen = false
                         actions.toggleLoop(recording)
+                    }
+                    MenuItem(R.string.action_overdub, R.drawable.ic_mic) {
+                        menuOpen = false
+                        actions.overdub(recording)
                     }
                     MenuItem(R.string.action_trim, R.drawable.ic_cut) {
                         menuOpen = false
@@ -669,7 +678,7 @@ private fun RecordingCard(
     }
 }
 
-private enum class Disc { Play, Pause, Unchecked, Checked }
+private enum class Disc { Play, Pause, Overdub, Unchecked, Checked }
 
 @Composable
 private fun TimeLabel(text: String) {

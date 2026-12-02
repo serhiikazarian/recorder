@@ -88,6 +88,16 @@ class Player(context: Context) {
         if (prepared && playing) positionMs = media?.currentPosition?.toLong() ?: positionMs
     }
 
+    /** Plays [recording] from the start, quietly enough to record a new part over it. */
+    fun overdub(recording: Recording) {
+        open(recording)
+        media?.setVolume(OVERDUB_VOLUME, OVERDUB_VOLUME)
+    }
+
+    fun resume() {
+        if (!playing) play()
+    }
+
     fun pause() {
         if (!playing) return
         try {
@@ -185,5 +195,10 @@ class Player(context: Context) {
         playing = false
         watchNoisy(false)
         audioManager.abandonAudioFocusRequest(focusRequest)
+    }
+
+    private companion object {
+        /** About a third as loud: the backing stays audible without drowning the new part. */
+        const val OVERDUB_VOLUME = 0.3f
     }
 }

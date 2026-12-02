@@ -95,6 +95,7 @@ class MainActivity : ComponentActivity() {
                         togglePlay = player::toggle,
                         seek = player::seekTo,
                         toggleLoop = player::toggleLoop,
+                        overdub = ::overdub,
                         closePlayer = player::close,
                         rename = viewModel::rename,
                         trim = viewModel::trim,
@@ -115,6 +116,7 @@ class MainActivity : ComponentActivity() {
                         positionMs = position,
                         durationMs = player.durationMs,
                         looped = player.looped,
+                        overdubId = viewModel.overdubbing,
                     ),
                     snackbar = snackbar,
                     actions = actions,
@@ -228,6 +230,15 @@ class MainActivity : ComponentActivity() {
         if (missing.isNotEmpty()) {
             if (askNotifications) prefs.edit().putBoolean(KEY_ASKED_NOTIFICATIONS, true).apply()
             permissionLauncher.launch(missing.toTypedArray())
+        }
+    }
+
+    /** Needs the microphone already allowed; the record button is where it is asked for. */
+    private fun overdub(recording: Recording) {
+        if (hasPermission(Manifest.permission.RECORD_AUDIO)) {
+            viewModel.overdub(recording)
+        } else {
+            Recorder.notify(this, R.string.error_no_mic)
         }
     }
 

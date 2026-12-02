@@ -18,9 +18,13 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterIsInstance
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 
 class MainViewModel(private val app: Application) : AndroidViewModel(app) {
@@ -30,6 +34,10 @@ class MainViewModel(private val app: Application) : AndroidViewModel(app) {
     private val _recordings = MutableStateFlow<List<Recording>?>(null)
 
     val player = Player(app)
+
+    /** The recording playing quietly under a new one being recorded over it; null otherwise. */
+    var overdubbing by mutableStateOf<Long?>(null)
+        private set
 
     private var refreshJob: Job? = null
     private val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
@@ -44,8 +52,8 @@ class MainViewModel(private val app: Application) : AndroidViewModel(app) {
                 .map { (it as? RecState.Active)?.uri }
                 .distinctUntilChanged()
                 .collect { writing ->
-                    // The microphone and the speaker should not run at the same time.
-                    if (writing != null) player.close()
+                    // The microphone and the speaker should not run at the same time, except on purpose.
+                    if (writing != null && overdubbing == null) player.close()
                     refresh(debounce = false)
                 }
         }
@@ -92,6 +100,30 @@ class MainViewModel(private val app: Application) : AndroidViewModel(app) {
             val ok = withContext(Dispatchers.IO) { Recordings.trim(app, recording.uri, startMs, endMs) }
             if (!ok) Recorder.notify(app, R.string.error_trim)
             refresh()
+        }
+    }
+
+    /** Starts a new recording with [recording] playing quietly underneath, until it stops. */
+    fun overdub(recording: Recording) {
+        if (Recorder.state.value is RecState.Active || !Recorder.start(app)) return
+        viewModelScope.launch {
+            // The service starts recording at once, or gives up and says why.
+            val started = withTimeoutOrNull(3_000) {
+                Recorder.state.filterIsInstance<RecState.Active>().first()
+            } ?: return@launch
+            overdubbing = recording.id
+            player.overdub(recording)
+            try {
+                // Pausing the recording pauses the backing too, so the two stay in step.
+                Recorder.state
+                    .takeWhile { it is RecState.Active && it.uri == started.uri }
+                    .map { (it as RecState.Active).paused }
+                    .distinctUntilChanged()
+                    .collect { paused -> if (paused) player.pause() else player.resume() }
+            } finally {
+                overdubbing = null
+                player.close()
+            }
         }
     }
 
