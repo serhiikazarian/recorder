@@ -13,6 +13,7 @@
     <string name="action_stop_short">Stop</string>
     <string name="action_play">Play</string>
     <string name="action_more">More</string>
+    <string name="action_updates">Check for updates</string>
     <string name="action_rename">Rename</string>
     <string name="action_share">Share</string>
     <string name="action_delete">Delete</string>
@@ -40,10 +41,6 @@
     <string name="rename_title">Rename</string>
     <string name="rename_hint">Name</string>
 
-    <plurals name="recordings_count">
-        <item quantity="one">%d recording</item>
-        <item quantity="other">%d recordings</item>
-    </plurals>
 
     <string name="mic_permission_title">Microphone access needed</string>
     <string name="mic_permission_text">Allow microphone access in settings to record.</string>

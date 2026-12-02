@@ -13,6 +13,7 @@
     <string name="action_stop_short">Стоп</string>
     <string name="action_play">Відтворити</string>
     <string name="action_more">Більше</string>
+    <string name="action_updates">Перевірити оновлення</string>
     <string name="action_rename">Перейменувати</string>
     <string name="action_share">Поділитися</string>
     <string name="action_delete">Видалити</string>
@@ -44,12 +45,6 @@
     <string name="rename_title">Перейменувати</string>
     <string name="rename_hint">Назва</string>
 
-    <plurals name="recordings_count">
-        <item quantity="one">%d запис</item>
-        <item quantity="few">%d записи</item>
-        <item quantity="many">%d записів</item>
-        <item quantity="other">%d запису</item>
-    </plurals>
 
     <string name="mic_permission_title">Потрібен доступ до мікрофона</string>
     <string name="mic_permission_text">Щоб записувати, дозвольте доступ до мікрофона в налаштуваннях.</string>
