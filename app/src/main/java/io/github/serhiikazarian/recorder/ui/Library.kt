@@ -72,6 +72,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -129,7 +130,6 @@ internal fun LibraryPane(
                 // Fades out under the selection bar instead of peeking out below it.
                 val headerAlpha by animateFloatAsState(if (selecting) 0f else 1f, tween(180), label = "header")
                 Header(
-                    count = recordings?.size ?: 0,
                     onSetup = actions.openBackgroundSetup,
                     modifier = Modifier.graphicsLayer { alpha = headerAlpha },
                 )
@@ -314,50 +314,56 @@ private fun BarButton(icon: Int, label: Int, onClick: () -> Unit, modifier: Modi
 }
 
 @Composable
-private fun Header(count: Int, onSetup: () -> Unit, modifier: Modifier = Modifier) {
-    Column(modifier.padding(start = 24.dp, end = 12.dp, bottom = 10.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = stringResource(R.string.app_name),
-                color = MaterialTheme.colorScheme.onSurface,
-                fontSize = 40.sp,
-                lineHeight = 46.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = (-0.8).sp,
-                modifier = Modifier.weight(1f),
-            )
-            // The screen-off setup lives here, so it stays reachable after the banner has gone.
-            var menuOpen by remember { mutableStateOf(false) }
-            Box {
-                IconButton(onClick = { menuOpen = true }) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_more),
-                        contentDescription = stringResource(R.string.action_more),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+private fun Header(onSetup: () -> Unit, modifier: Modifier = Modifier) {
+    val uriHandler = LocalUriHandler.current
+    Row(
+        modifier.padding(start = 24.dp, end = 12.dp, bottom = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = stringResource(R.string.app_name),
+            color = MaterialTheme.colorScheme.onSurface,
+            fontSize = 40.sp,
+            lineHeight = 46.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = (-0.8).sp,
+            modifier = Modifier.weight(1f),
+        )
+        // The screen-off setup lives here, so it stays reachable after the banner has gone.
+        var menuOpen by remember { mutableStateOf(false) }
+        Box {
+            IconButton(onClick = { menuOpen = true }) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_more),
+                    contentDescription = stringResource(R.string.action_more),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            DropdownMenu(
+                expanded = menuOpen,
+                onDismissRequest = { menuOpen = false },
+                shape = RoundedCornerShape(20.dp),
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            ) {
+                MenuItem(R.string.background_title, R.drawable.ic_battery) {
+                    menuOpen = false
+                    onSetup()
                 }
-                DropdownMenu(
-                    expanded = menuOpen,
-                    onDismissRequest = { menuOpen = false },
-                    shape = RoundedCornerShape(20.dp),
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                ) {
-                    MenuItem(R.string.background_title, R.drawable.ic_battery) {
-                        menuOpen = false
-                        onSetup()
+                // New versions come as APKs on GitHub, so this is where updates are.
+                MenuItem(R.string.action_updates, R.drawable.ic_update) {
+                    menuOpen = false
+                    try {
+                        uriHandler.openUri(RELEASES_URL)
+                    } catch (e: RuntimeException) {
+                        // No browser on the phone (Compose wraps ActivityNotFoundException).
                     }
                 }
             }
         }
-        if (count > 0) {
-            Text(
-                text = pluralStringResource(R.plurals.recordings_count, count, count),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontSize = 16.sp,
-            )
-        }
     }
 }
+
+private const val RELEASES_URL = "https://github.com/serhiikazarian/recorder/releases/latest"
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
