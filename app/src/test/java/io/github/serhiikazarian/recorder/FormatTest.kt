@@ -33,6 +33,24 @@ class FormatTest {
     }
 
     @Test
+    fun pillClockKeepsOneShape() {
+        fun plain(ms: Long) = formatPillClock(ms).codePoints()
+            .map { if (it in 0x1D7F6..0x1D7FF) '0'.code + (it - 0x1D7F6) else it }
+            .toArray().let { String(it, 0, it.size) }
+        assertEquals("00:00", plain(0))
+        assertEquals("07:05", plain(425_000))
+        assertEquals("59:59", plain(3_599_000))
+        assertEquals("60:00", plain(3_600_000))
+        assertEquals("99:59", plain(5_999_000))
+        // Same number of characters, and no ordinary digits, whatever the time.
+        for (ms in longArrayOf(0, 111_000, 3_600_000, 5_999_000)) {
+            val text = formatPillClock(ms)
+            assertEquals(5, text.codePointCount(0, text.length))
+            assertEquals(false, text.any { it in '0'..'9' })
+        }
+    }
+
+    @Test
     fun tenthsDigit() {
         assertEquals(0, tenths(0))
         assertEquals(3, tenths(42_300))
