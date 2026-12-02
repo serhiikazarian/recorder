@@ -370,8 +370,9 @@ private fun BarButton(icon: Int, label: Int, onClick: () -> Unit, modifier: Modi
 
 @Composable
 private fun Header(onSetup: () -> Unit, onUpdates: () -> Unit, modifier: Modifier = Modifier) {
+    // end = the card's 16 dp inset + its row's 4 dp, so this ⋮ lines up with the cards' ⋮.
     Row(
-        modifier.padding(start = 24.dp, end = 12.dp, bottom = 10.dp),
+        modifier.padding(start = 24.dp, end = 20.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
