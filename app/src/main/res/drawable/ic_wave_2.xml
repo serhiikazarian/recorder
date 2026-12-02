@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A frame of the status-bar pill's moving sound wave (see RecordingService.WAVE_FRAMES). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M3,8a1,1 0,0 1,2 0v8a1,1 0,0 1,-2 0z M7,10a1,1 0,0 1,2 0v4a1,1 0,0 1,-2 0z M11,5.5a1,1 0,0 1,2 0v13a1,1 0,0 1,-2 0z M15,10a1,1 0,0 1,2 0v4a1,1 0,0 1,-2 0z M19,8a1,1 0,0 1,2 0v8a1,1 0,0 1,-2 0z" />
+</vector>
