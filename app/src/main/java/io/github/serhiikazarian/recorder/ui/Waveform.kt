@@ -7,12 +7,14 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.flow.collectLatest
 import kotlin.math.max
 
 /** How often the recording service adds a new level (RecordingService.LEVEL_INTERVAL_MS). */
@@ -24,25 +26,31 @@ private const val LEVEL_STEP_MS = 60
  *
  * Each new level arrives every 60 ms; instead of jumping one bar to the left, the strip
  * glides there over that time, and the newest bar grows up from the centre line.
+ *
+ * [levels] is only read while drawing and inside the effect below, never during composition,
+ * so new levels arriving 16 times a second redraw this strip without recomposing the screen.
  */
 @Composable
-fun Waveform(levels: FloatArray, color: Color, modifier: Modifier = Modifier) {
+fun Waveform(levels: () -> FloatArray, color: Color, modifier: Modifier = Modifier) {
     // 1 = the strip still sits one bar to the right of where it is heading, 0 = arrived.
     val glide = remember { Animatable(0f) }
     val still = reduceMotion()
-    val previous = remember { arrayOf(levels) }
-    LaunchedEffect(levels) {
-        val isNewSample = previous[0] !== levels && levels.isNotEmpty()
-        previous[0] = levels
-        if (!isNewSample || still) {
-            glide.snapTo(0f)
-            return@LaunchedEffect
+    LaunchedEffect(still) {
+        var previous: FloatArray? = null
+        snapshotFlow { levels() }.collectLatest { current ->
+            val isNewSample = previous != null && previous !== current && current.isNotEmpty()
+            previous = current
+            if (!isNewSample || still) {
+                glide.snapTo(0f)
+                return@collectLatest
+            }
+            glide.snapTo(1f)
+            glide.animateTo(0f, tween(LEVEL_STEP_MS, easing = LinearEasing))
         }
-        glide.snapTo(1f)
-        glide.animateTo(0f, tween(LEVEL_STEP_MS, easing = LinearEasing))
     }
 
     Canvas(modifier.clipToBounds()) {
+        val levels = levels()
         val bar = 4.dp.toPx()
         val step = bar + 4.dp.toPx()
         val count = (size.width / step).toInt()

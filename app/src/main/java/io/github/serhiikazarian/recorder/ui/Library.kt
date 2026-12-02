@@ -354,7 +354,7 @@ private fun RecordingCard(
             val shown = playback ?: PlaybackUi()
             var dragged by remember { mutableStateOf<Float?>(null) }
             val duration = shown.durationMs.coerceAtLeast(1).toFloat()
-            val position = dragged ?: shown.positionMs.toFloat().coerceIn(0f, duration)
+            val position = dragged ?: shown.positionMs().toFloat().coerceIn(0f, duration)
             Column(Modifier.padding(start = 18.dp, end = 18.dp, bottom = 14.dp)) {
                 val colors = SliderDefaults.colors(
                     activeTrackColor = MaterialTheme.colorScheme.onSurface,

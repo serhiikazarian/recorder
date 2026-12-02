@@ -1,5 +1,6 @@
 package io.github.serhiikazarian.recorder
 
+import java.util.Locale
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -13,6 +14,22 @@ class FormatTest {
         assertEquals("59:59", formatClock(3_599_000))
         assertEquals("1:00:00", formatClock(3_600_000))
         assertEquals("10:00:07", formatClock(36_007_000))
+        assertEquals("100:00:00", formatClock(360_000_000))
+        assertEquals("1:02:42", formatClock(3_762_999))
+    }
+
+    @Test
+    fun clockUsesLatinDigitsInEveryLanguage() {
+        val saved = Locale.getDefault()
+        try {
+            for (tag in listOf("ar-EG", "fa-IR", "hi-IN-u-nu-deva", "uk-UA")) {
+                Locale.setDefault(Locale.forLanguageTag(tag))
+                assertEquals(tag, "1:02:42", formatClock(3_762_000))
+                assertEquals(tag, "07:05", formatClock(425_000))
+            }
+        } finally {
+            Locale.setDefault(saved)
+        }
     }
 
     @Test

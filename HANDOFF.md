@@ -145,3 +145,28 @@ project's private files, never in this repo). Animations are not verified on a d
 - Reduced motion: when "Remove animations" is on (animator scale 0), the looping pulse,
   breathing and waveform glide are skipped entirely.
 - New screenshot previews: `PausedLight`, `LibraryPlayingLight`.
+
+## 1.4 reliability pass (branch `claude/project-thread-meq3pg`, 2 Dec 2026)
+
+Built on the 1.3 branch (PR #6), so 1.3 must merge first. No visible change; the
+1.3 Live Updates and battery-guide code was deliberately left alone.
+
+- **Recorder errors:** `stopUnexpectedly()` reports `error_interrupted` only when a file
+  was kept, `error_lost` otherwise (before, it always said "saved", even though
+  `stop()` after an error throws and the file was deleted).
+- **Process death mid-recording:** the service stores the file being written
+  (`Recordings.rememberInProgress`) and clears it in `finish()`. A fresh process
+  (`RecorderApp`) takes that marker and, on a background thread, deletes the file only
+  if it is unplayable (no moov atom). Unreadable-right-now files are left alone.
+- **Wake lock** is not reference-counted, so a single release always frees it.
+- **Player:** pauses on `ACTION_AUDIO_BECOMING_NOISY` (receiver registered only while
+  playing), focus callbacks pinned to the main looper, `start()` failures handled,
+  holds only the application context.
+- **`Recorder.notify`** is safe from any thread (toasts are posted to the main looper).
+- **Recomposition:** `RecorderScreen` takes `levels: () -> FloatArray` and
+  `PlaybackUi.positionMs: () -> Long`; only the waveform's draw pass and the seek bar
+  read them, so 16 level updates/s and 20 position ticks/s no longer recompose the
+  screen. `MainViewModel` reloads the list only when the recording uri changes.
+- **`formatClock`** builds the string by hand (no `String.format`), Latin digits always.
+- **LeakCanary 2.14** in `debugImplementation` only (debug builds get a "Leaks" app).
+- Unit tests: `LevelsTest`, extra `FormatTest` cases.

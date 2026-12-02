@@ -42,6 +42,7 @@
     <string name="error_start">Не вдалося почати запис</string>
     <string name="error_storage">Запис зупинено: пам’ять майже заповнена</string>
     <string name="error_interrupted">Запис несподівано зупинився. Записане збережено.</string>
+    <string name="error_lost">Запис несподівано зупинився, і його не вдалося зберегти</string>
     <string name="error_rename">Не вдалося перейменувати</string>
     <string name="error_delete">Не вдалося видалити</string>
     <string name="error_play">Не вдалося відтворити цей запис</string>

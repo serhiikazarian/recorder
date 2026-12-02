@@ -110,6 +110,8 @@ class RecordingService : Service() {
                 accumulatedMs = 0,
                 resumedAt = SystemClock.elapsedRealtime(),
             )
+            // If the process dies before finish(), the next start cleans up the unfinished file.
+            Recordings.rememberInProgress(this, uri)
         } catch (e: Exception) {
             Log.e(TAG, "Could not start recording", e)
             releaseRecorder()
@@ -119,9 +121,13 @@ class RecordingService : Service() {
             return
         }
 
+        // Not reference-counted, so one release() always lets go, however it was reached.
         wakeLock = getSystemService(PowerManager::class.java)
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "recorder:recording")
-            .apply { acquire() }
+            .apply {
+                setReferenceCounted(false)
+                acquire()
+            }
         ContextCompat.registerReceiver(
             this,
             shutdownReceiver,
@@ -155,15 +161,13 @@ class RecordingService : Service() {
                     setOutputFile(fd.fileDescriptor)
                     setOnErrorListener { _, what, extra ->
                         Log.e(TAG, "MediaRecorder error $what/$extra")
-                        Recorder.notify(this@RecordingService, R.string.error_interrupted)
-                        finish(keep = true)
+                        stopUnexpectedly()
                     }
                     setOnInfoListener { _, what, _ ->
                         if (what == MediaRecorder.MEDIA_RECORDER_INFO_MAX_FILESIZE_REACHED ||
                             what == MediaRecorder.MEDIA_RECORDER_INFO_MAX_DURATION_REACHED
                         ) {
-                            Recorder.notify(this@RecordingService, R.string.error_interrupted)
-                            finish(keep = true)
+                            stopUnexpectedly()
                         }
                     }
                     prepare()
@@ -204,9 +208,19 @@ class RecordingService : Service() {
         publish()
     }
 
-    /** Ends the recording. With [keep] false, or if nothing usable was captured, the file is removed. */
-    private fun finish(keep: Boolean) {
-        val active = Recorder.state.value as? RecState.Active ?: return
+    /** The recorder gave up on its own; tell the user whether anything could be saved. */
+    private fun stopUnexpectedly() {
+        if (Recorder.state.value !is RecState.Active) return
+        val saved = finish(keep = true)
+        Recorder.notify(this, if (saved) R.string.error_interrupted else R.string.error_lost)
+    }
+
+    /**
+     * Ends the recording. With [keep] false, or if nothing usable was captured, the file is removed.
+     * @return true if a file was kept
+     */
+    private fun finish(keep: Boolean): Boolean {
+        val active = Recorder.state.value as? RecState.Active ?: return false
         // Flip the state first so a re-entrant call (error listener, onDestroy) is a no-op.
         Recorder.state.value = RecState.Idle
         jobs?.cancel()
@@ -216,11 +230,14 @@ class RecordingService : Service() {
         try {
             recorder?.stop()
         } catch (e: RuntimeException) {
-            // Thrown when stop() comes before any audio reached the file.
+            // Thrown when stop() comes before any audio reached the file, or after a recorder
+            // error. Either way the file was never finished and cannot be played.
             valid = false
         }
         releaseRecorder()
-        if (!keep || !valid) Recordings.delete(this, active.uri)
+        val saved = keep && valid
+        if (!saved) Recordings.delete(this, active.uri)
+        Recordings.forgetInProgress(this)
 
         Recorder.levels.value = FloatArray(0)
         if (shutdownRegistered) {
@@ -233,6 +250,7 @@ class RecordingService : Service() {
         RecorderWidget.updateAll(this)
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
+        return saved
     }
 
     private fun releaseRecorder() {
@@ -288,24 +306,24 @@ class RecordingService : Service() {
             .distinctUntilChanged()
             .collectLatest { watched ->
                 if (!watched) return@collectLatest
-                recorder?.maxAmplitude // resets the peak accumulated while nobody watched
+                readAmplitude() // resets the peak accumulated while nobody watched
                 while (true) {
                     delay(LEVEL_INTERVAL_MS)
                     val active = Recorder.state.value as? RecState.Active ?: break
                     if (active.paused) continue
-                    val amplitude = try {
-                        recorder?.maxAmplitude ?: 0
-                    } catch (e: RuntimeException) {
-                        0
-                    }
-                    val old = Recorder.levels.value
-                    val keep = minOf(old.size, MAX_LEVELS - 1)
-                    val next = FloatArray(keep + 1)
-                    old.copyInto(next, 0, old.size - keep, old.size)
-                    next[keep] = levelFromAmplitude(amplitude)
-                    Recorder.levels.value = next
+                    Recorder.levels.value = appendLevel(
+                        Recorder.levels.value,
+                        levelFromAmplitude(readAmplitude()),
+                        MAX_LEVELS,
+                    )
                 }
             }
+    }
+
+    private fun readAmplitude(): Int = try {
+        recorder?.maxAmplitude ?: 0
+    } catch (e: RuntimeException) {
+        0 // the recorder is between states; the next sample will do
     }
 
     /** Stops and saves before the disk fills up, rather than losing the file to a write error. */

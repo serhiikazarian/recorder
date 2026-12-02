@@ -56,9 +56,12 @@ class MainActivity : ComponentActivity() {
         setContent {
             RecorderTheme {
                 val state by Recorder.state.collectAsStateWithLifecycle()
-                val levels by Recorder.levels.collectAsStateWithLifecycle()
+                // Not unwrapped here: the waveform and the progress bar read these themselves,
+                // so their many updates per second do not recompose the whole screen.
+                val levels = Recorder.levels.collectAsStateWithLifecycle()
                 val recordings by viewModel.recordings.collectAsStateWithLifecycle()
                 val player = viewModel.player
+                val position = remember(player) { { player.positionMs } }
                 val snackbar = remember { SnackbarHostState() }
 
                 LaunchedEffect(Unit) {
@@ -92,12 +95,12 @@ class MainActivity : ComponentActivity() {
 
                 RecorderScreen(
                     state = state,
-                    levels = levels,
+                    levels = { levels.value },
                     recordings = recordings,
                     playback = PlaybackUi(
                         id = player.currentId,
                         playing = player.playing,
-                        positionMs = player.positionMs,
+                        positionMs = position,
                         durationMs = player.durationMs,
                     ),
                     snackbar = snackbar,

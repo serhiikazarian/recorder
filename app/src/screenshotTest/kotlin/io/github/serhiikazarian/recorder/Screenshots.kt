@@ -69,7 +69,7 @@ private fun Screen(
     background: BackgroundStatus = BackgroundStatus(),
 ) {
     RecorderTheme {
-        RecorderScreen(state, sampleLevels, list, playback, SnackbarHostState(), RecorderActions(), background)
+        RecorderScreen(state, { sampleLevels }, list, playback, SnackbarHostState(), RecorderActions(), background)
     }
 }
 
@@ -96,7 +96,7 @@ fun Library() = Screen()
 @PreviewTest
 @PhoneDark
 @Composable
-fun LibraryPlaying() = Screen(playback = PlaybackUi(1, true, 1_012_000, 2_734_000))
+fun LibraryPlaying() = Screen(playback = PlaybackUi(1, true, { 1_012_000 }, 2_734_000))
 
 @PreviewTest
 @PhoneDark
@@ -131,7 +131,7 @@ fun PausedLight() = Screen(state = active(3_754_800, paused = true))
 @PreviewTest
 @PhoneLight
 @Composable
-fun LibraryPlayingLight() = Screen(playback = PlaybackUi(1, true, 1_012_000, 2_734_000))
+fun LibraryPlayingLight() = Screen(playback = PlaybackUi(1, true, { 1_012_000 }, 2_734_000))
 
 @PreviewTest
 @PhoneDark

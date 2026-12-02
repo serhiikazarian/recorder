@@ -1,11 +1,14 @@
 package io.github.serhiikazarian.recorder
 
+import android.content.ContentUris
 import android.content.ContentValues
 import android.content.Context
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Environment
 import android.provider.MediaStore
+import android.util.Log
+import java.io.FileNotFoundException
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -26,7 +29,10 @@ data class Recording(
  */
 object Recordings {
     const val EXTENSION = ".m4a"
+    private const val TAG = "Recordings"
     private const val MIME = "audio/mp4"
+    private const val PREFS = "recordings"
+    private const val KEY_IN_PROGRESS = "in_progress"
     private val FOLDER = Environment.DIRECTORY_RECORDINGS + "/Recorder/"
     private val collection: Uri
         get() = MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
@@ -56,6 +62,7 @@ object Recordings {
             MediaStore.Audio.Media.SIZE,
             MediaStore.Audio.Media.DATE_ADDED,
         )
+        val excludeId = exclude?.let { runCatching { ContentUris.parseId(it) }.getOrNull() }
         val result = ArrayList<Recording>()
         context.contentResolver.query(
             collection,
@@ -66,8 +73,8 @@ object Recordings {
         )?.use { c ->
             while (c.moveToNext()) {
                 val id = c.getLong(0)
-                val uri = Uri.withAppendedPath(collection, id.toString())
-                if (uri == exclude) continue
+                if (id == excludeId) continue
+                val uri = ContentUris.withAppendedId(collection, id)
                 var duration = c.getLong(2)
                 if (duration <= 0) duration = probeDuration(context, uri)
                 result += Recording(
@@ -102,6 +109,52 @@ object Recordings {
         false
     }
 
+    /** Notes the file being written, so it can be dealt with if the process dies mid-recording. */
+    fun rememberInProgress(context: Context, uri: Uri) {
+        prefs(context).edit().putString(KEY_IN_PROGRESS, uri.toString()).apply()
+    }
+
+    fun forgetInProgress(context: Context) {
+        prefs(context).edit().remove(KEY_IN_PROGRESS).apply()
+    }
+
+    /**
+     * The file a recording was being written to when the process last died, if any, and
+     * forgets it. Only meaningful in a fresh process, which is never recording.
+     */
+    fun takeInterrupted(context: Context): Uri? {
+        val prefs = prefs(context)
+        val uri = prefs.getString(KEY_IN_PROGRESS, null) ?: return null
+        prefs.edit().remove(KEY_IN_PROGRESS).apply()
+        return Uri.parse(uri)
+    }
+
+    /**
+     * Removes a file left behind by a recording that never finished. Such a file has no
+     * index (MediaRecorder writes it on stop), so no player can open it and it would only
+     * sit in the list as a broken entry. A file that does play is left alone, and so is
+     * one that cannot be read right now (storage still mounting after a reboot).
+     * Blocking: call off the main thread.
+     */
+    fun discardIfBroken(context: Context, uri: Uri) {
+        val fd = try {
+            context.contentResolver.openFileDescriptor(uri, "r") ?: return
+        } catch (e: FileNotFoundException) {
+            return // already gone
+        } catch (e: Exception) {
+            Log.w(TAG, "Leftover recording not readable now; leaving it", e)
+            return
+        }
+        val playable = fd.use { probeDuration(it.fileDescriptor) > 0 }
+        if (!playable) {
+            Log.w(TAG, "Removing an unfinished recording left by a killed process: $uri")
+            delete(context, uri)
+        }
+    }
+
+    private fun prefs(context: Context) =
+        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
     /** Strips characters that are not allowed in file names. */
     fun sanitize(name: String): String =
         name.replace(Regex("""[\\/:*?"<>|\u0000-\u001F]"""), " ")
@@ -119,10 +172,16 @@ object Recordings {
         }
 
     /** MediaStore fills in the duration a moment after the file is closed; until then, ask the file. */
-    private fun probeDuration(context: Context, uri: Uri): Long {
+    private fun probeDuration(context: Context, uri: Uri): Long =
+        probeDuration { setDataSource(context, uri) }
+
+    private fun probeDuration(fd: java.io.FileDescriptor): Long =
+        probeDuration { setDataSource(fd) }
+
+    private inline fun probeDuration(open: MediaMetadataRetriever.() -> Unit): Long {
         val retriever = MediaMetadataRetriever()
         return try {
-            retriever.setDataSource(context, uri)
+            retriever.open()
             retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
         } catch (e: RuntimeException) {
             0L

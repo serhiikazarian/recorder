@@ -78,10 +78,14 @@ import io.github.serhiikazarian.recorder.Recording
 import io.github.serhiikazarian.recorder.formatClock
 import io.github.serhiikazarian.recorder.tenths
 
+/**
+ * What the library shows about playback. [positionMs] is read only by the progress bar,
+ * so the position ticking along redraws that bar alone, not the whole list.
+ */
 data class PlaybackUi(
     val id: Long? = null,
     val playing: Boolean = false,
-    val positionMs: Long = 0,
+    val positionMs: () -> Long = { 0L },
     val durationMs: Long = 0,
 )
 
@@ -106,7 +110,8 @@ class RecorderActions(
 @Composable
 fun RecorderScreen(
     state: RecState,
-    levels: FloatArray,
+    /** Read only while drawing the waveform, so a new level redraws it and nothing else. */
+    levels: () -> FloatArray,
     recordings: List<Recording>?,
     playback: PlaybackUi,
     snackbar: SnackbarHostState,
@@ -157,7 +162,7 @@ fun RecorderScreen(
 }
 
 @Composable
-private fun RecordingPane(active: RecState.Active, levels: FloatArray) {
+private fun RecordingPane(active: RecState.Active, levels: () -> FloatArray) {
     Column(
         Modifier
             .fillMaxSize()
