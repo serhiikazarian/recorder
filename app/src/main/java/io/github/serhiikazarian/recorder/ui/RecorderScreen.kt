@@ -67,7 +67,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -177,13 +176,6 @@ private fun RecordingPane(active: RecState.Active, levels: () -> FloatArray) {
         StatusLabel(paused = active.paused)
         Spacer(Modifier.height(4.dp))
         BigTimer(active)
-        Text(
-            text = active.name,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            fontSize = 16.sp,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
         Spacer(Modifier.weight(0.8f))
         val waveColor by animateColorAsState(
             if (active.paused) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.onSurface,
