@@ -111,6 +111,16 @@ fun LibraryLight() = Screen()
 @Composable
 fun RecordingLight() = Screen(state = active(42_300, paused = false))
 
+@PreviewTest
+@PhoneLight
+@Composable
+fun PausedLight() = Screen(state = active(3_754_800, paused = true))
+
+@PreviewTest
+@PhoneLight
+@Composable
+fun LibraryPlayingLight() = Screen(playback = PlaybackUi(1, true, 1_012_000, 2_734_000))
+
 /** The home-screen widget in each of its states, each in a 2x1 launcher cell over a stand-in wallpaper. */
 @PreviewTest
 @Preview(locale = "uk", widthDp = 224, heightDp = 420)
