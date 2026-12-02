@@ -44,8 +44,6 @@
     <string name="rename_title">Перейменувати</string>
     <string name="rename_hint">Назва</string>
 
-    <string name="empty_title">Записів ще немає</string>
-    <string name="empty_text">Натисніть червону кнопку, щоб почати.</string>
     <plurals name="recordings_count">
         <item quantity="one">%d запис</item>
         <item quantity="few">%d записи</item>
