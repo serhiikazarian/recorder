@@ -86,6 +86,8 @@ data class PlaybackUi(
     val playing: Boolean = false,
     val positionMs: () -> Long = { 0L },
     val durationMs: Long = 0,
+    /** Recordings set to play on repeat. */
+    val looped: Set<Long> = emptySet(),
 )
 
 class RecorderActions(
@@ -96,6 +98,7 @@ class RecorderActions(
     val discard: () -> Unit = {},
     val togglePlay: (Recording) -> Unit = {},
     val seek: (Long) -> Unit = {},
+    val toggleLoop: (Recording) -> Unit = {},
     val rename: (Recording, String) -> Unit = { _, _ -> },
     /** One recording from its menu, or several from selection mode. */
     val delete: (List<Recording>) -> Unit = {},

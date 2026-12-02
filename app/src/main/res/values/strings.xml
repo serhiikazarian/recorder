@@ -14,6 +14,8 @@
     <string name="action_play">Play</string>
     <string name="action_more">More</string>
     <string name="action_updates">Check for updates</string>
+    <string name="action_loop">Loop</string>
+    <string name="looping">On repeat</string>
     <string name="action_rename">Rename</string>
     <string name="action_share">Share</string>
     <string name="action_delete">Delete</string>

@@ -73,8 +73,11 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -157,6 +160,7 @@ internal fun LibraryPane(
                 RecordingCard(
                     recording = recording,
                     playback = playback.takeIf { it.id == recording.id },
+                    looping = recording.id in playback.looped,
                     actions = actions,
                     selection = if (selecting) isSelected else null,
                     onToggleSelect = {
@@ -371,6 +375,7 @@ private fun Header(onSetup: () -> Unit, onUpdates: () -> Unit, modifier: Modifie
 private fun RecordingCard(
     recording: Recording,
     playback: PlaybackUi?,
+    looping: Boolean,
     actions: RecorderActions,
     /** Null outside selection mode; otherwise whether this card is selected. */
     selection: Boolean?,
@@ -488,14 +493,26 @@ private fun RecordingCard(
             }
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
-                Text(
-                    text = recording.name,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = recording.name,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    // Stays beside the name for as long as the recording is set to repeat.
+                    AnimatedVisibility(visible = looping) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_repeat),
+                            contentDescription = stringResource(R.string.looping),
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(start = 6.dp).size(18.dp),
+                        )
+                    }
+                }
                 Spacer(Modifier.height(2.dp))
                 val added = remember(recording.addedAtMs) { formatAdded(context, recording.addedAtMs) }
                 val size = Formatter.formatShortFileSize(context, recording.sizeBytes)
@@ -523,6 +540,10 @@ private fun RecordingCard(
                     shape = RoundedCornerShape(20.dp),
                     containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                 ) {
+                    MenuItem(R.string.action_loop, R.drawable.ic_repeat, checked = looping) {
+                        menuOpen = false
+                        actions.toggleLoop(recording)
+                    }
                     MenuItem(R.string.action_rename, R.drawable.ic_edit) {
                         menuOpen = false
                         onRename()
@@ -602,13 +623,27 @@ private fun TimeLabel(text: String) {
 }
 
 @Composable
-private fun MenuItem(label: Int, icon: Int, onClick: () -> Unit) {
+private fun MenuItem(label: Int, icon: Int, checked: Boolean? = null, onClick: () -> Unit) {
     DropdownMenuItem(
         text = { Text(stringResource(label), fontSize = 16.sp) },
         leadingIcon = {
             Icon(painterResource(icon), contentDescription = null, modifier = Modifier.size(22.dp))
         },
+        trailingIcon = if (checked == true) {
+            { Icon(painterResource(R.drawable.ic_check), contentDescription = null, modifier = Modifier.size(20.dp)) }
+        } else {
+            null
+        },
         onClick = onClick,
+        // Read out as a switch, so "on" and "off" are announced.
+        modifier = if (checked != null) {
+            Modifier.semantics {
+                role = Role.Switch
+                toggleableState = ToggleableState(checked)
+            }
+        } else {
+            Modifier
+        },
     )
 }
 
