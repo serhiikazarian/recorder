@@ -326,13 +326,27 @@ private fun Header(count: Int, onSetup: () -> Unit, modifier: Modifier = Modifie
                 letterSpacing = (-0.8).sp,
                 modifier = Modifier.weight(1f),
             )
-            // Always reachable, also after the banner has gone.
-            IconButton(onClick = onSetup) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_battery),
-                    contentDescription = stringResource(R.string.background_title),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+            // The screen-off setup lives here, so it stays reachable after the banner has gone.
+            var menuOpen by remember { mutableStateOf(false) }
+            Box {
+                IconButton(onClick = { menuOpen = true }) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_more),
+                        contentDescription = stringResource(R.string.action_more),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                DropdownMenu(
+                    expanded = menuOpen,
+                    onDismissRequest = { menuOpen = false },
+                    shape = RoundedCornerShape(20.dp),
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                ) {
+                    MenuItem(R.string.background_title, R.drawable.ic_battery) {
+                        menuOpen = false
+                        onSetup()
+                    }
+                }
             }
         }
         if (count > 0) {
