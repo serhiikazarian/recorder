@@ -3,7 +3,21 @@ package io.github.serhiikazarian.recorder.ui
 import android.content.Context
 import android.text.format.DateUtils
 import android.text.format.Formatter
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.VisibilityThreshold
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -39,6 +53,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -49,6 +64,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.serhiikazarian.recorder.R
@@ -76,7 +92,16 @@ internal fun LibraryPane(recordings: List<Recording>?, playback: PlaybackUi, act
                     actions = actions,
                     onRename = { renaming = recording },
                     onDelete = { deleting = recording },
-                    modifier = Modifier.animateItem(),
+                    // New cards fade in, removed ones fade out, the rest slide softly into place.
+                    modifier = Modifier.animateItem(
+                        fadeInSpec = tween(260, easing = EaseOutSoft),
+                        placementSpec = spring(
+                            dampingRatio = 0.85f,
+                            stiffness = Spring.StiffnessMediumLow,
+                            visibilityThreshold = IntOffset.VisibilityThreshold,
+                        ),
+                        fadeOutSpec = tween(180),
+                    ),
                 )
             }
         }
@@ -206,21 +231,42 @@ private fun RecordingCard(
             Modifier.padding(start = 14.dp, top = 14.dp, bottom = 14.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            // The play disc turns glossy red when its recording is the current one.
+            val red by animateFloatAsState(if (current) 1f else 0f, tween(280, easing = EaseOutSoft), label = "red")
+            val plain = MaterialTheme.colorScheme.surfaceContainerHighest
+            val tint by animateColorAsState(
+                if (current) Color.White else MaterialTheme.colorScheme.onSurface,
+                tween(280),
+                label = "tint",
+            )
             Box(
                 Modifier
                     .size(52.dp)
-                    .background(
-                        if (current) RecordRed else MaterialTheme.colorScheme.surfaceContainerHighest,
-                        CircleShape,
-                    ),
+                    .clip(CircleShape)
+                    .drawBehind {
+                        drawRect(plain)
+                        if (red > 0f) {
+                            drawRect(glossyRed(size.height), alpha = red)
+                            drawRect(sheen(size.width, size.height, 0.22f), alpha = red)
+                        }
+                    },
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(
-                    painter = painterResource(if (playing) R.drawable.ic_pause else R.drawable.ic_play),
-                    contentDescription = null,
-                    tint = if (current) Color.White else MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.size(26.dp),
-                )
+                AnimatedContent(
+                    targetState = playing,
+                    transitionSpec = {
+                        (fadeIn(tween(160, 40)) + scaleIn(spring(0.6f, 600f), initialScale = 0.6f))
+                            .togetherWith(fadeOut(tween(100)) + scaleOut(tween(100), targetScale = 0.6f))
+                    },
+                    label = "playIcon",
+                ) { isPlaying ->
+                    Icon(
+                        painter = painterResource(if (isPlaying) R.drawable.ic_pause else R.drawable.ic_play),
+                        contentDescription = null,
+                        tint = tint,
+                        modifier = Modifier.size(26.dp),
+                    )
+                }
             }
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
@@ -273,7 +319,12 @@ private fun RecordingCard(
             }
         }
 
-        AnimatedVisibility(visible = current) {
+        AnimatedVisibility(
+            visible = current,
+            enter = expandVertically(spring(dampingRatio = 0.9f, stiffness = Spring.StiffnessMediumLow)) +
+                fadeIn(tween(220, delayMillis = 60)),
+            exit = shrinkVertically(tween(220, easing = EaseOutSoft)) + fadeOut(tween(120)),
+        ) {
             val shown = playback ?: PlaybackUi()
             var dragged by remember { mutableStateOf<Float?>(null) }
             val duration = shown.durationMs.coerceAtLeast(1).toFloat()
