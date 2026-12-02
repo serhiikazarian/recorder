@@ -186,11 +186,20 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun share(recording: Recording) {
-        val send = Intent(Intent.ACTION_SEND).apply {
+    private fun share(recordings: List<Recording>) {
+        val first = recordings.firstOrNull() ?: return
+        val base = if (recordings.size == 1) {
+            Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_STREAM, first.uri)
+        } else {
+            Intent(Intent.ACTION_SEND_MULTIPLE)
+                .putParcelableArrayListExtra(Intent.EXTRA_STREAM, recordings.mapTo(ArrayList()) { it.uri })
+        }
+        val send = base.apply {
             type = "audio/mp4"
-            putExtra(Intent.EXTRA_STREAM, recording.uri)
-            clipData = ClipData.newRawUri(recording.name, recording.uri)
+            // The clip carries the read permission for every file to the app that receives them.
+            clipData = ClipData.newRawUri(first.name, first.uri).also { clip ->
+                recordings.drop(1).forEach { clip.addItem(ClipData.Item(it.uri)) }
+            }
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         startActivity(Intent.createChooser(send, null))

@@ -3,6 +3,22 @@ package io.github.serhiikazarian.recorder.ui
 import android.content.Context
 import android.text.format.DateUtils
 import android.text.format.Formatter
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.border
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -19,7 +35,6 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -73,16 +88,37 @@ import io.github.serhiikazarian.recorder.Recording
 import io.github.serhiikazarian.recorder.formatClock
 import java.util.Calendar
 
+/** Survives rotation and the app being sent to the background. */
+private val SelectionSaver = Saver<Set<Long>, LongArray>(
+    save = { it.toLongArray() },
+    restore = { it.toSet() },
+)
+
 @Composable
 internal fun LibraryPane(
     recordings: List<Recording>?,
     playback: PlaybackUi,
     setup: BackgroundStatus,
     actions: RecorderActions,
+    initialSelection: Set<Long> = emptySet(),
 ) {
     var renaming by remember { mutableStateOf<Recording?>(null) }
-    var deleting by remember { mutableStateOf<Recording?>(null) }
+    var deleting by remember { mutableStateOf<List<Recording>?>(null) }
+    // Long-pressing a recording starts selection mode; it ends when nothing is selected.
+    var selected by rememberSaveable(stateSaver = SelectionSaver) { mutableStateOf(initialSelection) }
+    val selecting = selected.isNotEmpty()
+    val list = recordings.orEmpty()
+    val haptics = LocalHapticFeedback.current
     val background = MaterialTheme.colorScheme.background
+
+    // A recording deleted or renamed away elsewhere drops out of the selection.
+    LaunchedEffect(recordings) {
+        if (recordings != null && selected.isNotEmpty()) {
+            val ids = recordings.mapTo(HashSet()) { it.id }
+            if (!ids.containsAll(selected)) selected = selected.filterTo(HashSet()) { it in ids }
+        }
+    }
+    BackHandler(enabled = selecting) { selected = emptySet() }
 
     Box(Modifier.fillMaxSize()) {
         LazyColumn(
@@ -90,7 +126,15 @@ internal fun LibraryPane(
             contentPadding = PaddingValues(top = 20.dp, bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            item(key = "header") { Header(count = recordings?.size ?: 0, onSetup = actions.openBackgroundSetup) }
+            item(key = "header") {
+                // Fades out under the selection bar instead of peeking out below it.
+                val headerAlpha by animateFloatAsState(if (selecting) 0f else 1f, tween(180), label = "header")
+                Header(
+                    count = recordings?.size ?: 0,
+                    onSetup = actions.openBackgroundSetup,
+                    modifier = Modifier.graphicsLayer { alpha = headerAlpha },
+                )
+            }
             if (setup.needsAttention) {
                 item(key = "background") {
                     BackgroundBanner(
@@ -100,13 +144,20 @@ internal fun LibraryPane(
                     )
                 }
             }
-            items(recordings.orEmpty(), key = { it.id }) { recording ->
+            items(list, key = { it.id }) { recording ->
+                val isSelected = recording.id in selected
                 RecordingCard(
                     recording = recording,
                     playback = playback.takeIf { it.id == recording.id },
                     actions = actions,
+                    selection = if (selecting) isSelected else null,
+                    onToggleSelect = {
+                        // Long-press already buzzes on its own; a tap in selection mode gets a lighter tick.
+                        if (selecting) haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                        selected = if (isSelected) selected - recording.id else selected + recording.id
+                    },
                     onRename = { renaming = recording },
-                    onDelete = { deleting = recording },
+                    onDelete = { deleting = listOf(recording) },
                     // New cards fade in, removed ones fade out, the rest slide softly into place.
                     modifier = Modifier.animateItem(
                         fadeInSpec = tween(260, easing = EaseOutSoft),
@@ -130,6 +181,26 @@ internal fun LibraryPane(
                 .height(28.dp)
                 .background(Brush.verticalGradient(listOf(background.copy(alpha = 0f), background))),
         )
+
+        // Slides down over the title, so the cards never jump when selection starts.
+        // The count is remembered so the bar does not read "0 selected" while it slides away.
+        val lastCount = remember { IntArray(1) { 1 } }
+        if (selecting) lastCount[0] = selected.size
+        AnimatedVisibility(
+            visible = selecting,
+            enter = slideInVertically(spring(dampingRatio = 0.85f, stiffness = 420f)) { -it } + fadeIn(tween(160)),
+            exit = slideOutVertically(tween(200, easing = EaseOutSoft)) { -it } + fadeOut(tween(160)),
+        ) {
+            val allSelected = list.isNotEmpty() && selected.size >= list.size
+            SelectionBar(
+                count = lastCount[0],
+                allSelected = allSelected,
+                onClose = { selected = emptySet() },
+                onSelectAll = { selected = if (allSelected) emptySet() else list.mapTo(HashSet()) { it.id } },
+                onShare = { actions.share(list.filter { it.id in selected }) },
+                onDelete = { deleting = list.filter { it.id in selected } },
+            )
+        }
     }
 
     renaming?.let { recording ->
@@ -142,14 +213,24 @@ internal fun LibraryPane(
             onDismiss = { renaming = null },
         )
     }
-    deleting?.let { recording ->
+    deleting?.let { doomed ->
+        val single = doomed.singleOrNull()
         ConfirmDialog(
-            title = stringResource(R.string.delete_title),
-            text = stringResource(R.string.delete_text, recording.name),
+            title = if (single != null) {
+                stringResource(R.string.delete_title)
+            } else {
+                pluralStringResource(R.plurals.delete_many_title, doomed.size, doomed.size)
+            },
+            text = if (single != null) {
+                stringResource(R.string.delete_text, single.name)
+            } else {
+                stringResource(R.string.delete_many_text)
+            },
             confirm = stringResource(R.string.action_delete),
             onConfirm = {
                 deleting = null
-                actions.delete(recording)
+                selected = selected - doomed.mapTo(HashSet()) { it.id }
+                actions.delete(doomed)
             },
             onDismiss = { deleting = null },
         )
@@ -157,8 +238,86 @@ internal fun LibraryPane(
 }
 
 @Composable
-private fun Header(count: Int, onSetup: () -> Unit) {
-    Column(Modifier.padding(start = 24.dp, end = 12.dp, bottom = 10.dp)) {
+private fun SelectionBar(
+    count: Int,
+    allSelected: Boolean,
+    onClose: () -> Unit,
+    onSelectAll: () -> Unit,
+    onShare: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    val background = MaterialTheme.colorScheme.background
+    Column(Modifier.fillMaxWidth()) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .background(background)
+                // Takes every touch on the bar, so nothing underneath reacts to it.
+                .pointerInput(Unit) { detectTapGestures { } }
+                .padding(start = 8.dp, end = 8.dp, top = 14.dp, bottom = 8.dp)
+                .height(56.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            BarButton(R.drawable.ic_close, R.string.action_close_selection, onClose)
+            Spacer(Modifier.width(4.dp))
+            // The number rolls up when it grows and down when it shrinks.
+            AnimatedContent(
+                targetState = count,
+                transitionSpec = {
+                    val up = targetState > initialState
+                    (slideInVertically(tween(200, easing = EaseOutSoft)) { if (up) it / 2 else -it / 2 } + fadeIn(tween(200)))
+                        .togetherWith(slideOutVertically(tween(160)) { if (up) -it / 2 else it / 2 } + fadeOut(tween(120)))
+                },
+                modifier = Modifier.weight(1f),
+                label = "count",
+            ) { shown ->
+                Text(
+                    text = pluralStringResource(R.plurals.selected_count, shown, shown),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            // Lit up while everything is selected; pressing it then clears the selection.
+            val lit by animateColorAsState(
+                if (allSelected) MaterialTheme.colorScheme.surfaceContainerHighest else Color.Transparent,
+                tween(200),
+                label = "selectAll",
+            )
+            BarButton(
+                icon = R.drawable.ic_select_all,
+                label = if (allSelected) R.string.action_deselect_all else R.string.action_select_all,
+                onClick = onSelectAll,
+                modifier = Modifier.background(lit, CircleShape),
+            )
+            BarButton(R.drawable.ic_share, R.string.action_share, onShare)
+            BarButton(R.drawable.ic_delete, R.string.action_delete, onDelete)
+        }
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(20.dp)
+                .background(Brush.verticalGradient(listOf(background, background.copy(alpha = 0f)))),
+        )
+    }
+}
+
+@Composable
+private fun BarButton(icon: Int, label: Int, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    IconButton(onClick = onClick, modifier = modifier) {
+        Icon(
+            painter = painterResource(icon),
+            contentDescription = stringResource(label),
+            tint = MaterialTheme.colorScheme.onSurface,
+        )
+    }
+}
+
+@Composable
+private fun Header(count: Int, onSetup: () -> Unit, modifier: Modifier = Modifier) {
+    Column(modifier.padding(start = 24.dp, end = 12.dp, bottom = 10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 text = stringResource(R.string.app_name),
@@ -234,37 +393,78 @@ private fun RecordingCard(
     recording: Recording,
     playback: PlaybackUi?,
     actions: RecorderActions,
+    /** Null outside selection mode; otherwise whether this card is selected. */
+    selection: Boolean?,
+    onToggleSelect: () -> Unit,
     onRename: () -> Unit,
     onDelete: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val selecting = selection != null
+    val checked = selection == true
     val current = playback != null
     val playing = playback?.playing == true
     var menuOpen by remember { mutableStateOf(false) }
+
+    // A selected card lifts to a lighter shade and settles in a touch, like a key pressed down.
+    val cardColor by animateColorAsState(
+        if (checked) MaterialTheme.colorScheme.surfaceContainerHighest else MaterialTheme.colorScheme.surfaceContainer,
+        tween(200),
+        label = "card",
+    )
+    val cardScale by animateFloatAsState(
+        if (checked) 0.97f else 1f,
+        spring(dampingRatio = 0.6f, stiffness = 600f),
+        label = "cardScale",
+    )
 
     Column(
         modifier
             .padding(horizontal = 16.dp)
             .fillMaxWidth()
+            .graphicsLayer {
+                scaleX = cardScale
+                scaleY = cardScale
+            }
             .clip(RoundedCornerShape(28.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainer)
-            .clickable(
-                onClickLabel = stringResource(if (playing) R.string.action_pause else R.string.action_play),
-            ) { actions.togglePlay(recording) },
+            .drawBehind { drawRect(cardColor) }
+            .semantics { if (selecting) selected = checked }
+            .combinedClickable(
+                onClickLabel = when {
+                    selecting -> null
+                    playing -> stringResource(R.string.action_pause)
+                    else -> stringResource(R.string.action_play)
+                },
+                onLongClickLabel = stringResource(R.string.action_select),
+                role = if (selecting) Role.Checkbox else null,
+                onLongClick = {
+                    // Long-press on a card that is already selected leaves it selected.
+                    if (!checked) onToggleSelect()
+                },
+                onClick = { if (selecting) onToggleSelect() else actions.togglePlay(recording) },
+            ),
     ) {
         Row(
             Modifier.padding(start = 14.dp, top = 14.dp, bottom = 14.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            // The play disc turns glossy red when its recording is the current one.
-            val red by animateFloatAsState(if (current) 1f else 0f, tween(280, easing = EaseOutSoft), label = "red")
+            // The play disc turns glossy red when its recording is the current one, and in
+            // selection mode it becomes a check box that turns red with a white tick.
+            val lit = if (selecting) checked else current
+            val red by animateFloatAsState(if (lit) 1f else 0f, tween(280, easing = EaseOutSoft), label = "red")
             val plain = MaterialTheme.colorScheme.surfaceContainerHighest
             val tint by animateColorAsState(
-                if (current) Color.White else MaterialTheme.colorScheme.onSurface,
+                if (lit) Color.White else MaterialTheme.colorScheme.onSurface,
                 tween(280),
                 label = "tint",
             )
+            val disc = when {
+                selecting && checked -> Disc.Checked
+                selecting -> Disc.Unchecked
+                playing -> Disc.Pause
+                else -> Disc.Play
+            }
             Box(
                 Modifier
                     .size(52.dp)
@@ -279,19 +479,32 @@ private fun RecordingCard(
                 contentAlignment = Alignment.Center,
             ) {
                 AnimatedContent(
-                    targetState = playing,
+                    targetState = disc,
                     transitionSpec = {
                         (fadeIn(tween(160, 40)) + scaleIn(spring(0.6f, 600f), initialScale = 0.6f))
                             .togetherWith(fadeOut(tween(100)) + scaleOut(tween(100), targetScale = 0.6f))
                     },
-                    label = "playIcon",
-                ) { isPlaying ->
-                    Icon(
-                        painter = painterResource(if (isPlaying) R.drawable.ic_pause else R.drawable.ic_play),
-                        contentDescription = null,
-                        tint = tint,
-                        modifier = Modifier.size(26.dp),
-                    )
+                    label = "discIcon",
+                ) { shown ->
+                    when (shown) {
+                        Disc.Unchecked -> Box(
+                            Modifier
+                                .size(24.dp)
+                                .border(2.dp, MaterialTheme.colorScheme.onSurfaceVariant, CircleShape),
+                        )
+                        else -> Icon(
+                            painter = painterResource(
+                                when (shown) {
+                                    Disc.Checked -> R.drawable.ic_check
+                                    Disc.Pause -> R.drawable.ic_pause
+                                    else -> R.drawable.ic_play
+                                },
+                            ),
+                            contentDescription = null,
+                            tint = tint,
+                            modifier = Modifier.size(26.dp),
+                        )
+                    }
                 }
             }
             Spacer(Modifier.width(14.dp))
@@ -315,8 +528,10 @@ private fun RecordingCard(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            Box {
-                IconButton(onClick = { menuOpen = true }) {
+            // The menu steps aside in selection mode; the bar at the top takes over.
+            val menuAlpha by animateFloatAsState(if (selecting) 0f else 1f, tween(160), label = "menu")
+            Box(Modifier.graphicsLayer { alpha = menuAlpha }) {
+                IconButton(onClick = { menuOpen = true }, enabled = !selecting) {
                     Icon(
                         painter = painterResource(R.drawable.ic_more),
                         contentDescription = stringResource(R.string.action_more),
@@ -324,7 +539,7 @@ private fun RecordingCard(
                     )
                 }
                 DropdownMenu(
-                    expanded = menuOpen,
+                    expanded = menuOpen && !selecting,
                     onDismissRequest = { menuOpen = false },
                     shape = RoundedCornerShape(20.dp),
                     containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -335,7 +550,7 @@ private fun RecordingCard(
                     }
                     MenuItem(R.string.action_share, R.drawable.ic_share) {
                         menuOpen = false
-                        actions.share(recording)
+                        actions.share(listOf(recording))
                     }
                     MenuItem(R.string.action_delete, R.drawable.ic_delete) {
                         menuOpen = false
@@ -346,7 +561,7 @@ private fun RecordingCard(
         }
 
         AnimatedVisibility(
-            visible = current,
+            visible = current && !selecting,
             enter = expandVertically(spring(dampingRatio = 0.9f, stiffness = Spring.StiffnessMediumLow)) +
                 fadeIn(tween(220, delayMillis = 60)),
             exit = shrinkVertically(tween(220, easing = EaseOutSoft)) + fadeOut(tween(120)),
@@ -394,6 +609,8 @@ private fun RecordingCard(
         }
     }
 }
+
+private enum class Disc { Play, Pause, Unchecked, Checked }
 
 @Composable
 private fun TimeLabel(text: String) {

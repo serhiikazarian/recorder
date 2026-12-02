@@ -67,9 +67,10 @@ private fun Screen(
     list: List<Recording>? = sampleRecordings,
     playback: PlaybackUi = PlaybackUi(),
     background: BackgroundStatus = BackgroundStatus(),
+    selection: Set<Long> = emptySet(),
 ) {
     RecorderTheme {
-        RecorderScreen(state, { sampleLevels }, list, playback, SnackbarHostState(), RecorderActions(), background)
+        RecorderScreen(state, { sampleLevels }, list, playback, SnackbarHostState(), RecorderActions(), background, selection)
     }
 }
 
@@ -132,6 +133,17 @@ fun PausedLight() = Screen(state = active(3_754_800, paused = true))
 @PhoneLight
 @Composable
 fun LibraryPlayingLight() = Screen(playback = PlaybackUi(1, true, { 1_012_000 }, 2_734_000))
+
+/** Long-pressed one recording, then tapped another. */
+@PreviewTest
+@PhoneDark
+@Composable
+fun Selecting() = Screen(selection = setOf(1, 3))
+
+@PreviewTest
+@PhoneLight
+@Composable
+fun SelectingLight() = Screen(selection = setOf(1, 3))
 
 @PreviewTest
 @PhoneDark
