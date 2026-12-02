@@ -170,3 +170,24 @@ Built on the 1.3 branch (PR #6), so 1.3 must merge first. No visible change; the
 - **`formatClock`** builds the string by hand (no `String.format`), Latin digits always.
 - **LeakCanary 2.14** in `debugImplementation` only (debug builds get a "Leaks" app).
 - Unit tests: `LevelsTest`, extra `FormatTest` cases.
+
+## 1.5 multi-select (branch `claude/project-thread-0kq91c`, 2 Dec 2026)
+
+Built on the 1.4 branch (PR #7), which is built on 1.3 (PR #6): both must merge first.
+
+- **Long-press a card** (`combinedClickable`, which performs the long-press haptic
+  itself) selects it and enters selection mode. Taps then toggle cards (with a lighter
+  `SegmentTick` haptic). Mode ends when nothing is selected; Back and ✕ clear it.
+- Selection is a `Set<Long>` of MediaStore ids in `LibraryPane`, kept by
+  `rememberSaveable`; ids that vanish from the list are pruned.
+- `SelectionBar` overlays the title (no layout jump) and has Select all (toggles),
+  Share and Delete. The bar consumes touches so the title's battery button below it
+  can't be hit.
+- `RecorderActions.share`/`delete` now take a `List<Recording>`: share uses
+  `ACTION_SEND_MULTIPLE` with every uri in the `ClipData` for read grants;
+  `MainViewModel.delete` tries each file and shows one error if any failed.
+- Cards in selection mode: the play disc becomes a check circle (glossy red + tick when
+  selected), the card lightens and settles to 97 %, ⋮ fades out and is disabled, the
+  seek bar collapses. Playback is not stopped.
+- `RecorderScreen(initialSelection = …)` exists for the `Selecting`/`SelectingLight`
+  screenshot previews.
