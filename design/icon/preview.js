@@ -35,7 +35,7 @@ const html=`<html><body style="margin:0;background:linear-gradient(160deg,#3b4a6
 <style>.wrap{display:flex;gap:28px;padding:32px}.card{background:rgba(0,0,0,.25);border-radius:28px;padding:24px;width:300px;text-align:center}
 .name{font-size:26px;font-weight:600;margin-bottom:18px}.row{display:flex;justify-content:center;gap:40px;align-items:center;margin:10px 0}
 .labels{display:flex;justify-content:space-around;font-size:14px;opacity:.85}.home{margin-top:18px;display:flex;flex-direction:column;align-items:center;gap:6px}.lbl{font-size:14px}</style>
-<div class="wrap">${['A','B','C'].map(card).join('')}</div></body></html>`;
+<div class="wrap">${(process.argv[2]||'A,B,C').split(',').map(card).join('')}</div></body></html>`;
 fs.writeFileSync('preview.html',html);
 (async()=>{const b=await chromium.launch();const p=await b.newPage({viewport:{width:1080,height:640},deviceScaleFactor:2});
 await p.setContent(html);const h=await p.evaluate(()=>document.querySelector('.wrap').scrollHeight);
