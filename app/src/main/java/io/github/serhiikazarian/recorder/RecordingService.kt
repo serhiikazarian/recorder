@@ -95,7 +95,7 @@ class RecordingService : Service() {
         try {
             startForeground(
                 NOTIFICATION_ID,
-                buildNotification(elapsedMs = 0, paused = false),
+                buildNotification(paused = false),
                 ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE,
             )
         } catch (e: RuntimeException) {
@@ -342,7 +342,7 @@ class RecordingService : Service() {
      * on a timer: ColorOS draws the pill on its own and ignores per-frame changes anyway.
      */
     private fun publishNotification(active: RecState.Active) {
-        val notification = buildNotification(active.elapsedMs(), active.paused)
+        val notification = buildNotification(active.paused)
         getSystemService(NotificationManager::class.java)
             .notify(NOTIFICATION_ID, notification)
     }
@@ -400,7 +400,7 @@ class RecordingService : Service() {
         }
     }
 
-    private fun buildNotification(elapsedMs: Long, paused: Boolean): Notification {
+    private fun buildNotification(paused: Boolean): Notification {
         val immutable = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         val open = PendingIntent.getActivity(
             this, 0, Intent(this, MainActivity::class.java), immutable,
@@ -411,7 +411,9 @@ class RecordingService : Service() {
         val builder = NotificationCompat.Builder(this, CHANNEL_ID)
             // The icon is all the pill shows: a sound wave while recording, pause bars while paused.
             .setSmallIcon(if (paused) R.drawable.ic_pause else R.drawable.ic_wave)
-            .setContentTitle(getString(if (paused) R.string.state_paused else R.string.state_recording))
+            // The same single line in both states, so the lock-screen capsule and the pill keep
+            // one size when you pause and resume. The icon tells the two apart.
+            .setContentTitle(getString(R.string.state_recording))
             .setContentIntent(open)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
@@ -426,10 +428,9 @@ class RecordingService : Service() {
             // Android 16 "Live Update": asks the system to promote this notification to the
             // status-bar chip, which ColorOS shows as its Fluid Cloud pill. Ignored elsewhere.
             .addExtras(Bundle().apply { putBoolean(EXTRA_REQUEST_PROMOTED_ONGOING, true) })
-        // Just "Recording", with no file name (which is the date and time) under it: on the
-        // lock screen and in the expanded pill that was clutter. While paused, the time so far.
+        // No second line (no file name, no time): on the lock screen it was clutter, and a
+        // line that came and went with Pause made the capsule grow and shrink.
         if (paused) {
-            builder.setContentText(formatClock(elapsedMs))
             builder.addAction(0, getString(R.string.action_resume), action(1, Recorder.ACTION_RESUME))
         } else {
             builder.addAction(0, getString(R.string.action_pause), action(2, Recorder.ACTION_PAUSE))
