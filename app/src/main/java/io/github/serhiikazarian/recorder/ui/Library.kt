@@ -126,7 +126,15 @@ internal fun LibraryPane(
             contentPadding = PaddingValues(top = 20.dp, bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            item(key = "header") { Header(count = recordings?.size ?: 0, onSetup = actions.openBackgroundSetup) }
+            item(key = "header") {
+                // Fades out under the selection bar instead of peeking out below it.
+                val headerAlpha by animateFloatAsState(if (selecting) 0f else 1f, tween(180), label = "header")
+                Header(
+                    count = recordings?.size ?: 0,
+                    onSetup = actions.openBackgroundSetup,
+                    modifier = Modifier.graphicsLayer { alpha = headerAlpha },
+                )
+            }
             if (setup.needsAttention) {
                 item(key = "background") {
                     BackgroundBanner(
@@ -308,8 +316,8 @@ private fun BarButton(icon: Int, label: Int, onClick: () -> Unit, modifier: Modi
 }
 
 @Composable
-private fun Header(count: Int, onSetup: () -> Unit) {
-    Column(Modifier.padding(start = 24.dp, end = 12.dp, bottom = 10.dp)) {
+private fun Header(count: Int, onSetup: () -> Unit, modifier: Modifier = Modifier) {
+    Column(modifier.padding(start = 24.dp, end = 12.dp, bottom = 10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 text = stringResource(R.string.app_name),
