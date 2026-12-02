@@ -1,0 +1,53 @@
+package io.github.serhiikazarian.recorder.ui
+
+import android.provider.Settings
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+
+/** A soft deceleration used for things settling into place. */
+val EaseOutSoft = CubicBezierEasing(0.2f, 0f, 0f, 1f)
+
+/** A gentle in-and-out for looping, breathing motion. */
+val EaseInOutSoft = CubicBezierEasing(0.45f, 0f, 0.55f, 1f)
+
+/**
+ * True when the phone asks for less motion ("Remove animations" in accessibility,
+ * or the animator scale set to off in developer options). Looping animations are then
+ * left out entirely; one-shot transitions are already shortened by the system.
+ */
+@Composable
+fun reduceMotion(): Boolean {
+    val context = LocalContext.current
+    return remember(context) {
+        try {
+            Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+        } catch (e: RuntimeException) {
+            false
+        }
+    }
+}
+
+private val RedLight = Color(0xFFF2695C)
+private val RedDeep = Color(0xFFC93427)
+
+/** The record red with a little depth: lighter at the top, deeper at the bottom. */
+fun glossyRed(height: Float): Brush = Brush.verticalGradient(
+    0f to RedLight,
+    0.55f to RecordRed,
+    1f to RedDeep,
+    startY = 0f,
+    endY = height,
+)
+
+/** A faint highlight near the top edge, like light falling on a rounded surface. */
+fun sheen(width: Float, height: Float, strength: Float = 0.26f): Brush = Brush.radialGradient(
+    0f to Color.White.copy(alpha = strength),
+    1f to Color.Transparent,
+    center = Offset(width / 2f, height * 0.08f),
+    radius = maxOf(width, height) * 0.62f,
+)
