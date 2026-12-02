@@ -404,13 +404,14 @@ class RecordingService : Service() {
 
         // Live Updates must use one of a few standard layouts. The progress layout is the one
         // ColorOS apps are known to get into Fluid Cloud with: a moving bar while recording,
-        // an empty one while paused. The short text is what the pill itself shows.
+        // an empty one while paused. The short text is what the pill itself shows, in
+        // equal-width digits so the pill keeps one size as the seconds tick.
         val style = Notification.ProgressStyle()
             .setStyledByProgress(false)
             .setProgressIndeterminate(!paused)
         return Notification.Builder.recoverBuilder(this, notification)
             .setStyle(style)
-            .setShortCriticalText(formatClock(elapsedMs))
+            .setShortCriticalText(formatPillClock(elapsedMs))
             .build()
             .also { if (!it.hasPromotableCharacteristics()) Log.w(TAG, "Notification is not promotable") }
     }

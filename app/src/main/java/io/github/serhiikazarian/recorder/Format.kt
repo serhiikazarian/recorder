@@ -23,6 +23,30 @@ private fun StringBuilder.appendTwoDigits(value: Long): StringBuilder {
     return append(value)
 }
 
+/**
+ * The time for the status-bar pill: always minutes and seconds (`07:05`, `75:12`), so the text
+ * keeps the same length past the hour, and every digit is a MATHEMATICAL MONOSPACE DIGIT
+ * (U+1D7F6..U+1D7FF), so `11:11` is exactly as wide as `00:00`. The pill sizes itself to its
+ * text, and the system font's ordinary digits have different widths, which made it twitch
+ * every second.
+ */
+fun formatPillClock(ms: Long): String {
+    val totalSeconds = ms.coerceAtLeast(0) / 1000
+    val m = totalSeconds / 60
+    val s = totalSeconds % 60
+    val plain = buildString(6) {
+        appendTwoDigits(m).append(':')
+        appendTwoDigits(s)
+    }
+    return buildString(plain.length * 2) {
+        for (c in plain) {
+            if (c in '0'..'9') appendCodePoint(MONOSPACE_ZERO + (c - '0')) else append(c)
+        }
+    }
+}
+
+private const val MONOSPACE_ZERO = 0x1D7F6
+
 /** Tenths-of-a-second digit for the big timer. */
 fun tenths(ms: Long): Int = ((ms.coerceAtLeast(0) % 1000) / 100).toInt()
 
