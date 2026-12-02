@@ -409,10 +409,11 @@ class RecordingService : Service() {
             PendingIntent.getService(this, requestCode, Recorder.intent(this, action), immutable)
 
         val builder = NotificationCompat.Builder(this, CHANNEL_ID)
-            // The icon is all the pill shows: a sound wave while recording, pause bars while paused.
-            .setSmallIcon(if (paused) R.drawable.ic_pause else R.drawable.ic_wave)
+            // The icon is all the pill shows. One icon for both states: when it swapped on
+            // Pause/Resume, ColorOS flashed a see-through backdrop behind it in the card.
+            .setSmallIcon(R.drawable.ic_wave)
             // The same single line in both states, so the lock-screen capsule and the pill keep
-            // one size when you pause and resume. The icon tells the two apart.
+            // one size when you pause and resume. The dim line and the Resume button show pause.
             .setContentTitle(getString(R.string.state_recording))
             .setContentIntent(open)
             .setOngoing(true)
