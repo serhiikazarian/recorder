@@ -95,6 +95,7 @@ class MainActivity : ComponentActivity() {
                         togglePlay = player::toggle,
                         seek = player::seekTo,
                         toggleLoop = player::toggleLoop,
+                        closePlayer = player::close,
                         rename = viewModel::rename,
                         delete = viewModel::delete,
                         share = ::share,

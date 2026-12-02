@@ -99,6 +99,8 @@ class RecorderActions(
     val togglePlay: (Recording) -> Unit = {},
     val seek: (Long) -> Unit = {},
     val toggleLoop: (Recording) -> Unit = {},
+    /** Stops playback and lets the playing row fold back. */
+    val closePlayer: () -> Unit = {},
     val rename: (Recording, String) -> Unit = { _, _ -> },
     /** One recording from its menu, or several from selection mode. */
     val delete: (List<Recording>) -> Unit = {},

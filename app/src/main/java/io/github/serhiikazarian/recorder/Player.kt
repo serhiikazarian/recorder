@@ -156,13 +156,8 @@ class Player(context: Context) {
                 if (positionMs > 0) it.seekTo(positionMs.coerceAtMost(durationMs), MediaPlayer.SEEK_CLOSEST)
                 play()
             }
-            player.setOnCompletionListener {
-                playing = false
-                positionMs = 0
-                it.seekTo(0)
-                watchNoisy(false)
-                audioManager.abandonAudioFocusRequest(focusRequest)
-            }
+            // Not called while looping. Otherwise the row lets go of the finished recording.
+            player.setOnCompletionListener { close() }
             player.setOnErrorListener { _, _, _ ->
                 fail()
                 true

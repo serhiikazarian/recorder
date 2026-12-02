@@ -140,7 +140,10 @@ internal fun LibraryPane(
 
     Box(Modifier.fillMaxSize()) {
         LazyColumn(
-            modifier = Modifier.fillMaxSize(),
+            // A tap on empty space, not on a card or button, puts the playing recording away.
+            modifier = Modifier
+                .fillMaxSize()
+                .pointerInput(selecting) { if (!selecting) detectTapGestures { actions.closePlayer() } },
             contentPadding = PaddingValues(top = 20.dp, bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
