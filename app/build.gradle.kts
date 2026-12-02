@@ -118,6 +118,10 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.10.0")
     implementation("androidx.core:core-ktx:1.17.0")
 
+    // Debug builds only: watches for leaked screens and services and reports them in a
+    // separate "Leaks" app. Release builds (what goes on the phone) never include it.
+    debugImplementation("com.squareup.leakcanary:leakcanary-android:2.14")
+
     testImplementation("junit:junit:4.13.2")
 
     screenshotTestImplementation("com.android.tools.screenshot:screenshot-validation-api:0.0.1-alpha12")

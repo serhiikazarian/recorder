@@ -3,6 +3,8 @@ package io.github.serhiikazarian.recorder
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.widget.Toast
 import kotlinx.coroutines.channels.BufferOverflow
@@ -66,14 +68,19 @@ object Recorder {
         if (state.value is RecState.Active) send(context, action)
     }
 
-    /** Shows a message in the app if it is on screen, as a toast otherwise. */
+    /** Shows a message in the app if it is on screen, as a toast otherwise. Safe from any thread. */
     fun notify(context: Context, message: Int) {
         if (messages.subscriptionCount.value > 0) {
             messages.tryEmit(message)
-        } else {
-            Toast.makeText(context.applicationContext, message, Toast.LENGTH_LONG).show()
+            return
         }
+        val app = context.applicationContext
+        val show = Runnable { Toast.makeText(app, message, Toast.LENGTH_LONG).show() }
+        // A toast needs a thread with a message loop; the main one always has it.
+        if (Looper.myLooper() == Looper.getMainLooper()) show.run() else mainHandler.post(show)
     }
+
+    private val mainHandler by lazy { Handler(Looper.getMainLooper()) }
 
     private fun send(context: Context, action: String): Boolean = try {
         context.startService(intent(context, action))

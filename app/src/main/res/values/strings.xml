@@ -40,6 +40,7 @@
     <string name="error_start">Couldn’t start recording</string>
     <string name="error_storage">Recording stopped: storage is almost full</string>
     <string name="error_interrupted">Recording stopped unexpectedly. What was captured has been saved.</string>
+    <string name="error_lost">Recording stopped unexpectedly and couldn’t be saved</string>
     <string name="error_rename">Couldn’t rename</string>
     <string name="error_delete">Couldn’t delete</string>
     <string name="error_play">Couldn’t play this recording</string>

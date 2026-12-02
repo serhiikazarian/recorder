@@ -12,6 +12,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -31,11 +33,15 @@ class MainViewModel(private val app: Application) : AndroidViewModel(app) {
     init {
         app.contentResolver.registerContentObserver(Recordings.observedUri, true, observer)
         viewModelScope.launch {
-            Recorder.state.collect { state ->
-                // The microphone and the speaker should not run at the same time.
-                if (state is RecState.Active) player.close()
-                refresh(debounce = false)
-            }
+            // Only a recording starting or ending changes the list; pause and resume do not.
+            Recorder.state
+                .map { (it as? RecState.Active)?.uri }
+                .distinctUntilChanged()
+                .collect { writing ->
+                    // The microphone and the speaker should not run at the same time.
+                    if (writing != null) player.close()
+                    refresh(debounce = false)
+                }
         }
     }
 
