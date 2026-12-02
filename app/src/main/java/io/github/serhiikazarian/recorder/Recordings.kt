@@ -3,13 +3,19 @@ package io.github.serhiikazarian.recorder
 import android.content.ContentUris
 import android.content.ContentValues
 import android.content.Context
+import android.media.MediaCodec
+import android.media.MediaExtractor
+import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
+import android.media.MediaMuxer
 import android.net.Uri
 import android.os.Bundle
 import android.os.Environment
 import android.provider.MediaStore
 import android.util.Log
+import java.io.File
 import java.io.FileNotFoundException
+import java.nio.ByteBuffer
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -142,6 +148,66 @@ object Recordings {
         thread(name = "delete-recording") {
             delete(app, uri)
             then()
+        }
+    }
+
+    /**
+     * Keeps only [startMs]..[endMs] of a recording, in place, so it keeps its name, date and spot
+     * in the list. The audio is copied frame by frame, never re-encoded, so nothing is lost.
+     * The cut is made in a spare file first: if that fails, the recording is left untouched.
+     * Blocking: call off the main thread.
+     */
+    fun trim(context: Context, uri: Uri, startMs: Long, endMs: Long): Boolean {
+        val cut = File(context.cacheDir, "trim$EXTENSION")
+        return try {
+            cutAudio(context, uri, cut, startMs * 1000, endMs * 1000)
+            val out = context.contentResolver.openOutputStream(uri, "wt") ?: return false
+            out.use { output -> cut.inputStream().use { it.copyTo(output) } }
+            true
+        } catch (e: Exception) {
+            Log.w(TAG, "Could not trim $uri", e)
+            false
+        } finally {
+            cut.delete()
+        }
+    }
+
+    private fun cutAudio(context: Context, source: Uri, target: File, startUs: Long, endUs: Long) {
+        val extractor = MediaExtractor()
+        var muxer: MediaMuxer? = null
+        try {
+            extractor.setDataSource(context, source, null)
+            val track = (0 until extractor.trackCount).first {
+                extractor.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true
+            }
+            val format = extractor.getTrackFormat(track)
+            extractor.selectTrack(track)
+            extractor.seekTo(startUs, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
+
+            val out = MediaMuxer(target.path, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+            muxer = out
+            val outTrack = out.addTrack(format)
+            out.start()
+            val buffer = ByteBuffer.allocate(format.getInteger(MediaFormat.KEY_MAX_INPUT_SIZE, 64 * 1024))
+            val info = MediaCodec.BufferInfo()
+            var kept = 0
+            while (true) {
+                val size = extractor.readSampleData(buffer, 0)
+                val time = extractor.sampleTime
+                if (size < 0 || time > endUs) break
+                if (time >= startUs) {
+                    // Every AAC frame stands on its own, so the cut can fall on any of them.
+                    info.set(0, size, time - startUs, MediaCodec.BUFFER_FLAG_KEY_FRAME)
+                    out.writeSampleData(outTrack, buffer, info)
+                    kept++
+                }
+                extractor.advance()
+            }
+            check(kept > 0) { "Nothing left between the handles" }
+            out.stop()
+        } finally {
+            muxer?.release()
+            extractor.release()
         }
     }
 

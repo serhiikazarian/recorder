@@ -16,6 +16,7 @@
     <string name="action_updates">Перевірити оновлення</string>
     <string name="action_loop">Повторювати</string>
     <string name="action_loop_off">Вимкнути повтор</string>
+    <string name="action_trim">Обрізати</string>
     <string name="action_rename">Перейменувати</string>
     <string name="action_share">Поділитися</string>
     <string name="action_delete">Видалити</string>
@@ -60,6 +61,7 @@
     <string name="error_lost">Запис несподівано зупинився, і його не вдалося зберегти</string>
     <string name="error_rename">Не вдалося перейменувати</string>
     <string name="error_delete">Не вдалося видалити</string>
+    <string name="error_trim">Не вдалося обрізати</string>
     <string name="error_play">Не вдалося відтворити цей запис</string>
 
     <string name="notification_channel">Запис</string>

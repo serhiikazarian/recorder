@@ -85,6 +85,16 @@ class MainViewModel(private val app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun trim(recording: Recording, startMs: Long, endMs: Long) {
+        // The file is about to be rewritten under the player.
+        if (recording.id == player.currentId) player.close()
+        viewModelScope.launch {
+            val ok = withContext(Dispatchers.IO) { Recordings.trim(app, recording.uri, startMs, endMs) }
+            if (!ok) Recorder.notify(app, R.string.error_trim)
+            refresh()
+        }
+    }
+
     fun delete(recordings: List<Recording>) {
         if (recordings.any { it.id == player.currentId }) player.close()
         viewModelScope.launch {

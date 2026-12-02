@@ -116,6 +116,7 @@ internal fun LibraryPane(
 ) {
     // Kept by id, so the rename and delete dialogs stay open when the phone is turned.
     var renamingId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var trimmingId by rememberSaveable { mutableStateOf<Long?>(null) }
     var deletingIds by rememberSaveable(stateSaver = IdsSaver) { mutableStateOf<Set<Long>?>(null) }
     // Long-pressing a recording starts selection mode; it ends when nothing is selected.
     var selected by rememberSaveable(stateSaver = SelectionSaver) { mutableStateOf(initialSelection) }
@@ -125,6 +126,7 @@ internal fun LibraryPane(
     val days = remember(list) { list.groupBy { epochDay(it.addedAtMs) } }
     val today = epochDay(System.currentTimeMillis())
     val renaming = renamingId?.let { id -> list.find { it.id == id } }
+    val trimming = trimmingId?.let { id -> list.find { it.id == id } }
     val deleting = deletingIds?.let { ids -> list.filter { it.id in ids } }?.takeIf { it.isNotEmpty() }
     val haptics = LocalHapticFeedback.current
     val background = MaterialTheme.colorScheme.background
@@ -183,6 +185,7 @@ internal fun LibraryPane(
                             selected = if (isSelected) selected - recording.id else selected + recording.id
                         },
                         onRename = { renamingId = recording.id },
+                        onTrim = { trimmingId = recording.id },
                         onDelete = { deletingIds = setOf(recording.id) },
                         modifier = listItem(),
                     )
@@ -220,6 +223,9 @@ internal fun LibraryPane(
         }
     }
 
+    trimming?.let { recording ->
+        TrimDialog(recording, playback, actions, onDismiss = { trimmingId = null })
+    }
     renaming?.let { recording ->
         RenameDialog(
             initial = recording.name,
@@ -427,6 +433,7 @@ private fun RecordingCard(
     selection: Boolean?,
     onToggleSelect: () -> Unit,
     onRename: () -> Unit,
+    onTrim: () -> Unit,
     onDelete: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -591,6 +598,10 @@ private fun RecordingCard(
                     MenuItem(R.string.action_loop, R.drawable.ic_repeat, checked = looping) {
                         menuOpen = false
                         actions.toggleLoop(recording)
+                    }
+                    MenuItem(R.string.action_trim, R.drawable.ic_cut) {
+                        menuOpen = false
+                        onTrim()
                     }
                     MenuItem(R.string.action_rename, R.drawable.ic_edit) {
                         menuOpen = false

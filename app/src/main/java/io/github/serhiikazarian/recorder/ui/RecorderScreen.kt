@@ -102,6 +102,8 @@ class RecorderActions(
     /** Stops playback and lets the playing row fold back. */
     val closePlayer: () -> Unit = {},
     val rename: (Recording, String) -> Unit = { _, _ -> },
+    /** Keeps only the part between two points, in milliseconds. */
+    val trim: (Recording, Long, Long) -> Unit = { _, _, _ -> },
     /** One recording from its menu, or several from selection mode. */
     val delete: (List<Recording>) -> Unit = {},
     val share: (List<Recording>) -> Unit = {},

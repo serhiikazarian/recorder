@@ -97,6 +97,7 @@ class MainActivity : ComponentActivity() {
                         toggleLoop = player::toggleLoop,
                         closePlayer = player::close,
                         rename = viewModel::rename,
+                        trim = viewModel::trim,
                         delete = viewModel::delete,
                         share = ::share,
                         openBackgroundSetup = { showBackgroundSetup = true },
