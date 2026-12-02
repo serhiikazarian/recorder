@@ -132,7 +132,6 @@ class RecordingService : Service() {
         jobs = scope.launch {
             launch { sampleLevels() }
             launch { watchStorage() }
-            launch { tickPill() }
         }
         publish()
     }
@@ -294,24 +293,6 @@ class RecordingService : Service() {
             .notify(NOTIFICATION_ID, notification)
     }
 
-    /**
-     * Keeps the time in the status-bar pill current. The pill (ColorOS Fluid Cloud, the
-     * Pixel status chip) shows the notification's short text, which, unlike the
-     * chronometer, does not count by itself. Skipped while the screen is off: nobody
-     * can see it then, and the next tick after the screen comes on catches up.
-     */
-    private suspend fun tickPill() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.BAKLAVA) return
-        val power = getSystemService(PowerManager::class.java)
-        while (true) {
-            val before = Recorder.state.value as? RecState.Active ?: break
-            // Wake just after the next whole second so the text flips with the clock.
-            delay(1000 - before.elapsedMs() % 1000 + 15)
-            val active = Recorder.state.value as? RecState.Active ?: break
-            if (!active.paused && power.isInteractive) publishNotification(active)
-        }
-    }
-
     /** Feeds the on-screen waveform, and only while a screen is actually showing it. */
     private suspend fun sampleLevels() {
         Recorder.levels.subscriptionCount
@@ -374,8 +355,8 @@ class RecordingService : Service() {
             PendingIntent.getService(this, requestCode, Recorder.intent(this, action), immutable)
 
         val builder = NotificationCompat.Builder(this, CHANNEL_ID)
-            // The icon is what the pill shows first: a mic while recording, pause bars while paused.
-            .setSmallIcon(if (paused) R.drawable.ic_pause else R.drawable.ic_mic)
+            // The icon is all the pill shows: a sound wave while recording, pause bars while paused.
+            .setSmallIcon(if (paused) R.drawable.ic_pause else R.drawable.ic_wave)
             .setContentTitle(getString(if (paused) R.string.state_paused else R.string.state_recording))
             .setContentIntent(open)
             .setOngoing(true)
@@ -392,10 +373,9 @@ class RecordingService : Service() {
             builder.setContentText(formatClock(elapsedMs)).setShowWhen(false)
             builder.addAction(0, getString(R.string.action_resume), action(1, Recorder.ACTION_RESUME))
         } else {
-            builder.setContentText(name)
-                .setUsesChronometer(true)
-                .setShowWhen(true)
-                .setWhen(System.currentTimeMillis() - elapsedMs)
+            // No running clock: the status-bar pill would show it next to the icon. The app
+            // and the widget show the time.
+            builder.setContentText(name).setShowWhen(false)
             builder.addAction(0, getString(R.string.action_pause), action(2, Recorder.ACTION_PAUSE))
         }
         builder.addAction(0, getString(R.string.action_stop_short), action(3, Recorder.ACTION_STOP))
@@ -404,14 +384,12 @@ class RecordingService : Service() {
 
         // Live Updates must use one of a few standard layouts. The progress layout is the one
         // ColorOS apps are known to get into Fluid Cloud with: a moving bar while recording,
-        // an empty one while paused. The short text is what the pill itself shows, in
-        // equal-width digits so the pill keeps one size as the seconds tick.
+        // an empty one while paused. No short text and no clock, so the pill shows only the icon.
         val style = Notification.ProgressStyle()
             .setStyledByProgress(false)
             .setProgressIndeterminate(!paused)
         return Notification.Builder.recoverBuilder(this, notification)
             .setStyle(style)
-            .setShortCriticalText(formatPillClock(elapsedMs))
             .build()
             .also { if (!it.hasPromotableCharacteristics()) Log.w(TAG, "Notification is not promotable") }
     }
