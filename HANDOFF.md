@@ -32,7 +32,7 @@ Code map (`app/src/main/java/io/github/serhiikazarian/recorder/`):
 | `RecorderWidget.kt` | Home-screen widget + receiver for its stop tap |
 | `QuickRecordActivity.kt` | Invisible activity behind the widget's record button (lets the mic start from the home screen) |
 | `MainActivity.kt`, `MainViewModel.kt`, `Player.kt` | App screen, list loading, playback |
-| `ui/` | Compose UI: theme, main screen, big timer, waveform, list, dialogs |
+| `ui/` | Compose UI: theme, main screen, big timer, waveform, list, dialogs. `Motion.kt` holds the shared easings, the glossy red brush and the reduce-motion check |
 
 Strings exist in English (`values/`) and Ukrainian (`values-uk/`).
 
@@ -85,10 +85,9 @@ the first thing to try is force-stop the app and open it again.
 
 ## Open items / next steps (suggested order)
 
-1. **Stable signing key.** Generate a keystore once, keep it outside the public repo
-   (the repo is public; `keystore.properties` and `*.jks` are git-ignored). Ask the
-   owner where to keep it (e.g. their Google Drive). Without this, every update
-   means uninstalling.
+1. **Stable signing key.** Done 2026-12-02: one permanent key, kept outside the
+   repo; see `SIGNING.md`. Phones with an APK signed by an older throwaway key must
+   uninstall once before installing a build signed with the permanent key.
 2. **Test on the real phone**, especially: widget tap on ColorOS's launcher, a long
    (30+ min) recording with the screen off, and whether ColorOS kills the service.
 3. Test Delete and Discard.
@@ -124,3 +123,25 @@ the first thing to try is force-stop the app and open it again.
   ```
   Then disable animations and wait for the load to drop below ~4 before testing;
   expect "System UI isn't responding" dialogs (`settings put global hide_error_dialogs 1`).
+
+## Visual polish (branch `claude/project-thread-ema4q9`, 2 Dec 2026)
+
+Same layout and features; only gloss and motion. Compiled and rendered on 2 Dec 2026 in
+the `recorder` environment with no code changes needed; the screenshot references in
+`app/src/screenshotTestDebug/reference` now show the polished look (old ones: commit
+`e8931d2`). The release APK was signed with the permanent project key (kept only in the
+project's private files, never in this repo). Animations are not verified on a device yet.
+
+- Record button: vertical red gradient, a faint top sheen, a soft red glow, a ring that
+  fades slightly toward the bottom, a bouncier press and a gentle overshoot when the disc
+  folds into the stop square.
+- Recording screen: the status dot pulses softly instead of blinking; the timer digits
+  breathe while paused; the waveform glides between samples (every 60 ms) and the newest
+  bar grows from the centre line; paused/recording colours crossfade.
+- Pause/play and discard buttons: press bounce, icon swap with a short scale-and-fade.
+- List: cards fade in/out and slide into place on a spring; the play disc of the current
+  recording turns glossy red with a crossfade; the seek bar expands on a spring.
+- Widget: the red button drawables got the same static gradient and sheen (no animation).
+- Reduced motion: when "Remove animations" is on (animator scale 0), the looping pulse,
+  breathing and waveform glide are skipped entirely.
+- New screenshot previews: `PausedLight`, `LibraryPlayingLight`.

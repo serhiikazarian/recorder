@@ -2,6 +2,7 @@ package io.github.serhiikazarian.recorder.ui
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
@@ -52,9 +53,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
@@ -123,8 +126,11 @@ fun RecorderScreen(
                 targetState = active,
                 contentKey = { it != null },
                 transitionSpec = {
-                    (fadeIn(tween(220, delayMillis = 90)) + scaleIn(tween(220, delayMillis = 90), 0.96f))
-                        .togetherWith(fadeOut(tween(90)))
+                    (
+                        fadeIn(tween(260, delayMillis = 80, easing = EaseOutSoft)) +
+                            scaleIn(spring(dampingRatio = 0.85f, stiffness = 320f), initialScale = 0.95f)
+                        )
+                        .togetherWith(fadeOut(tween(110)) + scaleOut(tween(110), targetScale = 0.98f))
                 },
                 label = "pane",
             ) { shown ->
@@ -167,9 +173,14 @@ private fun RecordingPane(active: RecState.Active, levels: FloatArray) {
             overflow = TextOverflow.Ellipsis,
         )
         Spacer(Modifier.weight(0.8f))
+        val waveColor by animateColorAsState(
+            if (active.paused) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.onSurface,
+            tween(400, easing = EaseOutSoft),
+            label = "wave",
+        )
         Waveform(
             levels = levels,
-            color = if (active.paused) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.onSurface,
+            color = waveColor,
             modifier = Modifier
                 .fillMaxWidth()
                 .height(168.dp),
@@ -180,28 +191,45 @@ private fun RecordingPane(active: RecState.Active, levels: FloatArray) {
 
 @Composable
 private fun StatusLabel(paused: Boolean) {
-    val blink by rememberInfiniteTransition(label = "blink").animateFloat(
-        initialValue = 1f,
-        targetValue = 0.2f,
-        animationSpec = infiniteRepeatable(tween(700), RepeatMode.Reverse),
-        label = "blink",
+    val still = reduceMotion()
+    // A slow, soft pulse rather than an on/off blink.
+    val blink = if (still) {
+        1f
+    } else {
+        val pulse by rememberInfiniteTransition(label = "blink").animateFloat(
+            initialValue = 1f,
+            targetValue = 0.25f,
+            animationSpec = infiniteRepeatable(tween(900, easing = EaseInOutSoft), RepeatMode.Reverse),
+            label = "blink",
+        )
+        pulse
+    }
+    val color by animateColorAsState(
+        if (paused) MaterialTheme.colorScheme.onSurfaceVariant else RecordRed,
+        tween(300),
+        label = "status",
     )
-    val color = if (paused) MaterialTheme.colorScheme.onSurfaceVariant else RecordRed
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(
             Modifier
                 .size(9.dp)
-                .alpha(if (paused) 1f else blink)
+                .graphicsLayer { alpha = if (paused) 1f else blink }
                 .background(color, CircleShape),
         )
         Spacer(Modifier.width(9.dp))
-        Text(
-            text = stringResource(if (paused) R.string.state_paused else R.string.state_recording).uppercase(),
-            color = color,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.SemiBold,
-            letterSpacing = 2.2.sp,
-        )
+        AnimatedContent(
+            targetState = paused,
+            transitionSpec = { fadeIn(tween(220, 60)).togetherWith(fadeOut(tween(120))) },
+            label = "statusText",
+        ) { isPaused ->
+            Text(
+                text = stringResource(if (isPaused) R.string.state_paused else R.string.state_recording).uppercase(),
+                color = color,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 2.2.sp,
+            )
+        }
     }
 }
 
@@ -220,7 +248,19 @@ private fun BigTimer(active: RecState.Active) {
     val density = LocalDensity.current
     val big = with(density) { (if (clock.length > 5) 68.dp else 92.dp).toSp() }
     val small = with(density) { (if (clock.length > 5) 30.dp else 38.dp).toSp() }
-    Row {
+    // While paused the digits breathe gently, so a glance tells it is not running.
+    val breathe = if (active.paused && !reduceMotion()) {
+        val value by rememberInfiniteTransition(label = "breathe").animateFloat(
+            initialValue = 1f,
+            targetValue = 0.45f,
+            animationSpec = infiniteRepeatable(tween(1100, easing = EaseInOutSoft), RepeatMode.Reverse),
+            label = "breathe",
+        )
+        value
+    } else {
+        1f
+    }
+    Row(Modifier.graphicsLayer { alpha = breathe }) {
         Text(
             text = clock,
             modifier = Modifier.alignByBaseline(),
@@ -295,8 +335,8 @@ private fun SideSlot(visible: Boolean, content: @Composable () -> Unit) {
     Box(Modifier.size(64.dp), contentAlignment = Alignment.Center) {
         AnimatedVisibility(
             visible = visible,
-            enter = fadeIn() + scaleIn(initialScale = 0.6f),
-            exit = fadeOut() + scaleOut(targetScale = 0.6f),
+            enter = fadeIn(tween(180)) + scaleIn(spring(dampingRatio = 0.6f, stiffness = 500f), initialScale = 0.6f),
+            exit = fadeOut(tween(120)) + scaleOut(tween(140, easing = EaseOutSoft), targetScale = 0.7f),
         ) {
             content()
         }
@@ -305,21 +345,48 @@ private fun SideSlot(visible: Boolean, content: @Composable () -> Unit) {
 
 @Composable
 private fun RoundAction(icon: Int, label: String, onClick: () -> Unit) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        if (pressed) 0.9f else 1f,
+        spring(dampingRatio = 0.55f, stiffness = 700f),
+        label = "press",
+    )
     Box(
         Modifier
             .size(64.dp)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
             .clip(CircleShape)
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-            .clickable(role = Role.Button, onClickLabel = label, onClick = onClick)
+            .clickable(
+                interactionSource = interaction,
+                indication = ripple(),
+                role = Role.Button,
+                onClickLabel = label,
+                onClick = onClick,
+            )
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
-        Icon(
-            painter = painterResource(icon),
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.size(28.dp),
-        )
+        // Pause and play swap with a quick turn-and-fade instead of a hard cut.
+        AnimatedContent(
+            targetState = icon,
+            transitionSpec = {
+                (fadeIn(tween(180, 40)) + scaleIn(spring(0.6f, 600f), initialScale = 0.5f))
+                    .togetherWith(fadeOut(tween(100)) + scaleOut(tween(100), targetScale = 0.5f))
+            },
+            label = "icon",
+        ) { shown ->
+            Icon(
+                painter = painterResource(shown),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.size(28.dp),
+            )
+        }
     }
 }
 
@@ -328,16 +395,28 @@ private fun RoundAction(icon: Int, label: String, onClick: () -> Unit) {
 fun ShutterButton(recording: Boolean, onClick: () -> Unit, size: Dp = 96.dp) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
-    val scale by animateFloatAsState(if (pressed) 0.93f else 1f, spring(stiffness = 600f), label = "press")
-    val inner by animateDpAsState(if (recording) size * 0.36f else size * 0.8f, spring(0.7f, 500f), label = "inner")
-    val corner by animateDpAsState(if (recording) size * 0.09f else size * 0.4f, spring(0.7f, 500f), label = "corner")
+    // A little bounce on release; the disc folds into the square with a soft overshoot.
+    val scale by animateFloatAsState(
+        if (pressed) 0.92f else 1f,
+        spring(dampingRatio = 0.5f, stiffness = 600f),
+        label = "press",
+    )
+    val morph = spring<Dp>(dampingRatio = 0.62f, stiffness = 380f)
+    val inner by animateDpAsState(if (recording) size * 0.36f else size * 0.8f, morph, label = "inner")
+    val corner by animateDpAsState(if (recording) size * 0.09f else size * 0.4f, morph, label = "corner")
+    val glow by animateDpAsState(if (recording) 4.dp else 8.dp, tween(300), label = "glow")
     val label = stringResource(if (recording) R.string.action_stop else R.string.action_record)
+    val ring = MaterialTheme.colorScheme.onSurface
     Box(
         Modifier
             .size(size)
-            .scale(scale)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
             .clip(CircleShape)
-            .border(3.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
+            // The ring catches a touch of light at the top.
+            .border(3.dp, Brush.verticalGradient(listOf(ring, ring.copy(alpha = 0.72f))), CircleShape)
             .clickable(
                 interactionSource = interaction,
                 indication = ripple(color = Color.White),
@@ -347,10 +426,16 @@ fun ShutterButton(recording: Boolean, onClick: () -> Unit, size: Dp = 96.dp) {
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
+        val shape = RoundedCornerShape(corner)
         Box(
             Modifier
                 .size(inner)
-                .background(RecordRed, RoundedCornerShape(corner)),
+                .shadow(glow, shape, ambientColor = RecordRed, spotColor = RecordRed)
+                .clip(shape)
+                .drawBehind {
+                    drawRect(glossyRed(this.size.height))
+                    drawRect(sheen(this.size.width, this.size.height))
+                },
         )
     }
 }

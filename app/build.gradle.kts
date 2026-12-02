@@ -1,3 +1,4 @@
+import java.util.Base64
 import java.util.Properties
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
@@ -8,12 +9,49 @@ plugins {
     id("com.android.compose.screenshot")
 }
 
-// Optional release signing: put storeFile / storePassword / keyAlias / keyPassword
-// into keystore.properties (git-ignored). Without it, release builds are signed
-// with the local debug key so they still install.
+// Release signing. The key never lives in this (public) repo; see SIGNING.md.
+// Each value is read from an environment variable first, then from a properties file:
+// the one named by RECORDER_KEYSTORE_PROPERTIES, else the git-ignored
+// keystore.properties in the project root.
+//   RECORDER_KEYSTORE_FILE     / storeFile      path to the .p12/.jks file
+//   RECORDER_KEYSTORE_BASE64   / storeBase64    the keystore itself, base64 (for cloud builds)
+//   RECORDER_KEYSTORE_PASSWORD / storePassword
+//   RECORDER_KEY_ALIAS         / keyAlias       (default "recorder")
+//   RECORDER_KEY_PASSWORD      / keyPassword    (default: the store password)
+// Without a key, release builds fall back to the local debug key and print a warning.
+// Pass -Precorder.requireReleaseKey to make that fallback an error instead.
 val keystoreProps = Properties().apply {
-    val file = rootProject.file("keystore.properties")
-    if (file.exists()) file.inputStream().use { load(it) }
+    val named = System.getenv("RECORDER_KEYSTORE_PROPERTIES")?.trim()?.takeIf { it.isNotEmpty() }
+    val file = if (named != null) rootProject.file(named) else rootProject.file("keystore.properties")
+    if (named != null) check(file.isFile) { "RECORDER_KEYSTORE_PROPERTIES points to a missing file: $file" }
+    if (file.isFile) file.inputStream().use { load(it) }
+}
+
+fun signingValue(envName: String, propName: String): String? =
+    System.getenv(envName)?.trim()?.takeIf { it.isNotEmpty() }
+        ?: keystoreProps.getProperty(propName)?.trim()?.takeIf { it.isNotEmpty() }
+
+val releaseStoreFile: File? = run {
+    val path = signingValue("RECORDER_KEYSTORE_FILE", "storeFile")
+    val base64 = signingValue("RECORDER_KEYSTORE_BASE64", "storeBase64")
+    when {
+        path != null -> rootProject.file(path.replaceFirst(Regex("^~(?=/|$)"), System.getProperty("user.home")))
+        base64 != null -> layout.buildDirectory.file("signing/release.keystore").get().asFile.apply {
+            parentFile.mkdirs()
+            writeBytes(Base64.getMimeDecoder().decode(base64))
+        }
+        else -> null
+    }
+}
+val releaseStorePassword = signingValue("RECORDER_KEYSTORE_PASSWORD", "storePassword")
+
+if (releaseStoreFile != null) {
+    check(releaseStoreFile.isFile) { "Release keystore not found: $releaseStoreFile" }
+    checkNotNull(releaseStorePassword) {
+        "Release keystore is set but its password is not (RECORDER_KEYSTORE_PASSWORD or storePassword)"
+    }
+} else if (providers.gradleProperty("recorder.requireReleaseKey").isPresent) {
+    throw GradleException("No release key configured (recorder.requireReleaseKey is set). See SIGNING.md.")
 }
 
 android {
@@ -24,17 +62,17 @@ android {
         applicationId = "io.github.serhiikazarian.recorder"
         minSdk = 31
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "1.1"
     }
 
     signingConfigs {
-        if (keystoreProps.containsKey("storeFile")) {
+        if (releaseStoreFile != null) {
             create("release") {
-                storeFile = rootProject.file(keystoreProps.getProperty("storeFile"))
-                storePassword = keystoreProps.getProperty("storePassword")
-                keyAlias = keystoreProps.getProperty("keyAlias")
-                keyPassword = keystoreProps.getProperty("keyPassword")
+                storeFile = releaseStoreFile
+                storePassword = releaseStorePassword
+                keyAlias = signingValue("RECORDER_KEY_ALIAS", "keyAlias") ?: "recorder"
+                keyPassword = signingValue("RECORDER_KEY_PASSWORD", "keyPassword") ?: releaseStorePassword
             }
         }
     }
@@ -44,7 +82,10 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.findByName("release") ?: run {
+                logger.warn("Recorder: no release key configured, signing release with the debug key. See SIGNING.md.")
+                signingConfigs.getByName("debug")
+            }
         }
     }
 
