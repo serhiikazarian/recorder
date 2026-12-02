@@ -67,12 +67,33 @@ RECORDER_KEYSTORE_PROPERTIES=~/recorder-signing/keystore.properties \
   ./gradlew assembleRelease -Precorder.requireReleaseKey
 ```
 
-### In CI (e.g. GitHub Actions)
+### In GitHub Actions (automatic releases)
 
-Store these as encrypted secrets and pass them as environment variables:
-`RECORDER_KEYSTORE_BASE64` (output of `base64 -w0 recorder-release.jks`) and
-`RECORDER_KEYSTORE_PASSWORD`. The build decodes the keystore into `app/build/`,
-which is never committed.
+`.github/workflows/release.yml` builds, signs and publishes releases. It reads two
+repository secrets (Settings > Secrets and variables > Actions):
+
+| Secret | Value |
+|---|---|
+| `RECORDER_KEYSTORE_BASE64` | output of `base64 -w0 recorder-release.jks` |
+| `RECORDER_KEYSTORE_PASSWORD` | `storePassword` from `keystore.properties` |
+
+Ready-to-paste copies of both are in the Claude project's private files, folder
+`signing/github-secrets/`. GitHub keeps secrets encrypted and hides them from logs,
+even though the repository is public. The build decodes the keystore into
+`app/build/`, which is never committed, and the workflow refuses to publish an APK
+whose certificate doesn't match the fingerprint above.
+
+## Making a release
+
+1. Bump `versionCode` (by one) and `versionName` in `app/build.gradle.kts`.
+2. Optionally add `release-notes/<versionName>.md`. Without it, GitHub writes the
+   notes from the list of changes.
+3. Merge into `main`, then either open **Actions > Release > Run workflow** on
+   GitHub, or push a tag `v<versionName>` (for example `v1.2`).
+
+The workflow builds the APK, checks the signature, creates the tag if needed and
+publishes the release with `Recorder-<versionName>.apk` attached. It stops with an
+error if that release already exists or a pushed tag doesn't match `versionName`.
 
 ## Checking an APK
 

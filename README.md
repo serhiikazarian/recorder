@@ -43,6 +43,11 @@ are signed with the project's permanent key, which is kept outside this public r
 [SIGNING.md](SIGNING.md) explains how a build finds it and how to back it up. Without
 the key, the build falls back to the local debug key and prints a warning.
 
+## Releases
+
+Ready-to-install APKs are on the [Releases page](https://github.com/serhiikazarian/recorder/releases).
+GitHub Actions builds and publishes them (see "Making a release" in [SIGNING.md](SIGNING.md)).
+
 ## Checking the look without a phone
 
 ```bash
