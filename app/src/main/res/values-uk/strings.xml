@@ -27,6 +27,9 @@
     <string name="action_deselect_all">Зняти вибір</string>
     <string name="action_close_selection">Скасувати вибір</string>
 
+    <string name="day_today">Сьогодні</string>
+    <string name="day_yesterday">Вчора</string>
+
     <string name="discard_title">Не зберігати цей запис?</string>
     <string name="discard_text">Його буде видалено назавжди.</string>
     <string name="delete_title">Видалити запис?</string>

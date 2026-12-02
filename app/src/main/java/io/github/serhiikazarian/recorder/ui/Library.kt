@@ -2,7 +2,6 @@ package io.github.serhiikazarian.recorder.ui
 
 import android.content.Context
 import android.text.format.DateUtils
-import android.text.format.Formatter
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -39,6 +38,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -74,6 +74,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -88,8 +89,10 @@ import androidx.compose.ui.unit.sp
 import io.github.serhiikazarian.recorder.BackgroundStatus
 import io.github.serhiikazarian.recorder.R
 import io.github.serhiikazarian.recorder.Recording
+import io.github.serhiikazarian.recorder.epochDay
 import io.github.serhiikazarian.recorder.formatClock
-import java.util.Calendar
+import java.time.LocalDate
+import java.time.ZoneId
 
 /** Survives rotation and the app being sent to the background. */
 private val SelectionSaver = Saver<Set<Long>, LongArray>(
@@ -118,6 +121,9 @@ internal fun LibraryPane(
     var selected by rememberSaveable(stateSaver = SelectionSaver) { mutableStateOf(initialSelection) }
     val selecting = selected.isNotEmpty()
     val list = recordings.orEmpty()
+    // Newest first already, so each day's recordings arrive together and in order.
+    val days = remember(list) { list.groupBy { epochDay(it.addedAtMs) } }
+    val today = epochDay(System.currentTimeMillis())
     val renaming = renamingId?.let { id -> list.find { it.id == id } }
     val deleting = deletingIds?.let { ids -> list.filter { it.id in ids } }?.takeIf { it.isNotEmpty() }
     val haptics = LocalHapticFeedback.current
@@ -152,36 +158,32 @@ internal fun LibraryPane(
                     BackgroundBanner(
                         status = setup,
                         onClick = actions.openBackgroundSetup,
-                        modifier = Modifier.animateItem(fadeInSpec = tween(260, easing = EaseOutSoft), fadeOutSpec = tween(180)),
+                        modifier = listItem(),
                     )
                 }
             }
-            items(list, key = { it.id }) { recording ->
-                val isSelected = recording.id in selected
-                RecordingCard(
-                    recording = recording,
-                    playback = playback.takeIf { it.id == recording.id },
-                    looping = recording.id in playback.looped,
-                    actions = actions,
-                    selection = if (selecting) isSelected else null,
-                    onToggleSelect = {
-                        // Long-press already buzzes on its own; a tap in selection mode gets a lighter tick.
-                        if (selecting) haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
-                        selected = if (isSelected) selected - recording.id else selected + recording.id
-                    },
-                    onRename = { renamingId = recording.id },
-                    onDelete = { deletingIds = setOf(recording.id) },
-                    // New cards fade in, removed ones fade out, the rest slide softly into place.
-                    modifier = Modifier.animateItem(
-                        fadeInSpec = tween(260, easing = EaseOutSoft),
-                        placementSpec = spring(
-                            dampingRatio = 0.85f,
-                            stiffness = Spring.StiffnessMediumLow,
-                            visibilityThreshold = IntOffset.VisibilityThreshold,
-                        ),
-                        fadeOutSpec = tween(180),
-                    ),
-                )
+            days.entries.forEachIndexed { index, (day, group) ->
+                item(key = "day $day") {
+                    DayHeader(day, today, first = index == 0, modifier = listItem())
+                }
+                items(group, key = { it.id }) { recording ->
+                    val isSelected = recording.id in selected
+                    RecordingCard(
+                        recording = recording,
+                        playback = playback.takeIf { it.id == recording.id },
+                        looping = recording.id in playback.looped,
+                        actions = actions,
+                        selection = if (selecting) isSelected else null,
+                        onToggleSelect = {
+                            // Long-press already buzzes on its own; a tap in selection mode gets a lighter tick.
+                            if (selecting) haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                            selected = if (isSelected) selected - recording.id else selected + recording.id
+                        },
+                        onRename = { renamingId = recording.id },
+                        onDelete = { deletingIds = setOf(recording.id) },
+                        modifier = listItem(),
+                    )
+                }
             }
         }
 
@@ -247,6 +249,45 @@ internal fun LibraryPane(
             onDismiss = { deletingIds = null },
         )
     }
+}
+
+/** New items fade in, removed ones fade out, the rest slide softly into place. */
+private fun LazyItemScope.listItem(): Modifier = Modifier.animateItem(
+    fadeInSpec = tween(260, easing = EaseOutSoft),
+    placementSpec = spring(
+        dampingRatio = 0.85f,
+        stiffness = Spring.StiffnessMediumLow,
+        visibilityThreshold = IntOffset.VisibilityThreshold,
+    ),
+    fadeOutSpec = tween(180),
+)
+
+/** A quiet label above each day's recordings: "Today", "Yesterday", "2 December". */
+@Composable
+private fun DayHeader(day: Long, today: Long, first: Boolean, modifier: Modifier = Modifier) {
+    val label = when (day) {
+        today -> stringResource(R.string.day_today)
+        today - 1 -> stringResource(R.string.day_yesterday)
+        else -> formatDay(LocalContext.current, day, today)
+    }
+    Text(
+        text = label,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        fontSize = 14.sp,
+        fontWeight = FontWeight.Medium,
+        modifier = modifier
+            .padding(start = 30.dp, end = 30.dp, top = if (first) 0.dp else 12.dp)
+            .semantics { heading() },
+    )
+}
+
+/** "2 December", with the year only for another year; ordered and spelled for the phone's language. */
+private fun formatDay(context: Context, day: Long, today: Long): String {
+    val date = LocalDate.ofEpochDay(day)
+    val sameYear = date.year == LocalDate.ofEpochDay(today).year
+    val year = if (sameYear) DateUtils.FORMAT_NO_YEAR else DateUtils.FORMAT_SHOW_YEAR
+    val ms = date.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+    return DateUtils.formatDateTime(context, ms, DateUtils.FORMAT_SHOW_DATE or year)
 }
 
 @Composable
@@ -385,7 +426,6 @@ private fun RecordingCard(
     onDelete: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val context = LocalContext.current
     val selecting = selection != null
     val checked = selection == true
     val current = playback != null
@@ -520,10 +560,8 @@ private fun RecordingCard(
                     }
                 }
                 Spacer(Modifier.height(2.dp))
-                val added = remember(recording.addedAtMs) { formatAdded(context, recording.addedAtMs) }
-                val size = Formatter.formatShortFileSize(context, recording.sizeBytes)
                 Text(
-                    text = "${formatClock(recording.durationMs)}  ·  $added  ·  $size",
+                    text = formatClock(recording.durationMs),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 14.sp,
                     maxLines = 1,
@@ -650,17 +688,5 @@ private fun MenuItem(label: Int, icon: Int, checked: Boolean? = null, onClick: (
         } else {
             Modifier
         },
-    )
-}
-
-/** "2 Dec, 11:20"; the year only appears for recordings from another year. */
-private fun formatAdded(context: Context, timeMs: Long): String {
-    val thisYear = Calendar.getInstance().get(Calendar.YEAR)
-    val thatYear = Calendar.getInstance().apply { timeInMillis = timeMs }.get(Calendar.YEAR)
-    val year = if (thisYear == thatYear) DateUtils.FORMAT_NO_YEAR else DateUtils.FORMAT_SHOW_YEAR
-    return DateUtils.formatDateTime(
-        context,
-        timeMs,
-        DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME or DateUtils.FORMAT_ABBREV_MONTH or year,
     )
 }

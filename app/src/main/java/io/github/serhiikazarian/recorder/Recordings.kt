@@ -21,7 +21,6 @@ data class Recording(
     /** File name without the extension. */
     val name: String,
     val durationMs: Long,
-    val sizeBytes: Long,
     val addedAtMs: Long,
 )
 
@@ -66,7 +65,6 @@ object Recordings {
             MediaStore.Audio.Media._ID,
             MediaStore.Audio.Media.DISPLAY_NAME,
             MediaStore.Audio.Media.DURATION,
-            MediaStore.Audio.Media.SIZE,
             MediaStore.Audio.Media.DATE_ADDED,
         )
         val excludeId = exclude?.let { runCatching { ContentUris.parseId(it) }.getOrNull() }
@@ -89,8 +87,7 @@ object Recordings {
                     uri = uri,
                     name = (c.getString(1) ?: "").removeSuffix(EXTENSION),
                     durationMs = duration,
-                    sizeBytes = c.getLong(3),
-                    addedAtMs = c.getLong(4) * 1000,
+                    addedAtMs = c.getLong(3) * 1000,
                 )
             }
         }

@@ -1,5 +1,7 @@
 package io.github.serhiikazarian.recorder
 
+import java.time.Instant
+import java.time.ZoneId
 import kotlin.math.log10
 
 /**
@@ -22,6 +24,10 @@ private fun StringBuilder.appendTwoDigits(value: Long): StringBuilder {
     if (value < 10) append('0')
     return append(value)
 }
+
+/** The local calendar day of [ms] as a day number, so two times compare by day and "yesterday" is one less. */
+fun epochDay(ms: Long, zone: ZoneId = ZoneId.systemDefault()): Long =
+    Instant.ofEpochMilli(ms).atZone(zone).toLocalDate().toEpochDay()
 
 /** Tenths-of-a-second digit for the big timer. */
 fun tenths(ms: Long): Int = ((ms.coerceAtLeast(0) % 1000) / 100).toInt()

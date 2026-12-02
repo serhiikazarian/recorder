@@ -1,5 +1,7 @@
 package io.github.serhiikazarian.recorder
 
+import java.time.ZoneId
+import java.time.ZonedDateTime
 import java.util.Locale
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -30,6 +32,16 @@ class FormatTest {
         } finally {
             Locale.setDefault(saved)
         }
+    }
+
+    @Test
+    fun daysSplitAtLocalMidnight() {
+        val kyiv = ZoneId.of("Europe/Kyiv")
+        fun at(day: Int, h: Int, m: Int) = ZonedDateTime.of(2026, 12, day, h, m, 0, 0, kyiv).toInstant().toEpochMilli()
+        assertEquals(epochDay(at(2, 0, 1), kyiv), epochDay(at(2, 23, 59), kyiv))
+        assertEquals(epochDay(at(2, 0, 1), kyiv) - 1, epochDay(at(1, 23, 59), kyiv))
+        // 01:00 in Kyiv is still the previous day in UTC: the phone's zone decides.
+        assertEquals(epochDay(at(2, 1, 0), kyiv) - 1, epochDay(at(2, 1, 0), ZoneId.of("UTC")))
     }
 
     @Test
