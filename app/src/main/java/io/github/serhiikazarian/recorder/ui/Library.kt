@@ -565,7 +565,13 @@ private fun RecordingCard(
                             .then(if (current && !selecting) Modifier.basicMarquee(iterations = 1) else Modifier),
                     )
                     // Stays beside the name while the recording repeats; tapping it turns that off.
-                    AnimatedVisibility(visible = looping) {
+                    // It pops in place rather than sliding open: a widening icon would squeeze a long
+                    // name frame by frame, and its "…" would flicker as it re-trimmed.
+                    AnimatedVisibility(
+                        visible = looping,
+                        enter = fadeIn(tween(160)) + scaleIn(spring(0.6f, 600f), initialScale = 0.6f),
+                        exit = fadeOut(tween(100)) + scaleOut(tween(100), targetScale = 0.6f),
+                    ) {
                         Icon(
                             painter = painterResource(R.drawable.ic_repeat),
                             contentDescription = stringResource(R.string.action_loop_off),
