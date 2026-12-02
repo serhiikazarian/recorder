@@ -77,7 +77,7 @@ import java.util.Calendar
 internal fun LibraryPane(
     recordings: List<Recording>?,
     playback: PlaybackUi,
-    background: BackgroundStatus,
+    setup: BackgroundStatus,
     actions: RecorderActions,
 ) {
     var renaming by remember { mutableStateOf<Recording?>(null) }
@@ -91,10 +91,10 @@ internal fun LibraryPane(
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             item(key = "header") { Header(count = recordings?.size ?: 0, onSetup = actions.openBackgroundSetup) }
-            if (background.needsAttention) {
+            if (setup.needsAttention) {
                 item(key = "background") {
                     BackgroundBanner(
-                        status = background,
+                        status = setup,
                         onClick = actions.openBackgroundSetup,
                         modifier = Modifier.animateItem(fadeInSpec = tween(260, easing = EaseOutSoft), fadeOutSpec = tween(180)),
                     )

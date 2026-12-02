@@ -187,7 +187,13 @@ private fun SetupRow(title: String, text: String, done: Boolean?, onClick: () ->
                 fontWeight = FontWeight.SemiBold,
             )
         } else {
-            FilledTonalButton(onClick = onClick) {
+            FilledTonalButton(
+                onClick = onClick,
+                colors = ButtonDefaults.filledTonalButtonColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                ),
+            ) {
                 Text(stringResource(if (done == false) R.string.background_turn_on else R.string.background_open))
             }
         }

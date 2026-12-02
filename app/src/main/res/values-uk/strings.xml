@@ -56,7 +56,7 @@
     <string name="background_set_up">Налаштувати</string>
     <string name="background_title">Запис із вимкненим екраном</string>
     <string name="background_intro">Диктофон продовжує писати, коли екран гасне. Але деякі телефони, зокрема з ColorOS, усе одно закривають застосунки, щоб заощадити батарею. Ці налаштування цьому запобігають.</string>
-    <string name="background_battery_title">Без оптимізації батареї</string>
+    <string name="background_battery_title">Без обмежень батареї</string>
     <string name="background_battery_text">Коли телефон запитає, виберіть «Дозволити».</string>
     <string name="background_activity_title">Дозволити роботу у фоні</string>
     <string name="background_activity_text">У «Про застосунок» відкрийте «Використання батареї» й увімкніть «Дозволити роботу у фоновому режимі».</string>
@@ -65,8 +65,8 @@
     <string name="background_pill_title">Живі оновлення</string>
     <string name="background_pill_text">Показує запис у «пігулці» вгорі екрана.</string>
     <string name="background_lock_tip">Порада: закріпіть Диктофон у недавніх застосунках, щоб очищення їх ніколи його не закривало.</string>
-    <string name="background_on">Увімкнено</string>
-    <string name="background_turn_on">Увімкнути</string>
+    <string name="background_on">Дозволено</string>
+    <string name="background_turn_on">Дозволити</string>
     <string name="background_open">Відкрити</string>
     <string name="background_done">Готово</string>
     <string name="background_later">Пізніше</string>
