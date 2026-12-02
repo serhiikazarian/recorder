@@ -71,6 +71,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.serhiikazarian.recorder.BackgroundStatus
 import io.github.serhiikazarian.recorder.R
 import io.github.serhiikazarian.recorder.RecState
 import io.github.serhiikazarian.recorder.Recording
@@ -95,6 +96,7 @@ class RecorderActions(
     val rename: (Recording, String) -> Unit = { _, _ -> },
     val delete: (Recording) -> Unit = {},
     val share: (Recording) -> Unit = {},
+    val openBackgroundSetup: () -> Unit = {},
 )
 
 /**
@@ -109,6 +111,7 @@ fun RecorderScreen(
     playback: PlaybackUi,
     snackbar: SnackbarHostState,
     actions: RecorderActions,
+    background: BackgroundStatus = BackgroundStatus(),
 ) {
     val active = state as? RecState.Active
     Column(
@@ -137,7 +140,7 @@ fun RecorderScreen(
                 if (shown != null) {
                     RecordingPane(shown, levels)
                 } else {
-                    LibraryPane(recordings, playback, actions)
+                    LibraryPane(recordings, playback, background, actions)
                 }
             }
             SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter)) { data ->

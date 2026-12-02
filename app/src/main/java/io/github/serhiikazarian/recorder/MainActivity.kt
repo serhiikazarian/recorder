@@ -21,6 +21,8 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
+import io.github.serhiikazarian.recorder.ui.BackgroundActions
+import io.github.serhiikazarian.recorder.ui.BackgroundSetupDialog
 import io.github.serhiikazarian.recorder.ui.MicPermissionDialog
 import io.github.serhiikazarian.recorder.ui.PlaybackUi
 import io.github.serhiikazarian.recorder.ui.RecorderActions
@@ -32,6 +34,8 @@ class MainActivity : ComponentActivity() {
 
     private val viewModel: MainViewModel by viewModels()
     private var showPermissionDialog by mutableStateOf(false)
+    private var showBackgroundSetup by mutableStateOf(false)
+    private var backgroundStatus by mutableStateOf(BackgroundStatus())
 
     private val permissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
@@ -82,6 +86,7 @@ class MainActivity : ComponentActivity() {
                         rename = viewModel::rename,
                         delete = viewModel::delete,
                         share = ::share,
+                        openBackgroundSetup = { showBackgroundSetup = true },
                     )
                 }
 
@@ -97,7 +102,28 @@ class MainActivity : ComponentActivity() {
                     ),
                     snackbar = snackbar,
                     actions = actions,
+                    background = backgroundStatus,
                 )
+
+                if (showBackgroundSetup) {
+                    BackgroundSetupDialog(
+                        status = backgroundStatus,
+                        actions = remember {
+                            BackgroundActions(
+                                notifications = { BackgroundSetup.openNotificationSettings(this) },
+                                pill = { BackgroundSetup.openPillSettings(this) },
+                                battery = { BackgroundSetup.requestUnrestrictedBattery(this) },
+                                appInfo = { BackgroundSetup.openAppInfo(this) },
+                                done = {
+                                    BackgroundSetup.confirm(this)
+                                    backgroundStatus = BackgroundSetup.status(this)
+                                    showBackgroundSetup = false
+                                },
+                                dismiss = { showBackgroundSetup = false },
+                            )
+                        },
+                    )
+                }
 
                 if (showPermissionDialog) {
                     MicPermissionDialog(
@@ -125,6 +151,12 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         viewModel.refresh()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // Back from a settings screen: show what changed.
+        backgroundStatus = BackgroundSetup.status(this)
     }
 
     /** The launcher shortcut and the widget (when permission is missing) arrive with ACTION_START. */

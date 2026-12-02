@@ -22,6 +22,8 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.android.tools.screenshot.PreviewTest
+import io.github.serhiikazarian.recorder.ui.BackgroundActions
+import io.github.serhiikazarian.recorder.ui.BackgroundSetupDialog
 import io.github.serhiikazarian.recorder.ui.PlaybackUi
 import io.github.serhiikazarian.recorder.ui.RecorderActions
 import io.github.serhiikazarian.recorder.ui.RecorderScreen
@@ -64,11 +66,21 @@ private fun Screen(
     state: RecState = RecState.Idle,
     list: List<Recording>? = sampleRecordings,
     playback: PlaybackUi = PlaybackUi(),
+    background: BackgroundStatus = BackgroundStatus(),
 ) {
     RecorderTheme {
-        RecorderScreen(state, sampleLevels, list, playback, SnackbarHostState(), RecorderActions())
+        RecorderScreen(state, sampleLevels, list, playback, SnackbarHostState(), RecorderActions(), background)
     }
 }
+
+/** A phone that still needs setting up: battery optimization on, Live updates off. */
+private val unsetPhone = BackgroundStatus(
+    notifications = true,
+    pill = false,
+    unrestrictedBattery = false,
+    backgroundRestricted = false,
+    confirmed = false,
+)
 
 @Preview(locale = "uk", uiMode = UI_MODE_NIGHT_YES, widthDp = 412, heightDp = 915)
 private annotation class PhoneDark
@@ -120,6 +132,27 @@ fun PausedLight() = Screen(state = active(3_754_800, paused = true))
 @PhoneLight
 @Composable
 fun LibraryPlayingLight() = Screen(playback = PlaybackUi(1, true, 1_012_000, 2_734_000))
+
+@PreviewTest
+@PhoneDark
+@Composable
+fun SetupBanner() = Screen(background = unsetPhone)
+
+@PreviewTest
+@PhoneDark
+@Composable
+fun SetupGuide() {
+    Screen(background = unsetPhone)
+    RecorderTheme { BackgroundSetupDialog(unsetPhone, BackgroundActions()) }
+}
+
+@PreviewTest
+@PhoneLight
+@Composable
+fun SetupGuideLight() {
+    Screen(background = unsetPhone)
+    RecorderTheme { BackgroundSetupDialog(unsetPhone, BackgroundActions()) }
+}
 
 /** The home-screen widget in each of its states, each in a 2x1 launcher cell over a stand-in wallpaper. */
 @PreviewTest

@@ -67,13 +67,19 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.serhiikazarian.recorder.BackgroundStatus
 import io.github.serhiikazarian.recorder.R
 import io.github.serhiikazarian.recorder.Recording
 import io.github.serhiikazarian.recorder.formatClock
 import java.util.Calendar
 
 @Composable
-internal fun LibraryPane(recordings: List<Recording>?, playback: PlaybackUi, actions: RecorderActions) {
+internal fun LibraryPane(
+    recordings: List<Recording>?,
+    playback: PlaybackUi,
+    setup: BackgroundStatus,
+    actions: RecorderActions,
+) {
     var renaming by remember { mutableStateOf<Recording?>(null) }
     var deleting by remember { mutableStateOf<Recording?>(null) }
     val background = MaterialTheme.colorScheme.background
@@ -84,7 +90,16 @@ internal fun LibraryPane(recordings: List<Recording>?, playback: PlaybackUi, act
             contentPadding = PaddingValues(top = 20.dp, bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            item(key = "header") { Header(count = recordings?.size ?: 0) }
+            item(key = "header") { Header(count = recordings?.size ?: 0, onSetup = actions.openBackgroundSetup) }
+            if (setup.needsAttention) {
+                item(key = "background") {
+                    BackgroundBanner(
+                        status = setup,
+                        onClick = actions.openBackgroundSetup,
+                        modifier = Modifier.animateItem(fadeInSpec = tween(260, easing = EaseOutSoft), fadeOutSpec = tween(180)),
+                    )
+                }
+            }
             items(recordings.orEmpty(), key = { it.id }) { recording ->
                 RecordingCard(
                     recording = recording,
@@ -142,16 +157,27 @@ internal fun LibraryPane(recordings: List<Recording>?, playback: PlaybackUi, act
 }
 
 @Composable
-private fun Header(count: Int) {
-    Column(Modifier.padding(start = 24.dp, end = 24.dp, bottom = 10.dp)) {
-        Text(
-            text = stringResource(R.string.app_name),
-            color = MaterialTheme.colorScheme.onSurface,
-            fontSize = 40.sp,
-            lineHeight = 46.sp,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = (-0.8).sp,
-        )
+private fun Header(count: Int, onSetup: () -> Unit) {
+    Column(Modifier.padding(start = 24.dp, end = 12.dp, bottom = 10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = stringResource(R.string.app_name),
+                color = MaterialTheme.colorScheme.onSurface,
+                fontSize = 40.sp,
+                lineHeight = 46.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = (-0.8).sp,
+                modifier = Modifier.weight(1f),
+            )
+            // Always reachable, also after the banner has gone.
+            IconButton(onClick = onSetup) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_battery),
+                    contentDescription = stringResource(R.string.background_title),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
         if (count > 0) {
             Text(
                 text = pluralStringResource(R.plurals.recordings_count, count, count),
