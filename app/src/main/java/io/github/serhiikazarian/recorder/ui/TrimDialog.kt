@@ -258,7 +258,7 @@ private val LiftReach = 16.dp
 private val GlowReach = 8.dp
 
 /** How much the loudest bar right under a dragged dot grows. */
-private const val RIPPLE_LIFT = 0.16f
+private const val RIPPLE_LIFT = 0.24f
 
 /** How far the bars right beside a dragged dot turn towards its red. */
 private const val GLOW_STRENGTH = 0.5f
@@ -377,7 +377,7 @@ private fun TrimBar(
                 val d = dx / reach
                 return exp(-d * d) * stir
             }
-            val tallest = waveHeight / 2 + 3.dp.toPx()
+            val tallest = waveHeight / 2 + 5.dp.toPx()
             slices.forEachIndexed { i, peak ->
                 val grow = ((shown - REVEAL_SWEEP * i / slices.size) / (1 - REVEAL_SWEEP)).coerceIn(0f, 1f)
                 if (grow == 0f) return@forEachIndexed
