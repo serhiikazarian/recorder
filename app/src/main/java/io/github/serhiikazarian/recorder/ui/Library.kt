@@ -127,6 +127,7 @@ internal fun LibraryPane(
     var leaving by remember { mutableStateOf(emptyMap<Long, PlaybackUi>()) }
     val selecting = selected.isNotEmpty()
     val list = recordings.orEmpty()
+    val haptics = LocalHapticFeedback.current
 
     // A recording deleted or renamed away elsewhere drops out of the selection, and one whose
     // deletion failed lets go of its held row.
@@ -170,6 +171,7 @@ internal fun LibraryPane(
             actions = actions,
             onClose = { dialog = null },
             onDeleted = { ids ->
+                haptics.performHapticFeedback(HapticFeedbackType.SegmentTick) // A light tick as the rows go.
                 selected = selected - ids
                 playback.id?.takeIf { it in ids }?.let { leaving = leaving + (it to playback.frozen()) }
             },
