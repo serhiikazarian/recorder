@@ -31,32 +31,39 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
-          cache: gradle
 
-      - name: Unit tests, lint and a debug build
-        run: ./gradlew testDebugUnitTest lintDebug assembleDebug --no-daemon --stacktrace
+      # Keeps Gradle's downloads and finished work between runs, so unchanged parts are not rebuilt.
+      # Only main saves; other branches start from main's copy. "basic" is the open-source cache.
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-provider: basic
 
-      - name: Code style
-        id: style
-        run: ./gradlew ktlintCheck --continue --no-daemon
+      # One Gradle run, so the tasks share a single start-up and run side by side; --continue
+      # finishes every check even when one fails, so one push reports all of them.
+      - name: Unit tests, lint, a debug build, code style and the screen pictures
+        id: gradle
+        run: |
+          set -o pipefail
+          ./gradlew testDebugUnitTest lintDebug assembleDebug ktlintCheck validateDebugScreenshotTest \
+            --continue --configuration-cache --stacktrace 2>&1 | tee gradle.log
 
       # A style failure comes with its fix: download ktlint-fix and run `git apply ktlint-fix.patch`.
       - name: Prepare the style fix
-        if: failure() && steps.style.outcome == 'failure'
+        if: failure() && steps.gradle.outcome == 'failure'
         run: |
-          ./gradlew ktlintFormat --no-daemon || true
-          git diff > ktlint-fix.patch
-
-      - name: Screens match their reference pictures
-        id: screens
-        if: success() || steps.style.outcome == 'failure'
-        run: ./gradlew validateDebugScreenshotTest --no-daemon
+          grep -q "Execution failed for task ':app:ktlint" gradle.log || exit 0
+          ./gradlew ktlintFormat || true
+          git diff -- '*.kt' '*.kts' > ktlint-fix.patch
 
       # A changed screen comes with fresh pictures: look them over, then copy them into
       # app/src/screenshotTestDebug/reference (or run ./gradlew updateDebugScreenshotTest).
       - name: Draw fresh pictures
-        if: failure() && steps.screens.outcome == 'failure'
-        run: ./gradlew updateDebugScreenshotTest --no-daemon
+        id: fresh
+        if: failure() && steps.gradle.outcome == 'failure'
+        run: |
+          grep -q "Execution failed for task ':app:validateDebugScreenshotTest'" gradle.log || exit 0
+          ./gradlew updateDebugScreenshotTest
+          echo "drawn=true" >> "$GITHUB_OUTPUT"
 
       - name: Keep the reports
         if: always()
@@ -71,7 +78,7 @@ jobs:
           if-no-files-found: ignore
 
       - name: Keep the fresh pictures
-        if: failure() && steps.screens.outcome == 'failure'
+        if: failure() && steps.fresh.outputs.drawn == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: screenshots
