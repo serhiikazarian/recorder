@@ -30,6 +30,7 @@ class MainViewModel(private val app: Application) : AndroidViewModel(app) {
     val player = Player(app)
 
     private var refreshJob: Job? = null
+    private var preloadJob: Job? = null
     private val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
         override fun onChange(selfChange: Boolean) = refresh(debounce = true)
     }
@@ -68,11 +69,24 @@ class MainViewModel(private val app: Application) : AndroidViewModel(app) {
                 }
                 if (loaded != null) {
                     recordings = loaded
+                    preloadWaveforms()
                     break
                 }
                 if (recordings == null) recordings = emptyList()
                 delay(2_000)
             }
+        }
+    }
+
+    /**
+     * Prepares the Trim window's waveforms quietly, a moment after the list has loaded, so Trim
+     * rarely has to wait for one. One pass at a time; a pass picks up recordings that arrive meanwhile.
+     */
+    private fun preloadWaveforms() {
+        if (preloadJob?.isActive == true) return
+        preloadJob = viewModelScope.launch {
+            delay(PRELOAD_DELAY_MS)
+            Waveforms.preload(app) { recordings.orEmpty() }
         }
     }
 
@@ -97,8 +111,11 @@ class MainViewModel(private val app: Application) : AndroidViewModel(app) {
         // The file is about to be rewritten under the player.
         if (recording.id == player.currentId) player.close()
         viewModelScope.launch {
-            val ok = withContext(Dispatchers.IO) { Recordings.trim(app, recording.uri, startMs, endMs) }
-            forgetPeaks(recording.uri) // its sound has changed, or may have
+            val ok = withContext(Dispatchers.IO) {
+                // Its sound changes, so its waveform goes, before and after, in case one is being read.
+                Waveforms.forget(app, recording.id)
+                Recordings.trim(app, recording.uri, startMs, endMs).also { Waveforms.forget(app, recording.id) }
+            }
             if (!ok) Recorder.notify(app, R.string.error_trim)
             refresh()
         }
@@ -204,5 +221,6 @@ class MainViewModel(private val app: Application) : AndroidViewModel(app) {
 
     private companion object {
         const val TAG = "MainViewModel"
+        const val PRELOAD_DELAY_MS = 1_500L
     }
 }

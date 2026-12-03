@@ -7,7 +7,6 @@ import android.media.MediaFormat
 import android.net.Uri
 import android.os.SystemClock
 import android.util.Log
-import android.util.LruCache
 import java.nio.ByteOrder
 import kotlin.math.abs
 import kotlin.math.max
@@ -25,22 +24,11 @@ private const val FRAME_BUDGET = 1_000
 /** How long to wait for the decoder when there is nothing to hand it. */
 private const val TIMEOUT_US = 5_000L
 
-/** The last few waveforms read, by recording, so reopening Trim on one shows it at once. */
-private val recent = LruCache<Uri, FloatArray>(16)
-
-/** A waveform [readPeaks] made earlier for [uri], if it is still remembered. */
-fun rememberedPeaks(uri: Uri): FloatArray? = recent[uri]
-
-/** Forgets the waveform of a recording whose sound has changed (trimmed). */
-fun forgetPeaks(uri: Uri) {
-    recent.remove(uri)
-}
-
 /**
  * A rough picture of a recording's loudness: [count] equal slices, each given its loudest sample,
  * scaled so the loudest slice is 1. A long recording is sampled rather than decoded whole (see
- * [frameStride]), so this takes about as long for three hours as for a minute. The result is
- * remembered (see [rememberedPeaks]).
+ * [frameStride]), so this takes about as long for three hours as for a minute. [Waveforms] keeps
+ * the results, so most are read only once.
  * Stops as soon as its coroutine is cancelled. Throws if the file cannot be decoded.
  */
 suspend fun readPeaks(context: Context, uri: Uri, count: Int): FloatArray {
@@ -99,7 +87,6 @@ suspend fun readPeaks(context: Context, uri: Uri, count: Int): FloatArray {
         }
         val loudest = peaks.max()
         if (loudest > 0f) for (i in peaks.indices) peaks[i] /= loudest
-        recent.put(uri, peaks)
         Log.i(TAG, "$decoded frames (every $stride) in ${SystemClock.elapsedRealtime() - started} ms")
         return peaks
     } finally {

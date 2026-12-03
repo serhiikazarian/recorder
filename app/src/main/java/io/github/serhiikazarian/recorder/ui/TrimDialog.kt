@@ -54,9 +54,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.serhiikazarian.recorder.R
 import io.github.serhiikazarian.recorder.Recording
+import io.github.serhiikazarian.recorder.Waveforms
 import io.github.serhiikazarian.recorder.formatClock
-import io.github.serhiikazarian.recorder.readPeaks
-import io.github.serhiikazarian.recorder.rememberedPeaks
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -67,9 +66,6 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 /** The shortest piece a recording can be trimmed down to. */
 internal const val MIN_LENGTH_MS = 1_000f
-
-/** Bars in the waveform above the trim bar. */
-private const val PEAK_COUNT = 90
 
 /** The longest the waveform may take to read before the window gives up on it. */
 private const val PEAKS_TIMEOUT_MS = 4_000L
@@ -95,15 +91,15 @@ internal fun TrimDialog(recording: Recording, playback: PlaybackUi, actions: Rec
     val previewing = opened && playback.playing
     val changed = startMs > 0 || endMs < recording.durationMs
 
-    // Shown at once if read before; otherwise read when the window opens, and given up on if it
-    // closes first. Until then, or if the file cannot be read, the bar stands alone.
+    // Usually prepared already (see Waveforms.preload) and shown at once; otherwise read when the
+    // window opens, and given up on if it closes first. Until then the bar stands alone.
     val context = LocalContext.current
-    val peaks by produceState(rememberedPeaks(recording.uri), recording.uri) {
+    val peaks by produceState(Waveforms.inMemory(recording), recording) {
         if (value != null) return@produceState
         value = withContext(Dispatchers.IO) {
             try {
                 // Never left waiting: past the limit the bar stands alone.
-                withTimeoutOrNull(PEAKS_TIMEOUT_MS) { readPeaks(context, recording.uri, PEAK_COUNT) }
+                withTimeoutOrNull(PEAKS_TIMEOUT_MS) { Waveforms.load(context, recording) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
