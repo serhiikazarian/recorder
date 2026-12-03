@@ -176,7 +176,7 @@ internal fun RecordingCard(
                 fadeIn(tween(SEEK_ROW_MS, delayMillis = SEEK_ROW_FADE_DELAY_MS)),
             exit = shrinkVertically(tween(SEEK_ROW_MS, easing = EaseOutSoft)) + fadeOut(tween(SEEK_ROW_FADE_OUT_MS)),
         ) {
-            SeekRow(playback ?: PlaybackUi(), enabled = !locked, onSeek = actions.seek)
+            SeekRow(playback ?: PlaybackUi(), enabled = !locked, onSeek = actions.seek, onScrub = actions.scrub)
         }
     }
 }
@@ -446,10 +446,10 @@ private fun CardMenu(
     }
 }
 
-/** The seek bar and times under the current recording. */
+/** The seek bar and times under the current recording; dragging it sounds the recording under the finger. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SeekRow(playback: PlaybackUi, enabled: Boolean, onSeek: (Long) -> Unit) {
+private fun SeekRow(playback: PlaybackUi, enabled: Boolean, onSeek: (Long) -> Unit, onScrub: (Long) -> Unit) {
     var dragged by remember { mutableStateOf<Float?>(null) }
     val duration = playback.durationMs.coerceAtLeast(1).toFloat()
     val position = dragged ?: playback.positionMs().toFloat().coerceIn(0f, duration)
@@ -460,7 +460,10 @@ private fun SeekRow(playback: PlaybackUi, enabled: Boolean, onSeek: (Long) -> Un
         )
         Slider(
             value = position,
-            onValueChange = { dragged = it },
+            onValueChange = {
+                dragged = it
+                onScrub(it.toLong())
+            },
             onValueChangeFinished = {
                 dragged?.let { onSeek(it.toLong()) }
                 dragged = null
