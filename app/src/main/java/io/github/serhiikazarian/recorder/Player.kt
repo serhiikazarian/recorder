@@ -65,7 +65,13 @@ class Player(context: Context) {
     private val focusRequest = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
         .setAudioAttributes(attributes)
         .setOnAudioFocusChangeListener(
-            { change -> if (change < 0) interrupt() }, // any kind of loss: a call, another player
+            { change ->
+                // A call or another player takes the sound. A short "may duck" loss (a navigation
+                // prompt, a chime) is ducked by Android itself, so playback, and an overdub, carry on.
+                if (change == AudioManager.AUDIOFOCUS_LOSS || change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) {
+                    interrupt()
+                }
+            },
             handler, // the state below belongs to the main thread
         )
         .build()
@@ -99,10 +105,13 @@ class Player(context: Context) {
         play()
     }
 
-    /** Before the file has opened, the position is kept and applied once it has. */
+    /**
+     * Before the file has opened, the position is kept and applied once it has: only then is
+     * the length certain, so only then is the position held to it.
+     */
     fun seekTo(ms: Long) {
         if (backingId != null) return
-        val target = ms.coerceIn(0, durationMs.coerceAtLeast(0))
+        val target = if (prepared) ms.coerceIn(0, durationMs) else ms.coerceAtLeast(0)
         positionMs = target
         if (prepared) media?.seekTo(target, MediaPlayer.SEEK_CLOSEST)
         scheduleStop()
@@ -121,8 +130,7 @@ class Player(context: Context) {
 
     /** Plays [recording] from the start as the backing of an overdub, quietly enough to record over. */
     fun overdub(recording: Recording) {
-        open(recording)
-        backingId = recording.id
+        open(recording, backing = true)
         media?.setVolume(OVERDUB_VOLUME, OVERDUB_VOLUME)
     }
 
@@ -209,9 +217,14 @@ class Player(context: Context) {
         noisyRegistered = on
     }
 
-    private fun open(recording: Recording) {
+    /**
+     * With [backing], [backingId] is set before the file is touched, so a file that fails to open
+     * at once still reports a backing that stopped (see [fail]).
+     */
+    private fun open(recording: Recording, backing: Boolean = false) {
         release()
         currentId = recording.id
+        backingId = if (backing) recording.id else null
         durationMs = recording.durationMs
         positionMs = 0
         val player = MediaPlayer()
@@ -223,9 +236,12 @@ class Player(context: Context) {
             player.setOnPreparedListener {
                 if (media !== it) return@setOnPreparedListener
                 prepared = true
-                durationMs = it.duration.toLong()
+                durationMs = it.duration.toLong().coerceAtLeast(0) // -1 when the file does not say
                 // The slider may have been dragged while the file was still opening.
-                if (positionMs > 0) it.seekTo(positionMs.coerceAtMost(durationMs), MediaPlayer.SEEK_CLOSEST)
+                if (positionMs > 0) {
+                    positionMs = positionMs.coerceAtMost(durationMs)
+                    it.seekTo(positionMs, MediaPlayer.SEEK_CLOSEST)
+                }
                 play()
             }
             // Not called while looping. Otherwise the row lets go of the finished recording.

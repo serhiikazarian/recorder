@@ -2,7 +2,9 @@ package io.github.serhiikazarian.recorder
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.provider.Settings
 import android.util.Log
 import androidx.core.content.FileProvider
@@ -29,8 +31,15 @@ object Updater {
     private const val LATEST = "https://api.github.com/repos/serhiikazarian/recorder/releases/latest"
     private const val TIMEOUT_MS = 15_000
 
-    fun installedVersion(context: Context): String =
-        context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "0"
+    fun installedVersion(context: Context): String {
+        val manager = context.packageManager
+        val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            manager.getPackageInfo(context.packageName, PackageManager.PackageInfoFlags.of(0))
+        } else {
+            manager.getPackageInfo(context.packageName, 0)
+        }
+        return info.versionName ?: "0"
+    }
 
     /**
      * The newest release if it is newer than what is installed, null if this is the newest.
@@ -62,10 +71,10 @@ object Updater {
      */
     suspend fun download(context: Context, release: Release, onProgress: (Float) -> Unit): File =
         withContext(Dispatchers.IO) {
-            // Only one update file is ever kept.
+            // Only one update file is ever kept, under a fixed name: the version comes from the
+            // web and never goes into a path.
             clearDownloads(context)
-            val dir = updatesDir(context).apply { mkdirs() }
-            val file = File(dir, "Recorder-${release.version}.apk")
+            val file = File(updatesDir(context).apply { mkdirs() }, "Recorder.apk")
             val connection = open(release.apkUrl)
             try {
                 if (connection.responseCode != HttpURLConnection.HTTP_OK) {

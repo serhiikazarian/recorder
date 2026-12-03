@@ -34,6 +34,7 @@ class MainViewModel(private val app: Application) : AndroidViewModel(app) {
     val player = Player(app)
 
     private var refreshJob: Job? = null
+    private var overdubJob: Job? = null
     private val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
         override fun onChange(selfChange: Boolean) = refresh(debounce = true)
     }
@@ -51,8 +52,9 @@ class MainViewModel(private val app: Application) : AndroidViewModel(app) {
                 .map { (it as? RecState.Active)?.uri }
                 .distinctUntilChanged()
                 .collect { writing ->
-                    // The microphone and the speaker should not run at the same time, except on purpose.
-                    if (writing != null && player.backingId == null) player.close()
+                    // The microphone and the speaker should not run at the same time, except on purpose:
+                    // an overdub opens its own backing, whichever of the two hears the start first.
+                    if (writing != null && overdubJob?.isActive != true) player.close()
                     refresh(debounce = false)
                 }
         }
@@ -108,9 +110,11 @@ class MainViewModel(private val app: Application) : AndroidViewModel(app) {
      * (see init), and should this screen go away, the recording pauses with it.
      */
     fun overdub(recording: Recording) {
-        // The list is hidden or locked while recording, so this is only a safeguard.
-        if (Recorder.state.value is RecState.Active || !Recorder.start(app)) return
-        viewModelScope.launch {
+        // The list is hidden or locked while recording, so this is only a safeguard: a second tap
+        // before the recording has started must not start a second backing.
+        if (overdubJob?.isActive == true || Recorder.state.value is RecState.Active) return
+        if (!Recorder.start(app)) return
+        overdubJob = viewModelScope.launch {
             // The service starts recording at once, or gives up and says why.
             val started = withTimeoutOrNull(OVERDUB_START_TIMEOUT_MS) {
                 Recorder.state.filterIsInstance<RecState.Active>().first()

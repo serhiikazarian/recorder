@@ -17,10 +17,11 @@ import java.io.File
 import java.io.FileNotFoundException
 import java.io.IOException
 import java.nio.ByteBuffer
-import java.text.SimpleDateFormat
-import java.util.Date
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
 import java.util.Locale
-import kotlin.concurrent.thread
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 data class Recording(
     val id: Long,
@@ -43,6 +44,7 @@ object Recordings {
     private const val KEY_IN_PROGRESS = "in_progress"
     private const val KEY_TRIM = "trim"
     private val FOLDER = Environment.DIRECTORY_RECORDINGS + "/Recorder/"
+    private val NAME_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH.mm", Locale.US)
     private val collection: Uri
         get() = MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
 
@@ -54,7 +56,7 @@ object Recordings {
      * says it is finished. A pending file nobody publishes is removed by Android after a week.
      */
     fun create(context: Context): Pair<Uri, String> {
-        val name = SimpleDateFormat("yyyy-MM-dd HH.mm", Locale.US).format(Date())
+        val name = LocalDateTime.now().format(NAME_FORMAT)
         val values = ContentValues().apply {
             put(MediaStore.Audio.Media.DISPLAY_NAME, name + EXTENSION)
             put(MediaStore.Audio.Media.MIME_TYPE, MIME)
@@ -124,15 +126,15 @@ object Recordings {
         false
     }
 
-    /** Retries [publish] a few times on a background thread, then runs [then] if it worked. */
+    /** Retries [publish] a few times in the background, then runs [then] there if it worked. */
     fun publishInBackground(context: Context, uri: Uri, then: () -> Unit) {
         val app = context.applicationContext
-        thread(name = "publish-recording") {
+        appScope.launch {
             repeat(5) {
-                Thread.sleep(2_000)
+                delay(2_000)
                 if (publish(app, uri)) {
                     then()
-                    return@thread
+                    return@launch
                 }
             }
         }
@@ -144,10 +146,10 @@ object Recordings {
         false
     }
 
-    /** [delete] on a background thread, then [then] there too. For callers on the main thread. */
+    /** [delete] in the background, then [then] there too. For callers on the main thread. */
     fun deleteInBackground(context: Context, uri: Uri, then: () -> Unit = {}) {
         val app = context.applicationContext
-        thread(name = "delete-recording") {
+        appScope.launch {
             delete(app, uri)
             then()
         }
@@ -287,39 +289,37 @@ object Recordings {
     }
 
     /**
-     * The file a recording was being written to when the process last died, if any, and
-     * forgets it. Only meaningful in a fresh process, which is never recording.
+     * The file a recording was being written to when the process last died, if any. Only
+     * meaningful in a fresh process, before it starts recording. It stays noted until
+     * [settleInterrupted] has dealt with it.
      */
-    fun takeInterrupted(context: Context): Uri? {
-        val prefs = prefs(context)
-        val uri = prefs.getString(KEY_IN_PROGRESS, null) ?: return null
-        prefs.edit().remove(KEY_IN_PROGRESS).apply()
-        return Uri.parse(uri)
-    }
+    fun interrupted(context: Context): Uri? = prefs(context).getString(KEY_IN_PROGRESS, null)?.let(Uri::parse)
 
     /**
-     * Removes a file left behind by a recording that never finished. Such a file has no
-     * index (MediaRecorder writes it on stop), so no player can open it and it would only
-     * sit in the list as a broken entry. A file that does play is published and kept, and
-     * one that cannot be read right now (storage still mounting after a reboot) is left alone.
-     * Blocking: call off the main thread.
+     * Deals with a file left behind by a recording that never finished, then forgets it. Such a
+     * file has no index (MediaRecorder writes it on stop), so no player can open it and it would
+     * only sit in the list as a broken entry. A file that does play is published and kept. One that
+     * cannot be read or changed right now (storage still mounting after a reboot) stays noted, so
+     * the next start tries again. Blocking: call off the main thread.
      */
-    fun discardIfBroken(context: Context, uri: Uri) {
+    fun settleInterrupted(context: Context, uri: Uri) {
         val fd = try {
-            context.contentResolver.openFileDescriptor(uri, "r") ?: return
+            context.contentResolver.openFileDescriptor(uri, "r")
         } catch (e: FileNotFoundException) {
-            return // already gone
+            null // already gone
         } catch (e: Exception) {
-            Log.w(TAG, "Leftover recording not readable now; leaving it", e)
+            Log.w(TAG, "Leftover recording not readable now; trying again next time", e)
             return
         }
-        val playable = fd.use { probeDuration(it.fileDescriptor) > 0 }
-        if (playable) {
-            publish(context, uri)
-        } else {
-            Log.w(TAG, "Removing an unfinished recording left by a killed process: $uri")
-            delete(context, uri)
+        val settled = when {
+            fd == null -> true
+            fd.use { probeDuration(it.fileDescriptor) > 0 } -> publish(context, uri)
+            else -> {
+                Log.w(TAG, "Removing an unfinished recording left by a killed process: $uri")
+                delete(context, uri)
+            }
         }
+        if (settled) forgetInProgress(context, uri)
     }
 
     private fun prefs(context: Context) = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)

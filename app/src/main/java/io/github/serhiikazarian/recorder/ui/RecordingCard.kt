@@ -320,7 +320,8 @@ private fun CardMenu(
         ) {
             MenuItem(R.string.action_loop, R.drawable.ic_repeat, looping, closing { actions.toggleLoop(recording) })
             MenuItem(R.string.action_overdub, R.drawable.ic_mic, onClick = closing { actions.overdub(recording) })
-            MenuItem(R.string.action_trim, R.drawable.ic_cut, onClick = closing(onTrim))
+            // Without a known length the handles would have nothing to measure against.
+            if (recording.durationMs > 0) MenuItem(R.string.action_trim, R.drawable.ic_cut, onClick = closing(onTrim))
             MenuItem(R.string.action_rename, R.drawable.ic_edit, onClick = closing(onRename))
             MenuItem(R.string.action_share, R.drawable.ic_share, onClick = closing { actions.share(listOf(recording)) })
             MenuItem(R.string.action_delete, R.drawable.ic_delete, onClick = closing(onDelete))

@@ -42,7 +42,9 @@ class MainActivity : ComponentActivity() {
     private val permissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
             when {
-                hasPermission(Manifest.permission.RECORD_AUDIO) -> Recorder.start(this)
+                // Only when this prompt was the one asking for the microphone: one asking only for
+                // notifications comes after recording has already started (see record).
+                result[Manifest.permission.RECORD_AUDIO] == true -> Recorder.start(this)
                 // Refused, and Android will not show its own prompt again: point to settings.
                 result.containsKey(Manifest.permission.RECORD_AUDIO) &&
                     !shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO) ->

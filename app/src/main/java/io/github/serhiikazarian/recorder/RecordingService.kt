@@ -25,7 +25,7 @@ import android.os.PowerManager
 import android.os.StatFs
 import android.os.SystemClock
 import android.os.VibrationEffect
-import android.os.Vibrator
+import android.os.VibratorManager
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
@@ -36,6 +36,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -54,6 +57,9 @@ class RecordingService : Service() {
     private var jobs: Job? = null
     private var shutdownRegistered = false
 
+    /** The newest command; stopping with it lets a command that arrived meanwhile still run. */
+    private var lastStartId = 0
+
     /** The phone is powering off: close the file properly while we still can. */
     private val shutdownReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -64,6 +70,7 @@ class RecordingService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        lastStartId = startId
         when (intent?.action) {
             Recorder.ACTION_START -> start()
             Recorder.ACTION_STOP -> finish(keep = true)
@@ -71,7 +78,7 @@ class RecordingService : Service() {
             Recorder.ACTION_PAUSE -> pause()
             Recorder.ACTION_RESUME -> resume()
         }
-        if (Recorder.state.value is RecState.Idle) stopSelf()
+        if (state.value is RecState.Idle) stopSelf(startId)
         return START_NOT_STICKY
     }
 
@@ -83,7 +90,7 @@ class RecordingService : Service() {
     }
 
     private fun start() {
-        if (Recorder.state.value is RecState.Active) return
+        if (state.value is RecState.Active) return
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             // Microphone access was taken away after the widget was drawn. The widget's
             // next tap opens the app, where it can be asked for again.
@@ -109,22 +116,22 @@ class RecordingService : Service() {
         try {
             val (uri, name) = Recordings.create(this)
             created = uri
+            // From here on, should the process die before finish(), the next start deals with the file.
+            Recordings.rememberInProgress(this, uri)
             openRecorder(uri)
             vibrate()
             recorder!!.start()
-            Recorder.levels.value = FloatArray(0)
-            Recorder.state.value = RecState.Active(
+            mutableLevels.value = FloatArray(0)
+            mutableState.value = RecState.Active(
                 uri = uri,
                 name = name,
                 accumulatedMs = 0,
                 resumedAt = SystemClock.elapsedRealtime(),
             )
-            // If the process dies before finish(), the next start cleans up the unfinished file.
-            Recordings.rememberInProgress(this, uri)
         } catch (e: Exception) {
             Log.e(TAG, "Could not start recording", e)
             releaseRecorder()
-            created?.let { Recordings.deleteInBackground(this, it) }
+            created?.let { uri -> Recordings.deleteInBackground(this, uri) { Recordings.forgetInProgress(this, uri) } }
             Recorder.notify(this, R.string.error_start)
             stopForeground(STOP_FOREGROUND_REMOVE)
             return
@@ -185,7 +192,7 @@ class RecordingService : Service() {
     }
 
     private fun pause() {
-        val active = Recorder.state.value as? RecState.Active ?: return
+        val active = state.value as? RecState.Active ?: return
         if (active.paused) return
         try {
             recorder?.pause()
@@ -193,14 +200,14 @@ class RecordingService : Service() {
             Log.w(TAG, "pause failed", e)
             return
         }
-        Recorder.state.value = active.copy(accumulatedMs = active.elapsedMs(), resumedAt = null)
+        mutableState.value = active.copy(accumulatedMs = active.elapsedMs(), resumedAt = null)
         // Nothing is being captured, so the phone may sleep until Resume.
         releaseCpu()
         publish()
     }
 
     private fun resume() {
-        val active = Recorder.state.value as? RecState.Active ?: return
+        val active = state.value as? RecState.Active ?: return
         if (!active.paused) return
         try {
             recorder?.resume()
@@ -209,13 +216,13 @@ class RecordingService : Service() {
             return
         }
         holdCpu()
-        Recorder.state.value = active.copy(resumedAt = SystemClock.elapsedRealtime())
+        mutableState.value = active.copy(resumedAt = SystemClock.elapsedRealtime())
         publish()
     }
 
     /** The recorder gave up on its own; tell the user whether anything could be saved. */
     private fun stopUnexpectedly() {
-        if (Recorder.state.value !is RecState.Active) return
+        if (state.value !is RecState.Active) return
         val saved = finish(keep = true)
         Recorder.notify(this, if (saved) R.string.error_interrupted else R.string.error_lost)
     }
@@ -225,9 +232,9 @@ class RecordingService : Service() {
      * @return true if a file was kept
      */
     private fun finish(keep: Boolean): Boolean {
-        val active = Recorder.state.value as? RecState.Active ?: return false
+        val active = state.value as? RecState.Active ?: return false
         // Flip the state first so a re-entrant call (error listener, onDestroy) is a no-op.
-        Recorder.state.value = RecState.Idle
+        mutableState.value = RecState.Idle
         // The widget goes back to 00:00 first, before the file is finished, so it never
         // keeps ticking while the recorder is closed and the file is written.
         RecorderWidget.updateAll(this)
@@ -260,7 +267,7 @@ class RecordingService : Service() {
             Recordings.deleteInBackground(this, active.uri) { Recordings.forgetInProgress(this, active.uri) }
         }
 
-        Recorder.levels.value = FloatArray(0)
+        mutableLevels.value = FloatArray(0)
         if (shutdownRegistered) {
             unregisterReceiver(shutdownReceiver)
             shutdownRegistered = false
@@ -268,7 +275,7 @@ class RecordingService : Service() {
         releaseCpu()
         vibrate()
         stopForeground(STOP_FOREGROUND_REMOVE)
-        stopSelf()
+        stopSelf(lastStartId)
         return saved
     }
 
@@ -332,7 +339,7 @@ class RecordingService : Service() {
 
     /** Pushes the current state to the notification and the widget. */
     private fun publish() {
-        val active = Recorder.state.value as? RecState.Active ?: return
+        val active = state.value as? RecState.Active ?: return
         publishNotification(active)
         RecorderWidget.updateAll(this)
     }
@@ -349,7 +356,7 @@ class RecordingService : Service() {
 
     /** Feeds the on-screen waveform, and only while a screen is actually showing it. */
     private suspend fun sampleLevels() {
-        Recorder.levels.subscriptionCount
+        mutableLevels.subscriptionCount
             .map { it > 0 }
             .distinctUntilChanged()
             .collectLatest { watched ->
@@ -357,10 +364,10 @@ class RecordingService : Service() {
                 readAmplitude() // resets the peak accumulated while nobody watched
                 while (true) {
                     delay(LEVEL_INTERVAL_MS)
-                    val active = Recorder.state.value as? RecState.Active ?: break
+                    val active = state.value as? RecState.Active ?: break
                     if (active.paused) continue
-                    Recorder.levels.value = appendLevel(
-                        Recorder.levels.value,
+                    mutableLevels.value = appendLevel(
+                        levels.value,
                         levelFromAmplitude(readAmplitude()),
                         MAX_LEVELS,
                     )
@@ -393,7 +400,8 @@ class RecordingService : Service() {
 
     private fun vibrate() {
         try {
-            getSystemService(Vibrator::class.java)
+            getSystemService(VibratorManager::class.java)
+                ?.defaultVibrator
                 ?.vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_CLICK))
         } catch (e: RuntimeException) {
             // Feedback only; never worth failing a recording over.
@@ -463,6 +471,12 @@ class RecordingService : Service() {
 
     companion object {
         const val CHANNEL_ID = "recording"
+
+        // Only this service changes the recording state; everyone else reads it through Recorder.
+        private val mutableState = MutableStateFlow<RecState>(RecState.Idle)
+        private val mutableLevels = MutableStateFlow(FloatArray(0))
+        val state: StateFlow<RecState> = mutableState.asStateFlow()
+        val levels: StateFlow<FloatArray> = mutableLevels.asStateFlow()
 
         /** Notification.EXTRA_REQUEST_PROMOTED_ONGOING, public from Android 16 QPR2 on. */
         private const val EXTRA_REQUEST_PROMOTED_ONGOING = "android.requestPromotedOngoing"

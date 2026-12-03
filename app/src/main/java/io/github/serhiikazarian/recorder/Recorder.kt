@@ -9,7 +9,9 @@ import android.os.SystemClock
 import android.widget.Toast
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 
 sealed interface RecState {
     data object Idle : RecState
@@ -40,16 +42,19 @@ object Recorder {
     const val ACTION_RESUME = "io.github.serhiikazarian.recorder.action.RESUME"
     const val ACTION_DISCARD = "io.github.serhiikazarian.recorder.action.DISCARD"
 
-    val state = MutableStateFlow<RecState>(RecState.Idle)
+    /** Read-only here: only [RecordingService] changes it. */
+    val state: StateFlow<RecState> = RecordingService.state
 
     /** Recent input levels, oldest first, each 0..1. Only filled while someone is collecting. */
-    val levels = MutableStateFlow(FloatArray(0))
+    val levels: StateFlow<FloatArray> = RecordingService.levels
 
-    /** One-off user-facing messages (string resource ids). */
-    val messages = MutableSharedFlow<Int>(
+    private val mutableMessages = MutableSharedFlow<Int>(
         extraBufferCapacity = 4,
         onBufferOverflow = BufferOverflow.DROP_OLDEST,
     )
+
+    /** One-off user-facing messages (string resource ids), sent with [notify]. */
+    val messages: SharedFlow<Int> = mutableMessages.asSharedFlow()
 
     /**
      * Must be called while the app is in the foreground (an activity is on screen):
@@ -72,8 +77,8 @@ object Recorder {
 
     /** Shows a message in the app if it is on screen, as a toast otherwise. Safe from any thread. */
     fun notify(context: Context, message: Int) {
-        if (messages.subscriptionCount.value > 0) {
-            messages.tryEmit(message)
+        if (mutableMessages.subscriptionCount.value > 0) {
+            mutableMessages.tryEmit(message)
             return
         }
         val app = context.applicationContext
