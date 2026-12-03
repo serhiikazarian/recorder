@@ -48,10 +48,10 @@ object Recordings {
     private const val KEY_TRIM = "trim"
     private val FOLDER = Environment.DIRECTORY_RECORDINGS + "/Recorder/"
     private val NAME_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH.mm", Locale.US)
-    private val collection: Uri
-        get() = MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
 
-    val observedUri: Uri get() = collection
+    /** Every audio file on the phone; the list watches it for changes. */
+    val collection: Uri
+        get() = MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
 
     /**
      * Creates an empty file for a new recording. Returns its uri and display name.
@@ -182,7 +182,7 @@ object Recordings {
     }
 
     /** [delete] in the background, then [then] there too. For callers on the main thread. */
-    fun deleteInBackground(context: Context, uri: Uri, then: () -> Unit = {}) {
+    fun deleteInBackground(context: Context, uri: Uri, then: () -> Unit) {
         val app = context.applicationContext
         appScope.launch {
             delete(app, uri)

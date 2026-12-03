@@ -368,18 +368,10 @@ class RecordingService : Service() {
     /** Pushes the current state to the notification and the widget. */
     private fun publish() {
         val active = state.value as? RecState.Active ?: return
-        publishNotification(active)
+        // Only when something changes (start, pause, resume), never on a timer: ColorOS draws
+        // the pill on its own and ignores per-frame changes anyway.
+        getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, buildNotification(active.paused))
         RecorderWidget.updateAll(this)
-    }
-
-    /**
-     * The notification is posted only when something changes (start, pause, resume), never
-     * on a timer: ColorOS draws the pill on its own and ignores per-frame changes anyway.
-     */
-    private fun publishNotification(active: RecState.Active) {
-        val notification = buildNotification(active.paused)
-        getSystemService(NotificationManager::class.java)
-            .notify(NOTIFICATION_ID, notification)
     }
 
     /** Feeds the on-screen waveform, and only while a screen is actually showing it. */

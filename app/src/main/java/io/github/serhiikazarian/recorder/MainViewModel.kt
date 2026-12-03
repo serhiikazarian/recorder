@@ -36,7 +36,7 @@ class MainViewModel(private val app: Application) : AndroidViewModel(app) {
     }
 
     init {
-        app.contentResolver.registerContentObserver(Recordings.observedUri, true, observer)
+        app.contentResolver.registerContentObserver(Recordings.collection, true, observer)
         viewModelScope.launch {
             // Only a recording starting or ending changes the list; pause and resume do not.
             Recorder.state

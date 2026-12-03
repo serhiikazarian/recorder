@@ -1,12 +1,6 @@
 package io.github.serhiikazarian.recorder
 
-import android.content.BroadcastReceiver
 import android.content.Context
-import android.content.Intent
-import android.content.IntentFilter
-import android.media.AudioAttributes
-import android.media.AudioFocusRequest
-import android.media.AudioManager
 import android.media.MediaPlayer
 import android.os.Handler
 import android.os.Looper
@@ -14,7 +8,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.core.content.ContextCompat
 
 /**
  * Plays one recording at a time for listening; an overdub's backing is [BackingTrack], in the
@@ -49,30 +42,8 @@ class Player(context: Context) {
     private val handler = Handler(Looper.getMainLooper())
     private val stopCheck = Runnable { scheduleStop() }
 
-    private val attributes = AudioAttributes.Builder()
-        .setUsage(AudioAttributes.USAGE_MEDIA)
-        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-        .build()
-    private val audioManager = this.context.getSystemService(AudioManager::class.java)
-    private val focusRequest = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
-        .setAudioAttributes(attributes)
-        .setOnAudioFocusChangeListener(
-            { change ->
-                // A call or another player takes the sound. A short "may duck" loss (a navigation
-                // prompt, a chime) is ducked by Android itself, so playback carries on.
-                if (change == AudioManager.AUDIOFOCUS_LOSS || change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) {
-                    pause()
-                }
-            },
-            handler, // the state below belongs to the main thread
-        )
-        .build()
-
-    /** Headphones unplugged or Bluetooth gone: pause rather than carry on out loud. */
-    private val noisyReceiver = object : BroadcastReceiver() {
-        override fun onReceive(context: Context, intent: Intent) = pause()
-    }
-    private var noisyRegistered = false
+    /** A call or another player taking the sound, or the headphones coming out, pauses playback. */
+    private val focus = AudioFocus(this.context) { pause() }
 
     fun toggle(recording: Recording) {
         if (currentId == recording.id && media != null) {
@@ -129,9 +100,7 @@ class Player(context: Context) {
         }
         playing = false
         handler.removeCallbacks(stopCheck)
-        watchNoisy(false)
-        // Let other apps' audio have the speaker back while this one waits.
-        audioManager.abandonAudioFocusRequest(focusRequest)
+        focus.release()
     }
 
     fun close() {
@@ -145,7 +114,7 @@ class Player(context: Context) {
     private fun play() {
         val player = media ?: return
         if (!prepared) return
-        if (audioManager.requestAudioFocus(focusRequest) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) return
+        if (!focus.take()) return
         try {
             player.start()
         } catch (e: IllegalStateException) {
@@ -153,7 +122,6 @@ class Player(context: Context) {
             return
         }
         playing = true
-        watchNoisy(true)
         scheduleStop()
     }
 
@@ -167,21 +135,6 @@ class Player(context: Context) {
         if (left <= 0) pause() else handler.postDelayed(stopCheck, left)
     }
 
-    private fun watchNoisy(on: Boolean) {
-        if (on == noisyRegistered) return
-        if (on) {
-            ContextCompat.registerReceiver(
-                context,
-                noisyReceiver,
-                IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY),
-                ContextCompat.RECEIVER_NOT_EXPORTED,
-            )
-        } else {
-            context.unregisterReceiver(noisyReceiver)
-        }
-        noisyRegistered = on
-    }
-
     private fun open(recording: Recording) {
         release()
         currentId = recording.id
@@ -190,7 +143,7 @@ class Player(context: Context) {
         val player = MediaPlayer()
         media = player
         try {
-            player.setAudioAttributes(attributes)
+            player.setAudioAttributes(AudioFocus.ATTRIBUTES)
             player.isLooping = recording.id in looped
             player.setDataSource(context, recording.uri)
             player.setOnPreparedListener {
@@ -232,7 +185,6 @@ class Player(context: Context) {
         prepared = false
         playing = false
         handler.removeCallbacks(stopCheck)
-        watchNoisy(false)
-        audioManager.abandonAudioFocusRequest(focusRequest)
+        focus.release()
     }
 }

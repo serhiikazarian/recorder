@@ -15,6 +15,7 @@ No accounts, no cloud, no AI. It goes online only when you tap **Check for updat
   Tapping the timer opens the app.
 - **App**: the same red button, a large timer and a live level display while recording,
   with pause and discard. Long-press the button to record after a 3, 2, 1 countdown.
+  Turned sideways, the buttons move to the side, like a camera's.
   Below it, the recordings grouped by day: play, seek, rename, share, delete, and from each
   recording's ⋮ menu:
   - **Loop** plays it on repeat until the app closes.
@@ -64,6 +65,7 @@ GitHub Actions builds and publishes them (see "Making a release" in [SIGNING.md]
 ./gradlew updateDebugScreenshotTest
 ```
 
-renders the screens and the widget to `app/src/screenshotTestDebug/reference`.
+renders the screens, in Ukrainian and English, dark and light, to
+`app/src/screenshotTestDebug/reference`. The widget is not pictured: the renderer cannot build its taps.
 Every push checks the screens against those pictures (`./gradlew validateDebugScreenshotTest`),
 and checks the code style (`./gradlew ktlintCheck`; `./gradlew ktlintFormat` fixes most of it).

@@ -4,9 +4,7 @@ import android.Manifest
 import android.content.ClipData
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.Uri
 import android.os.Bundle
-import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -169,12 +167,7 @@ class MainActivity : ComponentActivity() {
                         onDismiss = { showPermissionDialog = false },
                         onOpenSettings = {
                             showPermissionDialog = false
-                            startActivity(
-                                Intent(
-                                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                                    Uri.fromParts("package", packageName, null),
-                                ),
-                            )
+                            BackgroundSetup.openAppInfo(this)
                         },
                     )
                 }

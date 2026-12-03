@@ -26,7 +26,8 @@ class RecorderWidget : AppWidgetProvider() {
             if (ids.isNotEmpty()) manager.updateAppWidget(ids, buildViews(context))
         }
 
-        fun buildViews(context: Context, state: RecState = Recorder.state.value): RemoteViews {
+        private fun buildViews(context: Context): RemoteViews {
+            val state = Recorder.state.value
             val immutable = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
             val views = RemoteViews(context.packageName, R.layout.widget_recorder)
 
