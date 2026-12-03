@@ -63,12 +63,16 @@ import kotlin.math.min
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** The shortest piece a recording can be trimmed down to. */
 internal const val MIN_LENGTH_MS = 1_000f
 
 /** Bars in the waveform above the trim bar. */
 private const val PEAK_COUNT = 90
+
+/** The longest the waveform may take to read before the window gives up on it. */
+private const val PEAKS_TIMEOUT_MS = 4_000L
 
 /** Keeps the handles where they were when the phone is turned. */
 private val RangeSaver = Saver<ClosedFloatingPointRange<Float>, FloatArray>(
@@ -98,7 +102,8 @@ internal fun TrimDialog(recording: Recording, playback: PlaybackUi, actions: Rec
         if (value != null) return@produceState
         value = withContext(Dispatchers.IO) {
             try {
-                readPeaks(context, recording.uri, PEAK_COUNT)
+                // Never left waiting: past the limit the bar stands alone.
+                withTimeoutOrNull(PEAKS_TIMEOUT_MS) { readPeaks(context, recording.uri, PEAK_COUNT) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

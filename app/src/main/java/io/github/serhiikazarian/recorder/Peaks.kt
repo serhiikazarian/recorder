@@ -5,12 +5,16 @@ import android.media.MediaCodec
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.net.Uri
+import android.os.SystemClock
+import android.util.Log
 import android.util.LruCache
 import java.nio.ByteOrder
 import kotlin.math.abs
 import kotlin.math.max
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+
+private const val TAG = "Peaks"
 
 /** AAC packs 1024 samples per channel into each frame. */
 private const val SAMPLES_PER_FRAME = 1024
@@ -40,6 +44,7 @@ fun forgetPeaks(uri: Uri) {
  * Stops as soon as its coroutine is cancelled. Throws if the file cannot be decoded.
  */
 suspend fun readPeaks(context: Context, uri: Uri, count: Int): FloatArray {
+    val started = SystemClock.elapsedRealtime()
     val extractor = MediaExtractor()
     var decoder: MediaCodec? = null
     try {
@@ -48,7 +53,6 @@ suspend fun readPeaks(context: Context, uri: Uri, count: Int): FloatArray {
         val durationUs = format.getLong(MediaFormat.KEY_DURATION).coerceAtLeast(1)
         val sampleRate = format.getInteger(MediaFormat.KEY_SAMPLE_RATE)
         val stride = frameStride(durationUs, sampleRate, FRAME_BUDGET)
-        val frameUs = SAMPLES_PER_FRAME * 1_000_000L / sampleRate
         val codec = MediaCodec.createDecoderByType(format.getString(MediaFormat.KEY_MIME)!!)
         decoder = codec
         codec.configure(format, null, null, 0)
@@ -57,6 +61,7 @@ suspend fun readPeaks(context: Context, uri: Uri, count: Int): FloatArray {
         val peaks = FloatArray(count)
         val info = MediaCodec.BufferInfo()
         var inputDone = false
+        var decoded = 0
         while (true) {
             currentCoroutineContext().ensureActive()
             // Hands the decoder every frame it has room for, without waiting. Feeding one frame and
@@ -71,9 +76,13 @@ suspend fun readPeaks(context: Context, uri: Uri, count: Int): FloatArray {
                     codec.queueInputBuffer(index, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
                     inputDone = true
                 } else {
-                    val time = extractor.sampleTime
-                    codec.queueInputBuffer(index, 0, size, time, 0)
-                    extractor.skipFrames(time, stride, frameUs)
+                    codec.queueInputBuffer(index, 0, size, extractor.sampleTime, 0)
+                    decoded++
+                    // Skipped frames are never decoded. The next one decodes without its neighbour,
+                    // slightly off at its edges, which a picture this coarse never shows. Stepping,
+                    // never seeking: a seek can land behind where it started, and the reader then
+                    // went round in circles (1.37).
+                    repeat(stride) { extractor.advance() }
                 }
             }
             // Waits only when there was nothing to hand over: the decoder is busy and answers shortly.
@@ -91,26 +100,12 @@ suspend fun readPeaks(context: Context, uri: Uri, count: Int): FloatArray {
         val loudest = peaks.max()
         if (loudest > 0f) for (i in peaks.indices) peaks[i] /= loudest
         recent.put(uri, peaks)
+        Log.i(TAG, "$decoded frames (every $stride) in ${SystemClock.elapsedRealtime() - started} ms")
         return peaks
     } finally {
         decoder?.release()
         extractor.release()
     }
-}
-
-/**
- * Moves on from the frame at [fromUs] to the next one to decode, [stride] frames on. Skipped frames
- * are never decoded: the next one decodes without its neighbour, slightly off at its edges, which a
- * picture this coarse never shows. A long jump seeks straight there, far quicker than stepping.
- */
-private fun MediaExtractor.skipFrames(fromUs: Long, stride: Int, frameUs: Long) {
-    if (stride == 1) {
-        advance()
-        return
-    }
-    // Every AAC frame is a sync frame, so the seek lands on the very frame asked for.
-    seekTo(fromUs + stride * frameUs, MediaExtractor.SEEK_TO_CLOSEST_SYNC)
-    if (sampleTime in 0..fromUs) advance() // never stand still
 }
 
 /**
