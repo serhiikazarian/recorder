@@ -254,10 +254,13 @@ private const val REVEAL_MS = 520
 private const val REVEAL_SWEEP = 0.45f
 
 /** How far either side of a dragged dot the bars stir. */
-private val RippleReach = 16.dp
+private val RippleReach = 8.dp
 
 /** How much the loudest bar right under a dragged dot grows. */
 private const val RIPPLE_LIFT = 0.16f
+
+/** How far the bars right beside a dragged dot turn towards its red. */
+private const val GLOW_STRENGTH = 0.5f
 
 /** The share of the red glow that depends on loudness; the rest depends only on nearness to the dot. */
 private const val GLOW_LOUDNESS = 0.3f
@@ -382,7 +385,7 @@ private fun TrimBar(
                 }
                 val half = min(max(peak * waveHeight, minBar) / 2 * grow * (1 + RIPPLE_LIFT * near * peak), tallest)
                 val base = handleColor.copy(alpha = (if (ms in range) 0.75f else 0.2f) * grow)
-                val glow = near * (1 - GLOW_LOUDNESS + GLOW_LOUDNESS * peak)
+                val glow = GLOW_STRENGTH * near * (1 - GLOW_LOUDNESS + GLOW_LOUDNESS * peak)
                 val color = if (glow > 0f) lerp(base, dotColor, glow) else base
                 val top = Offset(x(ms), waveMiddle - half)
                 val bottom = Offset(x(ms), waveMiddle + half)
