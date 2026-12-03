@@ -122,6 +122,10 @@ internal fun LibraryPane(
     var dialog by rememberSaveable(stateSaver = DialogSaver) { mutableStateOf<ListDialog?>(null) }
     // Long-pressing a recording starts selection mode; it ends when nothing is selected.
     var selected by rememberSaveable(stateSaver = IdsSaver) { mutableStateOf(initialSelection) }
+    // The playing recording, once deleted, keeps its open row as it was, so it leaves the list in
+    // one move instead of first folding up when the player lets go of it. Kept only while it is
+    // still listed, i.e. if deleting it failed; a row on its way out must never see it change.
+    var leaving by remember { mutableStateOf(emptyMap<Long, PlaybackUi>()) }
     val selecting = selected.isNotEmpty()
     // An overdub is running: the list stays in view, but nothing in it may touch the backing.
     val locked = playback.overdubId != null
@@ -132,12 +136,13 @@ internal fun LibraryPane(
     val haptics = LocalHapticFeedback.current
     val background = MaterialTheme.colorScheme.background
 
-    // A recording deleted or renamed away elsewhere drops out of the selection.
+    // A recording deleted or renamed away elsewhere drops out of the selection, and one whose
+    // deletion failed lets go of its held row.
     LaunchedEffect(recordings) {
-        if (recordings != null && selected.isNotEmpty()) {
-            val ids = recordings.mapTo(HashSet()) { it.id }
-            if (!ids.containsAll(selected)) selected = selected.filterTo(HashSet()) { it in ids }
-        }
+        if (recordings == null) return@LaunchedEffect
+        val ids = recordings.mapTo(HashSet()) { it.id }
+        if (!ids.containsAll(selected)) selected = selected.filterTo(HashSet()) { it in ids }
+        if (leaving.keys.any { it in ids }) leaving = leaving.filterKeys { it !in ids }
     }
     BackHandler(enabled = selecting) { selected = emptySet() }
 
@@ -178,7 +183,7 @@ internal fun LibraryPane(
                     val isSelected = recording.id in selected
                     RecordingCard(
                         recording = recording,
-                        playback = playback.takeIf { it.id == recording.id },
+                        playback = playback.takeIf { it.id == recording.id } ?: leaving[recording.id],
                         looping = recording.id in playback.looped,
                         overdubbing = recording.id == playback.overdubId,
                         locked = locked,
@@ -235,7 +240,10 @@ internal fun LibraryPane(
             playback = playback,
             actions = actions,
             onClose = { dialog = null },
-            onDeleted = { ids -> selected = selected - ids },
+            onDeleted = { ids ->
+                selected = selected - ids
+                playback.id?.takeIf { it in ids }?.let { leaving = leaving + (it to playback.frozen()) }
+            },
         )
     }
 }

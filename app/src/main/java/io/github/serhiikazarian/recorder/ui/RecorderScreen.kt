@@ -93,7 +93,13 @@ data class PlaybackUi(
     val looped: Set<Long> = emptySet(),
     /** The recording a new one is being recorded over, if any. */
     val overdubId: Long? = null,
-)
+) {
+    /** This moment of playback, held still: the position no longer follows the player. */
+    fun frozen(): PlaybackUi {
+        val at = positionMs()
+        return copy(positionMs = { at })
+    }
+}
 
 /** Everything the screen can ask for. No defaults, so a new action cannot be left unwired. */
 class RecorderActions(
