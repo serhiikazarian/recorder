@@ -112,9 +112,11 @@ class RecorderActions(
     val toggleLoop: (Recording) -> Unit,
     /** Records a new part while this recording plays quietly. */
     val overdub: (Recording) -> Unit,
-    /** Stops playback and lets the playing row fold back. Leaves an overdub's backing alone. */
+    /** Stops playback and lets the playing row fold back. */
     val closePlayer: () -> Unit,
     val rename: (Recording, String) -> Unit,
+    /** Makes a new recording with the same sound, named as a copy. */
+    val copy: (Recording) -> Unit,
     /** Keeps only the part between two points, in milliseconds. */
     val trim: (Recording, Long, Long) -> Unit,
     /** One recording from its menu, or several from selection mode. */

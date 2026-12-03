@@ -20,8 +20,10 @@ No accounts, no cloud, no AI. It goes online only when you tap **Check for updat
   - **Loop** plays it on repeat until the app closes.
   - **Trim** cuts off its start and end, losslessly, over its waveform. A trim cut short
     by a crash is finished on the next start, so the recording is never left half written.
-  - **Overdub** records a new part while it plays quietly underneath. If the backing stops
-    on its own (a call, headphones unplugged, the app closed), the recording pauses with it.
+  - **Overdub** records a new part while it plays quietly underneath, on and on with the screen
+    locked or the app closed. If the backing stops on its own (a call, headphones unplugged),
+    the recording pauses with it.
+  - **Copy** makes a second recording with the same sound, to try out a trim or an overdub.
 - **In the background**: recording continues with the screen off or the app closed,
   with a notification that has Pause and Stop.
 - Long-press the app icon for a "New recording" shortcut.

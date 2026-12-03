@@ -57,16 +57,44 @@ object Recordings {
      */
     fun create(context: Context): Pair<Uri, String> {
         val name = LocalDateTime.now().format(NAME_FORMAT)
+        val uri = insertPending(context, name)
+        // MediaStore appends " (1)" and so on when the name is taken, so read it back.
+        return uri to (displayName(context, uri) ?: name)
+    }
+
+    /**
+     * Makes a new recording with the same sound as [source], called [name] (or "[name] (1)" and so
+     * on when that is taken). It joins the list as the newest. Blocking: call off the main thread.
+     */
+    fun copy(context: Context, source: Uri, name: String): Boolean {
+        var created: Uri? = null
+        return try {
+            val uri = insertPending(context, sanitize(name))
+            created = uri
+            val resolver = context.contentResolver
+            resolver.openInputStream(source).use { input ->
+                checkNotNull(input) { "Cannot read $source" }
+                resolver.openOutputStream(uri, "w").use { output ->
+                    input.copyTo(checkNotNull(output) { "Cannot write $uri" })
+                }
+            }
+            publish(context, uri).also { if (!it) delete(context, uri) }
+        } catch (e: Exception) {
+            Log.w(TAG, "Could not copy $source", e)
+            created?.let { delete(context, it) }
+            false
+        }
+    }
+
+    /** A new, empty file in the recordings folder, hidden as pending until [publish]. */
+    private fun insertPending(context: Context, name: String): Uri {
         val values = ContentValues().apply {
             put(MediaStore.Audio.Media.DISPLAY_NAME, name + EXTENSION)
             put(MediaStore.Audio.Media.MIME_TYPE, MIME)
             put(MediaStore.Audio.Media.RELATIVE_PATH, FOLDER)
             put(MediaStore.Audio.Media.IS_PENDING, 1)
         }
-        val uri = context.contentResolver.insert(collection, values)
-            ?: error("MediaStore refused to create a recording")
-        // MediaStore appends " (1)" and so on when the name is taken, so read it back.
-        return uri to (displayName(context, uri) ?: name)
+        return context.contentResolver.insert(collection, values) ?: error("MediaStore refused a new file")
     }
 
     /** @param exclude a file to leave out, i.e. the recording currently being written */
@@ -220,13 +248,32 @@ object Recordings {
         dir.listFiles()?.forEach { it.delete() }
     }
 
-    /** Overwrites [target] with [cut]. The cut is opened first, so a missing one never empties the target. */
+    /**
+     * Overwrites [target] with [cut], then has MediaStore read it again (see [rescan]).
+     * The cut is opened first, so a missing one never empties the target.
+     */
     private fun copyBack(context: Context, cut: File, target: Uri) {
         cut.inputStream().use { input ->
             val output = context.contentResolver.openOutputStream(target, "wt")
                 ?: error("Cannot open $target for writing")
             output.use { input.copyTo(it) }
         }
+        check(rescan(context, target)) { "MediaStore did not take $target back" }
+    }
+
+    /**
+     * Makes MediaStore read a rewritten file again, so its length in the list is the new one.
+     * MediaStore reads a file when it stops being pending, so it is marked pending and then
+     * finished at once. False if it could not be finished: it then stays hidden until it is.
+     */
+    private fun rescan(context: Context, uri: Uri): Boolean {
+        val pending = ContentValues().apply { put(MediaStore.Audio.Media.IS_PENDING, 1) }
+        try {
+            context.contentResolver.update(uri, pending, null, null)
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "Could not mark $uri for a fresh read", e)
+        }
+        return publish(context, uri)
     }
 
     /** In app storage rather than the cache, which Android may clear while a trim still needs it. */

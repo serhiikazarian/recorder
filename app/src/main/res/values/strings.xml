@@ -22,6 +22,9 @@
     <string name="action_trim">Trim</string>
     <string name="action_rename">Rename</string>
     <string name="action_share">Share</string>
+    <string name="action_copy">Copy</string>
+    <!-- The name of a copy; %1$s is the original's name. -->
+    <string name="copy_name">%1$s (copy)</string>
     <string name="action_delete">Delete</string>
     <string name="action_cancel">Cancel</string>
     <string name="action_save">Save</string>
@@ -61,6 +64,7 @@
     <string name="error_rename">Couldn’t rename</string>
     <string name="error_delete">Couldn’t delete</string>
     <string name="error_trim">Couldn’t trim</string>
+    <string name="error_copy">Couldn’t copy</string>
     <string name="error_play">Couldn’t play this recording</string>
     <string name="error_overdub">Couldn’t start the overdub</string>
     <string name="overdub_interrupted">Recording paused: the backing track stopped</string>

@@ -52,6 +52,9 @@ class RecordingService : Service() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var recorder: MediaRecorder? = null
+
+    /** What an overdub plays underneath; null for a plain recording, or once it has gone. */
+    private var backing: BackingTrack? = null
     private var output: ParcelFileDescriptor? = null
     private var wakeLock: PowerManager.WakeLock? = null
     private var jobs: Job? = null
@@ -72,7 +75,7 @@ class RecordingService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         lastStartId = startId
         when (intent?.action) {
-            Recorder.ACTION_START -> start()
+            Recorder.ACTION_START -> start(intent.overdub())
             Recorder.ACTION_STOP -> finish(keep = true)
             Recorder.ACTION_DISCARD -> finish(keep = false)
             Recorder.ACTION_PAUSE -> pause()
@@ -89,7 +92,8 @@ class RecordingService : Service() {
         super.onDestroy()
     }
 
-    private fun start() {
+    /** Starts recording, with [overdub] playing underneath if given. */
+    private fun start(overdub: Overdub?) {
         if (state.value is RecState.Active) return
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             // Microphone access was taken away after the widget was drawn. The widget's
@@ -119,20 +123,25 @@ class RecordingService : Service() {
             // From here on, should the process die before finish(), the next start deals with the file.
             Recordings.rememberInProgress(this, uri)
             openRecorder(uri)
+            // Opened alongside the recorder, so the two start together.
+            backing = overdub?.let { BackingTrack(this, it.uri, it.loop, ::backingInterrupted) }
             vibrate()
             recorder!!.start()
+            check(backing?.play() != false) { "Android would not give the backing track the sound" }
             mutableLevels.value = FloatArray(0)
             mutableState.value = RecState.Active(
                 uri = uri,
                 name = name,
                 accumulatedMs = 0,
                 resumedAt = SystemClock.elapsedRealtime(),
+                backingId = overdub?.id,
             )
         } catch (e: Exception) {
             Log.e(TAG, "Could not start recording", e)
+            releaseBacking()
             releaseRecorder()
             created?.let { uri -> Recordings.deleteInBackground(this, uri) { Recordings.forgetInProgress(this, uri) } }
-            Recorder.notify(this, R.string.error_start)
+            Recorder.notify(this, if (overdub != null) R.string.error_overdub else R.string.error_start)
             stopForeground(STOP_FOREGROUND_REMOVE)
             return
         }
@@ -200,6 +209,7 @@ class RecordingService : Service() {
             Log.w(TAG, "pause failed", e)
             return
         }
+        backing?.pause()
         mutableState.value = active.copy(accumulatedMs = active.elapsedMs(), resumedAt = null)
         // Nothing is being captured, so the phone may sleep until Resume.
         releaseCpu()
@@ -209,15 +219,27 @@ class RecordingService : Service() {
     private fun resume() {
         val active = state.value as? RecState.Active ?: return
         if (!active.paused) return
+        // The two go on together or not at all.
+        if (backing?.play() == false) {
+            Recorder.notify(this, R.string.overdub_interrupted)
+            return
+        }
         try {
             recorder?.resume()
         } catch (e: RuntimeException) {
             Log.w(TAG, "resume failed", e)
+            backing?.pause()
             return
         }
         holdCpu()
         mutableState.value = active.copy(resumedAt = SystemClock.elapsedRealtime())
         publish()
+    }
+
+    /** The backing stopped on its own: the recording pauses too, so the two stay in step. */
+    private fun backingInterrupted() {
+        pause()
+        Recorder.notify(this, R.string.overdub_interrupted)
     }
 
     /** The recorder gave up on its own; tell the user whether anything could be saved. */
@@ -240,6 +262,7 @@ class RecordingService : Service() {
         RecorderWidget.updateAll(this)
         jobs?.cancel()
         jobs = null
+        releaseBacking()
 
         var valid = true
         try {
@@ -320,6 +343,11 @@ class RecordingService : Service() {
 
     private fun releaseCpu() {
         wakeLock?.let { if (it.isHeld) it.release() }
+    }
+
+    private fun releaseBacking() {
+        backing?.release()
+        backing = null
     }
 
     private fun releaseRecorder() {
@@ -467,6 +495,16 @@ class RecordingService : Service() {
         return Notification.Builder.recoverBuilder(this, notification)
             .setStyle(style)
             .build()
+    }
+
+    /** A recording to play under a new one. */
+    private class Overdub(val id: Long, val uri: Uri, val loop: Boolean)
+
+    /** The overdub this start asks for, if any (see [Recorder.overdub]). */
+    private fun Intent.overdub(): Overdub? {
+        val uri = getStringExtra(Recorder.EXTRA_BACKING_URI)?.let(Uri::parse) ?: return null
+        val loop = getBooleanExtra(Recorder.EXTRA_BACKING_LOOP, false)
+        return Overdub(getLongExtra(Recorder.EXTRA_BACKING_ID, -1), uri, loop)
     }
 
     companion object {

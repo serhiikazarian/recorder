@@ -63,6 +63,7 @@ private val noActions = RecorderActions(
     overdub = {},
     closePlayer = {},
     rename = { _, _ -> },
+    copy = {},
     trim = { _, _, _ -> },
     delete = {},
     share = {},

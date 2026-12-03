@@ -323,6 +323,7 @@ private fun CardMenu(
             // Without a known length the handles would have nothing to measure against.
             if (recording.durationMs > 0) MenuItem(R.string.action_trim, R.drawable.ic_cut, onClick = closing(onTrim))
             MenuItem(R.string.action_rename, R.drawable.ic_edit, onClick = closing(onRename))
+            MenuItem(R.string.action_copy, R.drawable.ic_copy, onClick = closing { actions.copy(recording) })
             MenuItem(R.string.action_share, R.drawable.ic_share, onClick = closing { actions.share(listOf(recording)) })
             MenuItem(R.string.action_delete, R.drawable.ic_delete, onClick = closing(onDelete))
         }

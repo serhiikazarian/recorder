@@ -17,10 +17,9 @@ import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 
 /**
- * Plays one recording at a time, either for listening or as the backing of an overdub.
- * While it backs an overdub ([backingId] set), the listening calls ([toggle], [playFrom],
- * [seekTo], [stopListening]) are ignored: only the overdub may start, pause or end it.
- * All calls on the main thread. Holds only the application context, so it can safely outlive any screen.
+ * Plays one recording at a time for listening; an overdub's backing is [BackingTrack], in the
+ * recording service. All calls on the main thread. Holds only the application context, so it can
+ * safely outlive any screen.
  */
 class Player(context: Context) {
 
@@ -34,13 +33,6 @@ class Player(context: Context) {
         private set
     var durationMs by mutableLongStateOf(0L)
         private set
-
-    /** The recording playing quietly under a new one being recorded; null while listening or idle. */
-    var backingId by mutableStateOf<Long?>(null)
-        private set
-
-    /** Called when the backing stops on its own (another app took the sound, headphones out, an error). */
-    var onBackingInterrupted: () -> Unit = {}
 
     /**
      * Recordings that play on repeat, by MediaStore id, which survives renaming.
@@ -67,9 +59,9 @@ class Player(context: Context) {
         .setOnAudioFocusChangeListener(
             { change ->
                 // A call or another player takes the sound. A short "may duck" loss (a navigation
-                // prompt, a chime) is ducked by Android itself, so playback, and an overdub, carry on.
+                // prompt, a chime) is ducked by Android itself, so playback carries on.
                 if (change == AudioManager.AUDIOFOCUS_LOSS || change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) {
-                    interrupt()
+                    pause()
                 }
             },
             handler, // the state below belongs to the main thread
@@ -78,12 +70,11 @@ class Player(context: Context) {
 
     /** Headphones unplugged or Bluetooth gone: pause rather than carry on out loud. */
     private val noisyReceiver = object : BroadcastReceiver() {
-        override fun onReceive(context: Context, intent: Intent) = interrupt()
+        override fun onReceive(context: Context, intent: Intent) = pause()
     }
     private var noisyRegistered = false
 
     fun toggle(recording: Recording) {
-        if (backingId != null) return
         if (currentId == recording.id && media != null) {
             if (playing) pause() else play()
         } else {
@@ -99,7 +90,6 @@ class Player(context: Context) {
 
     /** Plays [recording] from [ms], opening it first if it is not the current one. */
     fun playFrom(recording: Recording, ms: Long) {
-        if (backingId != null) return
         if (currentId != recording.id || media == null) open(recording)
         seekTo(ms)
         play()
@@ -110,7 +100,6 @@ class Player(context: Context) {
      * the length certain, so only then is the position held to it.
      */
     fun seekTo(ms: Long) {
-        if (backingId != null) return
         val target = if (prepared) ms.coerceIn(0, durationMs) else ms.coerceAtLeast(0)
         positionMs = target
         if (prepared) media?.seekTo(target, MediaPlayer.SEEK_CLOSEST)
@@ -126,16 +115,6 @@ class Player(context: Context) {
     /** Refreshes [positionMs]; the UI calls this while something is playing. */
     fun tick() {
         if (prepared && playing) positionMs = media?.currentPosition?.toLong() ?: positionMs
-    }
-
-    /** Plays [recording] from the start as the backing of an overdub, quietly enough to record over. */
-    fun overdub(recording: Recording) {
-        open(recording, backing = true)
-        media?.setVolume(OVERDUB_VOLUME, OVERDUB_VOLUME)
-    }
-
-    fun resume() {
-        if (!playing) play()
     }
 
     fun pause() {
@@ -155,26 +134,12 @@ class Player(context: Context) {
         audioManager.abandonAudioFocusRequest(focusRequest)
     }
 
-    /** Ends listening; a backing is left alone, as only its overdub may end it. */
-    fun stopListening() {
-        if (backingId == null) close()
-    }
-
-    /** Ends whatever is playing, backing included. */
     fun close() {
         release()
         currentId = null
-        backingId = null
         stopAtMs = null
         positionMs = 0
         durationMs = 0
-    }
-
-    /** Paused from outside the app. A backing that stops this way stops its overdub too. */
-    private fun interrupt() {
-        val wasBacking = playing && backingId != null
-        pause()
-        if (wasBacking) onBackingInterrupted()
     }
 
     private fun play() {
@@ -217,14 +182,9 @@ class Player(context: Context) {
         noisyRegistered = on
     }
 
-    /**
-     * With [backing], [backingId] is set before the file is touched, so a file that fails to open
-     * at once still reports a backing that stopped (see [fail]).
-     */
-    private fun open(recording: Recording, backing: Boolean = false) {
+    private fun open(recording: Recording) {
         release()
         currentId = recording.id
-        backingId = if (backing) recording.id else null
         durationMs = recording.durationMs
         positionMs = 0
         val player = MediaPlayer()
@@ -257,10 +217,8 @@ class Player(context: Context) {
     }
 
     private fun fail() {
-        val wasBacking = backingId != null
         close()
         Recorder.notify(context, R.string.error_play)
-        if (wasBacking) onBackingInterrupted()
     }
 
     private fun release() {
@@ -276,10 +234,5 @@ class Player(context: Context) {
         handler.removeCallbacks(stopCheck)
         watchNoisy(false)
         audioManager.abandonAudioFocusRequest(focusRequest)
-    }
-
-    private companion object {
-        /** About a third as loud: the backing stays audible without drowning the new part. */
-        const val OVERDUB_VOLUME = 0.3f
     }
 }

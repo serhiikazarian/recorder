@@ -19,8 +19,15 @@ sealed interface RecState {
     /**
      * @param accumulatedMs time captured before the current run (i.e. before the last resume)
      * @param resumedAt [SystemClock.elapsedRealtime] at which the current run began, null while paused
+     * @param backingId the recording playing underneath, for an overdub; null for a plain recording
      */
-    data class Active(val uri: Uri, val name: String, val accumulatedMs: Long, val resumedAt: Long?) : RecState {
+    data class Active(
+        val uri: Uri,
+        val name: String,
+        val accumulatedMs: Long,
+        val resumedAt: Long?,
+        val backingId: Long? = null,
+    ) : RecState {
         val paused: Boolean get() = resumedAt == null
 
         fun elapsedMs(now: Long = SystemClock.elapsedRealtime()): Long = capturedMs(accumulatedMs, resumedAt, now)
@@ -41,6 +48,9 @@ object Recorder {
     const val ACTION_PAUSE = "io.github.serhiikazarian.recorder.action.PAUSE"
     const val ACTION_RESUME = "io.github.serhiikazarian.recorder.action.RESUME"
     const val ACTION_DISCARD = "io.github.serhiikazarian.recorder.action.DISCARD"
+    const val EXTRA_BACKING_ID = "io.github.serhiikazarian.recorder.extra.BACKING_ID"
+    const val EXTRA_BACKING_URI = "io.github.serhiikazarian.recorder.extra.BACKING_URI"
+    const val EXTRA_BACKING_LOOP = "io.github.serhiikazarian.recorder.extra.BACKING_LOOP"
 
     /** Read-only here: only [RecordingService] changes it. */
     val state: StateFlow<RecState> = RecordingService.state
@@ -61,7 +71,19 @@ object Recorder {
      * that is the condition under which Android lets a microphone service start.
      * The widget does not use this; it starts the service through its own PendingIntent.
      */
-    fun start(context: Context): Boolean = send(context, ACTION_START)
+    fun start(context: Context): Boolean = send(context, intent(context, ACTION_START))
+
+    /**
+     * Starts a new recording with [recording] playing quietly underneath, on repeat if [loop].
+     * The service plays it, so it carries on wherever the recording does. Same rules as [start].
+     */
+    fun overdub(context: Context, recording: Recording, loop: Boolean): Boolean = send(
+        context,
+        intent(context, ACTION_START)
+            .putExtra(EXTRA_BACKING_ID, recording.id)
+            .putExtra(EXTRA_BACKING_URI, recording.uri.toString())
+            .putExtra(EXTRA_BACKING_LOOP, loop),
+    )
 
     fun stop(context: Context) = sendIfActive(context, ACTION_STOP)
     fun pause(context: Context) = sendIfActive(context, ACTION_PAUSE)
@@ -72,7 +94,7 @@ object Recorder {
         Intent(context, RecordingService::class.java).setAction(action)
 
     private fun sendIfActive(context: Context, action: String) {
-        if (state.value is RecState.Active) send(context, action)
+        if (state.value is RecState.Active) send(context, intent(context, action))
     }
 
     /** Shows a message in the app if it is on screen, as a toast otherwise. Safe from any thread. */
@@ -89,8 +111,8 @@ object Recorder {
 
     private val mainHandler by lazy { Handler(Looper.getMainLooper()) }
 
-    private fun send(context: Context, action: String): Boolean = try {
-        context.startService(intent(context, action))
+    private fun send(context: Context, intent: Intent): Boolean = try {
+        context.startService(intent)
         true
     } catch (e: RuntimeException) {
         // IllegalStateException when the system considers us in the background.
