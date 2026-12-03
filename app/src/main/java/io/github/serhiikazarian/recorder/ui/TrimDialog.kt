@@ -375,7 +375,7 @@ private fun TrimBar(
                         dragged?.let { currentOnSeek(it.toLong()) }
                         dragged = null
                         if (grip != Grip.Dot) {
-                            scope.keepDotInside(currentDot?.invoke(), kept, returning, still, currentOnSeek)
+                            scope.keepDotInside(currentDot?.invoke(), kept, returning, still, currentOnSeek, tick)
                         }
                     },
                     onSnap = tick,
@@ -391,7 +391,7 @@ private fun TrimBar(
     }
 }
 
-/** A light tick as the dot reaches a handle; it follows the phone's touch feedback setting. */
+/** A light tick as the dot is touched or lands on a handle; it follows the phone's touch feedback setting. */
 @Composable
 private fun rememberTick(): () -> Unit {
     val haptics = LocalHapticFeedback.current
@@ -459,7 +459,7 @@ private suspend fun PointerInputScope.dragGrips(
     onRangeChange: (ClosedFloatingPointRange<Float>) -> Unit,
     onDotMove: (Float) -> Unit,
     onLetGo: (Grip, ClosedFloatingPointRange<Float>) -> Unit,
-    /** The dragged dot has reached a handle; moving a handle never ticks. */
+    /** The dot has been touched or has reached a handle; moving a handle never ticks. */
     onSnap: () -> Unit,
 ) {
     val inset = HandleRadius.toPx()
@@ -470,11 +470,11 @@ private suspend fun PointerInputScope.dragGrips(
         val grip = gripAt(touched, range(), dotMs())
         // Kept here too, as the window may not have caught up with the last move yet.
         var latest = range()
-        fun atLimit(dot: Float?) =
-            grip == Grip.Dot && dot != null && (dot <= latest.start || dot >= latest.endInclusive)
+        fun atLimit(dot: Float?) = dot != null && (dot <= latest.start || dot >= latest.endInclusive)
 
-        // Ticks once on arriving at a limit, not again while it stays there, nor if it started there.
-        var stopped = atLimit(dotMs())
+        // The dot ticks as it is touched, then once on each arrival at a handle, not again while it stays.
+        var stopped = grip == Grip.Dot
+        if (stopped) onSnap()
         fun moveTo(ms: Float) {
             var at: Float? = null
             if (grip == Grip.Dot) {
@@ -508,15 +508,20 @@ private fun CoroutineScope.keepDotInside(
     returning: Animatable<Float, AnimationVector1D>,
     still: Boolean,
     onSeek: (Long) -> Unit,
+    onLanded: () -> Unit,
 ) {
     if (at == null) return
     val inside = at.coerceIn(kept.start, kept.endInclusive)
     if (inside == at) return
     onSeek(inside.toLong())
-    if (still) return
+    if (still) {
+        onLanded()
+        return
+    }
     launch(start = CoroutineStart.UNDISPATCHED) {
         returning.snapTo(at)
         returning.animateTo(inside, tween(RETURN_MS, easing = EaseOutSoft))
+        onLanded()
     }
 }
 
