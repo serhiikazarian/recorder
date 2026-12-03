@@ -32,6 +32,35 @@ import androidx.compose.ui.unit.sp
 import io.github.serhiikazarian.recorder.R
 import io.github.serhiikazarian.recorder.Recordings
 
+/**
+ * The app's dialogs: rounded, on the raised surface colour, and following the back swipe before
+ * they close (see [BackPreview]).
+ */
+@Composable
+internal fun AppDialog(
+    title: String,
+    onDismissRequest: () -> Unit,
+    confirmButton: @Composable () -> Unit,
+    text: (@Composable () -> Unit)? = null,
+    dismissButton: (@Composable () -> Unit)? = null,
+) {
+    val back = remember { BackPreview(leaves = true) }
+    AlertDialog(
+        onDismissRequest = onDismissRequest,
+        modifier = back.modifier,
+        title = {
+            // Composed inside the dialog's own window, where its back gestures arrive.
+            back.Follow(onBack = onDismissRequest)
+            Text(title, fontWeight = FontWeight.SemiBold)
+        },
+        text = text,
+        confirmButton = confirmButton,
+        dismissButton = dismissButton,
+        shape = RoundedCornerShape(28.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+    )
+}
+
 @Composable
 internal fun ConfirmDialog(
     title: String,
@@ -40,16 +69,14 @@ internal fun ConfirmDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
-        title = { Text(title, fontWeight = FontWeight.SemiBold) },
+        title = title,
         text = { Text(text, fontSize = 16.sp) },
         confirmButton = {
             TextButton(onClick = onConfirm) { Text(confirm, fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }
         },
         dismissButton = { NeutralButton(stringResource(R.string.action_cancel), onDismiss) },
-        shape = RoundedCornerShape(28.dp),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
     )
 }
 
@@ -63,9 +90,9 @@ internal fun RenameDialog(initial: String, onConfirm: (String) -> Unit, onDismis
     val clean = Recordings.sanitize(value.text)
     LaunchedEffect(Unit) { focus.requestFocus() }
 
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.rename_title), fontWeight = FontWeight.SemiBold) },
+        title = stringResource(R.string.rename_title),
         text = {
             OutlinedTextField(
                 value = value,
@@ -94,8 +121,6 @@ internal fun RenameDialog(initial: String, onConfirm: (String) -> Unit, onDismis
             }
         },
         dismissButton = { NeutralButton(stringResource(R.string.action_cancel), onDismiss) },
-        shape = RoundedCornerShape(28.dp),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
     )
 }
 

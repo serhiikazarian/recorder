@@ -2,7 +2,6 @@ package io.github.serhiikazarian.recorder.ui
 
 import android.content.Context
 import android.text.format.DateUtils
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -144,13 +143,16 @@ internal fun LibraryPane(
         if (!ids.containsAll(selected)) selected = selected.filterTo(HashSet()) { it in ids }
         if (leaving.keys.any { it in ids }) leaving = leaving.stillLeaving(ids)
     }
-    BackHandler(enabled = selecting) { selected = emptySet() }
+    // Back leaves selection mode; the list shrinks a little with the swipe and grows back.
+    val selectionBack = remember { BackPreview(leaves = false) }
+    selectionBack.Follow(enabled = selecting) { selected = emptySet() }
 
     Box(Modifier.fillMaxSize()) {
         LazyColumn(
             // A tap on empty space, not on a card or button, puts the playing recording away.
             modifier = Modifier
                 .fillMaxSize()
+                .then(selectionBack.modifier)
                 .pointerInput(selecting, locked) {
                     if (!selecting && !locked) detectTapGestures { actions.closePlayer() }
                 },

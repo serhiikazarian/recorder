@@ -15,7 +15,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -106,9 +105,9 @@ internal fun BackgroundBanner(status: BackgroundStatus, onClick: () -> Unit, mod
 /** Step-by-step guide with a button per setting; each row shows whether it is already done. */
 @Composable
 fun BackgroundSetupDialog(status: BackgroundStatus, actions: BackgroundActions) {
-    AlertDialog(
+    AppDialog(
         onDismissRequest = actions.dismiss,
-        title = { Text(stringResource(R.string.background_title), fontWeight = FontWeight.SemiBold) },
+        title = stringResource(R.string.background_title),
         text = {
             Column(
                 Modifier.verticalScroll(rememberScrollState()),
@@ -162,8 +161,6 @@ fun BackgroundSetupDialog(status: BackgroundStatus, actions: BackgroundActions) 
                 Text(stringResource(R.string.background_later), fontSize = 16.sp)
             }
         },
-        shape = RoundedCornerShape(28.dp),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
     )
 }
 

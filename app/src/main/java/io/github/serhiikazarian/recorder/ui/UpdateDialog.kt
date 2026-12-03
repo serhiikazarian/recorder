@@ -3,8 +3,6 @@ package io.github.serhiikazarian.recorder.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -91,9 +89,9 @@ fun UpdateDialog(state: UpdateUi, actions: UpdateActions) {
     val confirm = spec.confirm
     val dismiss = spec.dismiss
 
-    AlertDialog(
+    AppDialog(
         onDismissRequest = actions.cancel,
-        title = { Text(spec.title, fontWeight = FontWeight.SemiBold) },
+        title = spec.title,
         text = if (text == null && progress == null) {
             null
         } else {
@@ -132,7 +130,5 @@ fun UpdateDialog(state: UpdateUi, actions: UpdateActions) {
         } else {
             { NeutralButton(dismiss.first, dismiss.second) }
         },
-        shape = RoundedCornerShape(28.dp),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
     )
 }
