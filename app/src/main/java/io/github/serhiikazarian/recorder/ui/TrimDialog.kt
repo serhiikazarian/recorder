@@ -372,11 +372,13 @@ private fun TrimBar(
             val rippleX = x(rippleMs)
             val liftReach = LiftReach.toPx()
             val glowReach = GlowReach.toPx()
+
             // 1 right at the dragged dot, fading to about a third at [reach] either side.
             fun nearness(dx: Float, reach: Float): Float {
                 val d = dx / reach
                 return exp(-d * d) * stir
             }
+
             val tallest = waveHeight / 2 + 5.dp.toPx()
             slices.forEachIndexed { i, peak ->
                 val grow = ((shown - REVEAL_SWEEP * i / slices.size) / (1 - REVEAL_SWEEP)).coerceIn(0f, 1f)
