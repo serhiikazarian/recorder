@@ -98,6 +98,7 @@ class MainViewModel(private val app: Application) : AndroidViewModel(app) {
         if (recording.id == player.currentId) player.close()
         viewModelScope.launch {
             val ok = withContext(Dispatchers.IO) { Recordings.trim(app, recording.uri, startMs, endMs) }
+            forgetPeaks(recording.uri) // its sound has changed, or may have
             if (!ok) Recorder.notify(app, R.string.error_trim)
             refresh()
         }

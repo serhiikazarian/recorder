@@ -56,6 +56,7 @@ import io.github.serhiikazarian.recorder.R
 import io.github.serhiikazarian.recorder.Recording
 import io.github.serhiikazarian.recorder.formatClock
 import io.github.serhiikazarian.recorder.readPeaks
+import io.github.serhiikazarian.recorder.rememberedPeaks
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -90,10 +91,11 @@ internal fun TrimDialog(recording: Recording, playback: PlaybackUi, actions: Rec
     val previewing = opened && playback.playing
     val changed = startMs > 0 || endMs < recording.durationMs
 
-    // Read each time the window opens, and given up on when it closes. Until then, or if the
-    // file cannot be read, the bar stands alone.
+    // Shown at once if read before; otherwise read when the window opens, and given up on if it
+    // closes first. Until then, or if the file cannot be read, the bar stands alone.
     val context = LocalContext.current
-    val peaks by produceState<FloatArray?>(null, recording.uri) {
+    val peaks by produceState(rememberedPeaks(recording.uri), recording.uri) {
+        if (value != null) return@produceState
         value = withContext(Dispatchers.IO) {
             try {
                 readPeaks(context, recording.uri, PEAK_COUNT)
