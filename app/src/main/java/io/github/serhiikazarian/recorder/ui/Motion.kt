@@ -14,6 +14,9 @@ import androidx.compose.ui.platform.LocalContext
 /** A soft deceleration used for things settling into place. */
 val EaseOutSoft = CubicBezierEasing(0.2f, 0f, 0f, 1f)
 
+/** Speeding up as it goes, like something falling, for the moment just before it lands. */
+val EaseInFall = CubicBezierEasing(0.4f, 0f, 1f, 1f)
+
 /** A gentle in-and-out for looping, breathing motion. */
 val EaseInOutSoft = CubicBezierEasing(0.45f, 0f, 0.55f, 1f)
 

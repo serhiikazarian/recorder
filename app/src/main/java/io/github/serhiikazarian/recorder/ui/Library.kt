@@ -6,10 +6,10 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -80,7 +80,9 @@ import io.github.serhiikazarian.recorder.Recording
 import io.github.serhiikazarian.recorder.epochDay
 import java.time.LocalDate
 import java.time.ZoneId
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /** How fast the title fades out under the selection bar and back in. */
 private const val HEADER_FADE_MS = 180
@@ -112,11 +114,32 @@ private const val ARRIVE_DELAY_MS = 120L
 /** How far above its place a just-saved recording starts its drop. */
 private val ARRIVE_DROP = 56.dp
 
-/** How much a just-saved recording bounces as it lands (1 = none); low enough for two small bounces. */
-private const val ARRIVE_DAMPING = 0.45f
+/** How long a just-saved recording takes to fall into its place. */
+private const val ARRIVE_FALL_MS = 300
 
-/** How briskly a just-saved recording drops and bounces; low for a fluid glide, not a snap. */
-private const val ARRIVE_STIFFNESS = 300f
+/** How long its first, bigger bounce lasts, up and back down. */
+private const val ARRIVE_BOUNCE_MS = 220
+
+/** How long its second bounce lasts: quicker than the first, so the rhythm is uneven like a real drop. */
+private const val ARRIVE_REBOUND_MS = 110
+
+/** How high the first bounce goes, as a share of the drop (0.2 of 56 dp is about 11 dp). */
+private const val ARRIVE_BOUNCE_HEIGHT = 0.2f
+
+/** How high the second bounce goes, as a share of the drop. */
+private const val ARRIVE_REBOUND_HEIGHT = 0.05f
+
+/** How far it tilts while falling, in degrees; each bounce rocks it the other way, a little less. */
+private const val ARRIVE_TILT_DEG = 2f
+
+/** How far it rocks back at the first touchdown, as a share of [ARRIVE_TILT_DEG]. */
+private const val ARRIVE_ROCK_FIRST = 0.6f
+
+/** How far it rocks the other way at the second touchdown, as a share of [ARRIVE_TILT_DEG]. */
+private const val ARRIVE_ROCK_SECOND = 0.3f
+
+/** How far down it is fully opaque, as a share of the drop, so the bounces never dim it. */
+private const val ARRIVE_OPAQUE_AT = 0.6f
 
 /** How fast the selected count rolls in and fades in. */
 private const val ROLL_MS = 200
@@ -445,36 +468,70 @@ private fun LazyItemScope.listItem(): Modifier = Modifier.animateItem(
     fadeOutSpec = tween(ITEM_FADE_OUT_MS),
 )
 
+/** A card's drop into the list: how far it has come (0 to 1, dipping under 1 as it bounces), and its tilt. */
+private class DropIn(arriving: Boolean) {
+    val progress = Animatable(if (arriving) 0f else 1f)
+    val tilt = Animatable(if (arriving) -ARRIVE_TILT_DEG else 0f)
+}
+
 /**
- * 0 for the just-saved recording, gliding to 1 once the list is in view; 1 for every other card.
- * [onSettled] runs once it has landed. With less motion asked for, it is simply there.
+ * The just-saved recording falls into place, bounces twice unevenly and rocks a little as it lands;
+ * every other card stays put. [onSettled] runs once it has landed. With less motion asked for, it is
+ * simply there.
  */
 @Composable
-private fun rememberDropIn(arriving: Boolean, onSettled: () -> Unit): Animatable<Float, AnimationVector1D> {
-    val progress = remember { Animatable(if (arriving) 0f else 1f) }
+private fun rememberDropIn(arriving: Boolean, onSettled: () -> Unit): DropIn {
+    val drop = remember { DropIn(arriving) }
     val still = reduceMotion()
     LaunchedEffect(arriving) {
         if (!arriving) return@LaunchedEffect
         try {
             if (still) {
-                progress.snapTo(1f)
+                drop.progress.snapTo(1f)
+                drop.tilt.snapTo(0f)
             } else {
-                progress.snapTo(0f)
+                drop.progress.snapTo(0f)
+                drop.tilt.snapTo(-ARRIVE_TILT_DEG)
                 delay(ARRIVE_DELAY_MS)
-                progress.animateTo(1f, spring(dampingRatio = ARRIVE_DAMPING, stiffness = ARRIVE_STIFFNESS))
+                coroutineScope {
+                    launch { drop.progress.animateTo(1f, fallAndBounce()) }
+                    launch { drop.tilt.animateTo(0f, rock()) }
+                }
             }
         } finally {
             onSettled()
         }
     }
-    return progress
+    return drop
 }
 
-/** The card drops down from above into its place as [progress] goes from 0 to 1, fading in on the way. */
-private fun Modifier.dropIn(progress: Animatable<Float, AnimationVector1D>): Modifier = graphicsLayer {
-    val p = progress.value
+/** Falls faster and faster, lands, then bounces up twice, the second time lower and quicker. */
+private fun fallAndBounce() = keyframes {
+    val landed = ARRIVE_FALL_MS
+    val bounced = landed + ARRIVE_BOUNCE_MS
+    durationMillis = bounced + ARRIVE_REBOUND_MS
+    0f at 0 using EaseInFall
+    1f at landed using EaseOutSoft
+    1f - ARRIVE_BOUNCE_HEIGHT at landed + ARRIVE_BOUNCE_MS / 2 using EaseInFall
+    1f at bounced using EaseOutSoft
+    1f - ARRIVE_REBOUND_HEIGHT at bounced + ARRIVE_REBOUND_MS / 2 using EaseInFall
+}
+
+/** Tilted while falling, then rocking the other way at each touchdown, a little less each time. */
+private fun rock() = keyframes {
+    val landed = ARRIVE_FALL_MS
+    durationMillis = landed + ARRIVE_BOUNCE_MS + ARRIVE_REBOUND_MS
+    -ARRIVE_TILT_DEG at 0 using EaseInOutSoft
+    ARRIVE_TILT_DEG * ARRIVE_ROCK_FIRST at landed using EaseInOutSoft
+    -ARRIVE_TILT_DEG * ARRIVE_ROCK_SECOND at landed + ARRIVE_BOUNCE_MS using EaseInOutSoft
+}
+
+/** Draws the card where its [drop] has reached: above its place, tilted, fading in on the way down. */
+private fun Modifier.dropIn(drop: DropIn): Modifier = graphicsLayer {
+    val p = drop.progress.value
     translationY = -(1f - p) * ARRIVE_DROP.toPx()
-    alpha = p.coerceIn(0f, 1f)
+    rotationZ = drop.tilt.value
+    alpha = (p / ARRIVE_OPAQUE_AT).coerceIn(0f, 1f)
 }
 
 /** A quiet label above each day's recordings: "Today", "Yesterday", "2 December". */
