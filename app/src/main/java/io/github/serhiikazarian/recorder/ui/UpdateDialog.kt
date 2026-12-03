@@ -112,6 +112,8 @@ fun UpdateDialog(state: UpdateUi, actions: UpdateActions) {
                                 modifier = modifier,
                                 color = color,
                                 trackColor = track,
+                                // No dot at the end of the track.
+                                drawStopIndicator = {},
                             )
                         }
                     }
