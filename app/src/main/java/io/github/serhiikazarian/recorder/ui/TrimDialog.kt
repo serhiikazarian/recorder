@@ -148,7 +148,6 @@ internal fun TrimDialog(recording: Recording, playback: PlaybackUi, actions: Rec
                 )
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     TimeLabel(startMs)
-                    TimeLabel(endMs - startMs, MaterialTheme.colorScheme.onSurface, FontWeight.SemiBold)
                     TimeLabel(endMs)
                 }
                 Spacer(Modifier.height(12.dp))

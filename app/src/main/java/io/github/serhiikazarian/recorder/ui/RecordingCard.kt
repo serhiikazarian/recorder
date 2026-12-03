@@ -377,16 +377,11 @@ private fun SeekRow(playback: PlaybackUi, enabled: Boolean, onSeek: (Long) -> Un
 
 /** A time in the app's small style, with digits of equal width so it does not jitter as it counts. */
 @Composable
-internal fun TimeLabel(
-    ms: Long,
-    color: Color = MaterialTheme.colorScheme.onSurfaceVariant,
-    weight: FontWeight = FontWeight.Normal,
-) {
+internal fun TimeLabel(ms: Long) {
     Text(
         text = formatClock(ms),
-        color = color,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
         fontSize = 13.sp,
-        fontWeight = weight,
         style = TextStyle(fontFeatureSettings = "tnum"),
     )
 }
