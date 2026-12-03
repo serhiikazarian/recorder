@@ -6,7 +6,7 @@ import kotlin.math.log10
 
 /**
  * `00:42`, or `1:02:42` from an hour up. Always Latin digits, whatever the phone's language,
- * and cheap enough to call ten times a second (the big timer does).
+ * and cheap enough to call on every tick of the big timer.
  */
 fun formatClock(ms: Long): String {
     val totalSeconds = ms.coerceAtLeast(0) / 1000
@@ -28,9 +28,6 @@ private fun StringBuilder.appendTwoDigits(value: Long): StringBuilder {
 /** The local calendar day of [ms] as a day number, so two times compare by day and "yesterday" is one less. */
 fun epochDay(ms: Long, zone: ZoneId = ZoneId.systemDefault()): Long =
     Instant.ofEpochMilli(ms).atZone(zone).toLocalDate().toEpochDay()
-
-/** Tenths-of-a-second digit for the big timer. */
-fun tenths(ms: Long): Int = ((ms.coerceAtLeast(0) % 1000) / 100).toInt()
 
 /** Maps a 16-bit peak amplitude to 0..1 on a decibel scale (-48 dB and below is silence). */
 fun levelFromAmplitude(amplitude: Int): Float {

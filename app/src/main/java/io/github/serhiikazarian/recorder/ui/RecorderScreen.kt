@@ -79,7 +79,6 @@ import io.github.serhiikazarian.recorder.R
 import io.github.serhiikazarian.recorder.RecState
 import io.github.serhiikazarian.recorder.Recording
 import io.github.serhiikazarian.recorder.formatClock
-import io.github.serhiikazarian.recorder.tenths
 
 /**
  * What the library shows about playback. [positionMs] is read only by the progress bar,
@@ -299,19 +298,16 @@ private fun StatusLabel(paused: Boolean) {
 
 @Composable
 private fun BigTimer(active: RecState.Active) {
-    // Counted in tenths of a second, so the text recomposes ten times a second, not every frame.
-    val deciseconds by produceState(active.elapsedMs() / 100, active) {
-        value = active.elapsedMs() / 100
+    // Counted in whole seconds, so the text recomposes once a second, not every frame.
+    val seconds by produceState(active.elapsedMs() / 1000, active) {
+        value = active.elapsedMs() / 1000
         while (!active.paused) {
-            withFrameMillis { value = active.elapsedMs() / 100 }
+            withFrameMillis { value = active.elapsedMs() / 1000 }
         }
     }
-    val elapsed = deciseconds * 100
-    val clock = formatClock(elapsed)
+    val clock = formatClock(seconds * 1000)
     // Sized in dp so a large system font cannot push the timer off the screen.
-    val density = LocalDensity.current
-    val big = with(density) { (if (clock.length > 5) 68.dp else 92.dp).toSp() }
-    val small = with(density) { (if (clock.length > 5) 30.dp else 38.dp).toSp() }
+    val size = with(LocalDensity.current) { (if (clock.length > 5) 68.dp else 92.dp).toSp() }
     // While paused the digits breathe gently, so a glance tells it is not running.
     val breathe = if (active.paused && !reduceMotion()) {
         val value by rememberInfiniteTransition(label = "breathe").animateFloat(
@@ -324,27 +320,16 @@ private fun BigTimer(active: RecState.Active) {
     } else {
         1f
     }
-    Row(Modifier.graphicsLayer { alpha = breathe }) {
-        Text(
-            text = clock,
-            modifier = Modifier.alignByBaseline(),
-            color = MaterialTheme.colorScheme.onSurface,
-            fontSize = big,
-            fontWeight = FontWeight.SemiBold,
-            style = TextStyle(fontFeatureSettings = "tnum"),
-            letterSpacing = (-2).sp,
-            maxLines = 1,
-        )
-        Text(
-            text = ".${tenths(elapsed)}",
-            modifier = Modifier.alignByBaseline(),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            fontSize = small,
-            fontWeight = FontWeight.Medium,
-            style = TextStyle(fontFeatureSettings = "tnum"),
-            maxLines = 1,
-        )
-    }
+    Text(
+        text = clock,
+        modifier = Modifier.graphicsLayer { alpha = breathe },
+        color = MaterialTheme.colorScheme.onSurface,
+        fontSize = size,
+        fontWeight = FontWeight.SemiBold,
+        style = TextStyle(fontFeatureSettings = "tnum"),
+        letterSpacing = (-2).sp,
+        maxLines = 1,
+    )
 }
 
 /**

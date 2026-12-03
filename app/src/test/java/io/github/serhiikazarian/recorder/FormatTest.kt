@@ -45,13 +45,6 @@ class FormatTest {
     }
 
     @Test
-    fun tenthsDigit() {
-        assertEquals(0, tenths(0))
-        assertEquals(3, tenths(42_300))
-        assertEquals(9, tenths(999))
-    }
-
-    @Test
     fun levels() {
         assertEquals(0f, levelFromAmplitude(0), 0f)
         assertEquals(1f, levelFromAmplitude(32767), 0.001f)
