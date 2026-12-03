@@ -1,5 +1,7 @@
 package io.github.serhiikazarian.recorder.ui
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -207,8 +209,17 @@ internal fun moveHandle(
 }
 
 private val HandleRadius = 11.dp
-private val DotRadius = 6.dp
+private val DotRadius = 7.dp
 private val TrackHeight = 6.dp
+
+/** The line down from the playback dot: bolder than the handles' lines, so it reads at a glance. */
+private val PlayheadWidth = 3.dp
+
+/** How long the waveform takes to grow in once it has been read. */
+private const val REVEAL_MS = 520
+
+/** The share of that time the sweep takes from the first bar to the last; each bar grows in the rest. */
+private const val REVEAL_SWEEP = 0.45f
 
 /**
  * A waveform over a bar with a start and an end handle and, while [dot] is given, a red dot at
@@ -237,6 +248,13 @@ private fun TrimBar(
     val currentDot by rememberUpdatedState(dot)
     val currentOnRangeChange by rememberUpdatedState(onRangeChange)
     val currentOnSeek by rememberUpdatedState(onSeek)
+
+    // The waveform grows in from the centre line, sweeping left to right, rather than popping in
+    // when it is ready. Read only while drawing, so the animation redraws the bar and nothing else.
+    val reveal = remember { Animatable(0f) }
+    LaunchedEffect(peaks) {
+        if (peaks != null) reveal.animateTo(1f, tween(REVEAL_MS, easing = EaseOutSoft))
+    }
 
     Canvas(
         Modifier
@@ -278,10 +296,13 @@ private fun TrimBar(
         peaks?.let { slices ->
             val barWidth = width / slices.size * 0.6f
             val minBar = 2.dp.toPx()
+            val shown = reveal.value
             slices.forEachIndexed { i, peak ->
+                val grow = ((shown - REVEAL_SWEEP * i / slices.size) / (1 - REVEAL_SWEEP)).coerceIn(0f, 1f)
+                if (grow == 0f) return@forEachIndexed
                 val ms = (i + 0.5f) / slices.size * duration
-                val half = max(peak * waveHeight, minBar) / 2
-                val color = handleColor.copy(alpha = if (ms in range) 0.75f else 0.2f)
+                val half = max(peak * waveHeight, minBar) / 2 * grow
+                val color = handleColor.copy(alpha = (if (ms in range) 0.75f else 0.2f) * grow)
                 val top = Offset(x(ms), waveHeight / 2 - half)
                 val bottom = Offset(x(ms), waveHeight / 2 + half)
                 drawLine(color, top, bottom, barWidth, StrokeCap.Round)
@@ -298,7 +319,7 @@ private fun TrimBar(
         drawCircle(handleColor, HandleRadius.toPx(), at(range.start))
         drawCircle(handleColor, HandleRadius.toPx(), at(range.endInclusive))
         (dragged ?: dot?.invoke())?.let {
-            mark(it, dotColor)
+            drawLine(dotColor, Offset(x(it), 0f), at(it), PlayheadWidth.toPx(), StrokeCap.Round)
             drawCircle(dotColor, DotRadius.toPx(), at(it))
         }
     }
