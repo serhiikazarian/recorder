@@ -112,11 +112,11 @@ private const val ARRIVE_DELAY_MS = 120L
 /** How far above its place a just-saved recording starts its drop. */
 private val ARRIVE_DROP = 56.dp
 
-/** How softly a just-saved recording settles into place (1 = no bounce). */
-private const val ARRIVE_DAMPING = 0.8f
+/** How much a just-saved recording bounces as it lands (1 = none); low enough for two small bounces. */
+private const val ARRIVE_DAMPING = 0.45f
 
-/** How briskly a just-saved recording drops into place; low for a slow, fluid glide. */
-private const val ARRIVE_STIFFNESS = 220f
+/** How briskly a just-saved recording drops and bounces; low for a fluid glide, not a snap. */
+private const val ARRIVE_STIFFNESS = 300f
 
 /** How fast the selected count rolls in and fades in. */
 private const val ROLL_MS = 200
