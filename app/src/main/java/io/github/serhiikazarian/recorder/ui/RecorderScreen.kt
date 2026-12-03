@@ -236,12 +236,8 @@ private fun Panes(
 
 @Composable
 private fun RecordingPane(active: RecState.Active, levels: () -> FloatArray) {
-    Column(
-        Modifier
-            .fillMaxSize()
-            .padding(horizontal = 24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
+    // No side margins: the waveform runs to the edges of the screen and fades into them.
+    Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
         Spacer(Modifier.weight(1f))
         StatusLabel(paused = active.paused)
         Spacer(Modifier.height(4.dp))
@@ -333,7 +329,9 @@ private fun BigTimer(active: RecState.Active) {
     }
     Text(
         text = clock,
-        modifier = Modifier.graphicsLayer { alpha = breathe },
+        modifier = Modifier
+            .padding(horizontal = 24.dp)
+            .graphicsLayer { alpha = breathe },
         color = MaterialTheme.colorScheme.onSurface,
         fontSize = size,
         fontWeight = FontWeight.SemiBold,

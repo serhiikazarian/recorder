@@ -15,14 +15,24 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.unit.dp
 import kotlin.math.max
+import kotlin.math.min
 import kotlinx.coroutines.flow.collectLatest
 
 /** How often the recording service adds a new level (RecordingService.LEVEL_INTERVAL_MS). */
 private const val LEVEL_STEP_MS = 60
 
+/** Where the newest bar stands, in from the right edge. */
+private val NewestInset = 12.dp
+
+/** How wide the strip fades out into its left and right edges. */
+private val LeftFade = 72.dp
+private val RightFade = 32.dp
+
 /**
  * Input level over the last few seconds, newest on the right, fading out to the left.
- * Slots with no data yet are drawn as dots so the strip never looks empty.
+ * Slots with no data yet are drawn as dots so the strip never looks empty. Both ends dissolve
+ * into the edges rather than stopping short: new bars emerge from the right, old ones fade away
+ * on the left.
  *
  * Each new level arrives every 60 ms; instead of jumping one bar to the left, the strip
  * glides there over that time, and the newest bar grows up from the centre line.
@@ -53,11 +63,13 @@ fun Waveform(levels: () -> FloatArray, color: Color, modifier: Modifier = Modifi
         val levels = levels()
         val bar = 4.dp.toPx()
         val step = bar + 4.dp.toPx()
-        val count = (size.width / step).toInt()
-        if (count <= 0) return@Canvas
+        val right = size.width - NewestInset.toPx()
+        if (right <= 0f) return@Canvas
+        val count = (right / step).toInt() + 1
         val shift = glide.value
         val midY = size.height / 2
-        val right = size.width - (size.width - (count - 1) * step) / 2
+        val leftFade = LeftFade.toPx()
+        val rightFade = RightFade.toPx()
         for (i in 0..count) {
             val index = levels.size - 1 - i
             val level = if (index >= 0) levels[index] else 0f
@@ -69,9 +81,10 @@ fun Waveform(levels: () -> FloatArray, color: Color, modifier: Modifier = Modifi
             // The extra bar beyond the left edge only exists while gliding out of view.
             if (i == count && shift == 0f) continue
             val t = (slot / count).coerceIn(0f, 1f)
-            val fade = 1f - t * t * 0.85f
+            val age = 1f - t * t * 0.85f
+            val edge = smoothstep(min(x / leftFade, (size.width - x) / rightFade))
             drawLine(
-                color = color.copy(alpha = color.alpha * fade * if (index >= 0) 1f else 0.35f),
+                color = color.copy(alpha = color.alpha * age * edge * if (index >= 0) 1f else 0.35f),
                 start = Offset(x, midY - height / 2),
                 end = Offset(x, midY + height / 2),
                 strokeWidth = bar,
@@ -79,4 +92,10 @@ fun Waveform(levels: () -> FloatArray, color: Color, modifier: Modifier = Modifi
             )
         }
     }
+}
+
+/** 0 below 0 and 1 above 1, easing smoothly in between. */
+private fun smoothstep(t: Float): Float {
+    val c = t.coerceIn(0f, 1f)
+    return c * c * (3 - 2 * c)
 }
