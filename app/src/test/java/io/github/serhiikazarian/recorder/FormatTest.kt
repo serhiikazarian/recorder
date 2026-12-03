@@ -18,6 +18,8 @@ class FormatTest {
         assertEquals("10:00:07", formatClock(36_007_000))
         assertEquals("100:00:00", formatClock(360_000_000))
         assertEquals("1:02:42", formatClock(3_762_999))
+        // The big timer shows whole seconds only (1.41): no tenths after them.
+        assertEquals("00:42", formatClock(42_999))
     }
 
     @Test

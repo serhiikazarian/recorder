@@ -59,6 +59,15 @@ the key, the build falls back to the local debug key and prints a warning.
 Ready-to-install APKs are on the [Releases page](https://github.com/serhiikazarian/recorder/releases).
 GitHub Actions builds and publishes them (see "Making a release" in [SIGNING.md](SIGNING.md)).
 
+## Tests
+
+```bash
+./gradlew testDebugUnitTest
+```
+
+Every change comes with quick tests for what it changes, in `app/src/test`. They run on every
+push and before every release, so a failing test stops a release from going out.
+
 ## Checking the look without a phone
 
 ```bash

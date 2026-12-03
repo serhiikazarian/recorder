@@ -142,7 +142,7 @@ internal fun LibraryPane(
         if (recordings == null) return@LaunchedEffect
         val ids = recordings.mapTo(HashSet()) { it.id }
         if (!ids.containsAll(selected)) selected = selected.filterTo(HashSet()) { it in ids }
-        if (leaving.keys.any { it in ids }) leaving = leaving.filterKeys { it !in ids }
+        if (leaving.keys.any { it in ids }) leaving = leaving.stillLeaving(ids)
     }
     BackHandler(enabled = selecting) { selected = emptySet() }
 
@@ -247,6 +247,9 @@ internal fun LibraryPane(
         )
     }
 }
+
+/** Rows held for deleted recordings, less any still [listed]: deleting those failed, so they let go. */
+internal fun <T> Map<Long, T>.stillLeaving(listed: Set<Long>): Map<Long, T> = filterKeys { it !in listed }
 
 /** The open [dialog], about recordings in [list]; nothing if they have gone meanwhile. */
 @Composable
