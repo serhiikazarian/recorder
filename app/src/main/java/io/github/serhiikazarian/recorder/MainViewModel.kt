@@ -28,6 +28,7 @@ class MainViewModel(private val app: Application) : AndroidViewModel(app) {
         private set
 
     val player = Player(app)
+    private val sounds = Sounds(app)
 
     private var refreshJob: Job? = null
     private var preloadJob: Job? = null
@@ -139,6 +140,8 @@ class MainViewModel(private val app: Application) : AndroidViewModel(app) {
                 recordings.count { !Recordings.delete(app, it.uri) }
             }
             if (failed > 0) Recorder.notify(app, R.string.error_delete)
+            // In time with the rows leaving, which they do on the refresh below.
+            if (failed < recordings.size) sounds.whoosh()
             refresh()
         }
     }
@@ -217,6 +220,7 @@ class MainViewModel(private val app: Application) : AndroidViewModel(app) {
     override fun onCleared() {
         app.contentResolver.unregisterContentObserver(observer)
         player.close()
+        sounds.release()
     }
 
     private companion object {
