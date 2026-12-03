@@ -1,5 +1,6 @@
 package io.github.serhiikazarian.recorder.ui
 
+import android.content.ContentUris
 import android.content.res.Configuration
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -254,6 +255,7 @@ fun RecorderScreen(
     initialSelection: Set<Long> = emptySet(),
 ) {
     val active = state as? RecState.Active
+    val arrival = rememberArrival(active)
     val countdown = rememberCountdown(
         recording = active != null,
         onTick = actions.countdownTick,
@@ -268,6 +270,7 @@ fun RecorderScreen(
             snackbar = snackbar,
             actions = actions,
             background = background,
+            arrival = arrival,
             initialSelection = initialSelection,
             countdown = countdown,
             modifier = modifier,
@@ -292,6 +295,18 @@ fun RecorderScreen(
     }
 }
 
+/** Follows the recording being written; once it stops, it is the one to drop into the list. */
+@Composable
+private fun rememberArrival(active: RecState.Active?): Arrival {
+    val arrival = remember { Arrival() }
+    val writing = active?.uri?.let { runCatching { ContentUris.parseId(it) }.getOrNull() }
+    var last by remember { mutableStateOf<Long?>(null) }
+    LaunchedEffect(writing) {
+        if (writing == null) arrival.id = last else last = writing
+    }
+    return arrival
+}
+
 /** The library or the recording in progress, with the countdown and messages on top. */
 @Composable
 private fun Panes(
@@ -302,6 +317,7 @@ private fun Panes(
     snackbar: SnackbarHostState,
     actions: RecorderActions,
     background: BackgroundStatus,
+    arrival: Arrival,
     initialSelection: Set<Long>,
     countdown: Countdown,
     modifier: Modifier = Modifier,
@@ -323,7 +339,7 @@ private fun Panes(
             if (shown != null) {
                 RecordingPane(shown, levels)
             } else {
-                LibraryPane(recordings, playback, background, actions, initialSelection)
+                LibraryPane(recordings, playback, background, actions, arrival, initialSelection)
             }
         }
         CountdownOverlay(countdown)

@@ -5,6 +5,8 @@ import android.text.format.DateUtils
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.animateFloatAsState
@@ -41,6 +43,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -103,6 +106,18 @@ private const val ITEM_DAMPING = 0.85f
 /** How fast a removed recording fades out of the list. */
 private const val ITEM_FADE_OUT_MS = 180
 
+/** How long a just-saved recording waits, so the list has faded in before it drops into place. */
+private const val ARRIVE_DELAY_MS = 120L
+
+/** How far above its place a just-saved recording starts its drop. */
+private val ARRIVE_DROP = 56.dp
+
+/** How softly a just-saved recording settles into place (1 = no bounce). */
+private const val ARRIVE_DAMPING = 0.8f
+
+/** How briskly a just-saved recording drops into place; low for a slow, fluid glide. */
+private const val ARRIVE_STIFFNESS = 220f
+
 /** How fast the selected count rolls in and fades in. */
 private const val ROLL_MS = 200
 
@@ -146,27 +161,32 @@ private val DialogSaver = Saver<ListDialog?, LongArray>(
     },
 )
 
+/** The recording just saved, which drops into the list once; null when there is none. */
+@Stable
+internal class Arrival {
+    var id by mutableStateOf<Long?>(null)
+}
+
 @Composable
 internal fun LibraryPane(
     recordings: List<Recording>?,
     playback: PlaybackUi,
     setup: BackgroundStatus,
     actions: RecorderActions,
+    arrival: Arrival = remember { Arrival() },
     initialSelection: Set<Long> = emptySet(),
 ) {
     var dialog by rememberSaveable(stateSaver = DialogSaver) { mutableStateOf<ListDialog?>(null) }
     // Long-pressing a recording starts selection mode; it ends when nothing is selected.
     var selected by rememberSaveable(stateSaver = IdsSaver) { mutableStateOf(initialSelection) }
-    // The playing recording, once deleted, keeps its open row as it was, so it leaves the list in
-    // one move instead of first folding up when the player lets go of it. Kept only while it is
-    // still listed, i.e. if deleting it failed; a row on its way out must never see it change.
+    // A deleted playing recording keeps its open row, so it leaves in one move instead of folding up
+    // first. Kept only while still listed (the delete failed); a leaving row must never change.
     var leaving by remember { mutableStateOf(emptyMap<Long, PlaybackUi>()) }
     val selecting = selected.isNotEmpty()
     val list = recordings.orEmpty()
     val haptics = LocalHapticFeedback.current
 
-    // A recording deleted or renamed away elsewhere drops out of the selection, and one whose
-    // deletion failed lets go of its held row.
+    // A recording deleted or renamed elsewhere leaves the selection; a failed delete frees its row.
     LaunchedEffect(recordings) {
         if (recordings == null) return@LaunchedEffect
         val ids = recordings.mapTo(HashSet()) { it.id }
@@ -185,6 +205,7 @@ internal fun LibraryPane(
             selected = selected,
             setup = setup,
             actions = actions,
+            arrival = arrival,
             onToggle = { id -> selected = if (id in selected) selected - id else selected + id },
             onDialog = { dialog = it },
             modifier = selectionBack.modifier,
@@ -227,6 +248,7 @@ private fun RecordingList(
     selected: Set<Long>,
     setup: BackgroundStatus,
     actions: RecorderActions,
+    arrival: Arrival,
     onToggle: (Long) -> Unit,
     onDialog: (ListDialog) -> Unit,
     modifier: Modifier,
@@ -261,6 +283,7 @@ private fun RecordingList(
                 DayHeader(day, today, first = index == 0, modifier = listItem())
             }
             items(group, key = { it.id }) { recording ->
+                val drop = rememberDropIn(recording.id == arrival.id) { arrival.id = null }
                 RecordingCard(
                     recording = recording,
                     playback = playback.takeIf { it.id == recording.id } ?: leaving[recording.id],
@@ -277,7 +300,7 @@ private fun RecordingList(
                     onRename = { onDialog(ListDialog.Rename(recording.id)) },
                     onTrim = { onDialog(ListDialog.Trim(recording.id)) },
                     onDelete = { onDialog(ListDialog.Delete(setOf(recording.id))) },
-                    modifier = listItem(),
+                    modifier = listItem().dropIn(drop),
                 )
             }
         }
@@ -421,6 +444,38 @@ private fun LazyItemScope.listItem(): Modifier = Modifier.animateItem(
     ),
     fadeOutSpec = tween(ITEM_FADE_OUT_MS),
 )
+
+/**
+ * 0 for the just-saved recording, gliding to 1 once the list is in view; 1 for every other card.
+ * [onSettled] runs once it has landed. With less motion asked for, it is simply there.
+ */
+@Composable
+private fun rememberDropIn(arriving: Boolean, onSettled: () -> Unit): Animatable<Float, AnimationVector1D> {
+    val progress = remember { Animatable(if (arriving) 0f else 1f) }
+    val still = reduceMotion()
+    LaunchedEffect(arriving) {
+        if (!arriving) return@LaunchedEffect
+        try {
+            if (still) {
+                progress.snapTo(1f)
+            } else {
+                progress.snapTo(0f)
+                delay(ARRIVE_DELAY_MS)
+                progress.animateTo(1f, spring(dampingRatio = ARRIVE_DAMPING, stiffness = ARRIVE_STIFFNESS))
+            }
+        } finally {
+            onSettled()
+        }
+    }
+    return progress
+}
+
+/** The card drops down from above into its place as [progress] goes from 0 to 1, fading in on the way. */
+private fun Modifier.dropIn(progress: Animatable<Float, AnimationVector1D>): Modifier = graphicsLayer {
+    val p = progress.value
+    translationY = -(1f - p) * ARRIVE_DROP.toPx()
+    alpha = p.coerceIn(0f, 1f)
+}
 
 /** A quiet label above each day's recordings: "Today", "Yesterday", "2 December". */
 @Composable
