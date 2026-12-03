@@ -483,12 +483,15 @@ private fun RoundAction(icon: Int, label: String, onClick: () -> Unit) {
 fun ShutterButton(recording: Boolean, onClick: () -> Unit, onLongClick: (() -> Unit)? = null, size: Dp = 96.dp) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
-    // A little bounce on release; the disc folds into the square with a soft overshoot.
+    // Pressed, the button swells a little on a quick spring and settles back with a faint bounce.
+    // It is drawn larger, not laid out larger, so nothing around it moves.
+    val still = reduceMotion()
     val scale by animateFloatAsState(
-        if (pressed) 0.92f else 1f,
-        spring(dampingRatio = 0.5f, stiffness = 600f),
+        if (pressed && !still) 1.05f else 1f,
+        spring(dampingRatio = 0.45f, stiffness = 700f),
         label = "press",
     )
+    // The disc folds into the square with a soft overshoot.
     val morph = spring<Dp>(dampingRatio = 0.62f, stiffness = 380f)
     val inner by animateDpAsState(if (recording) size * 0.36f else size * 0.8f, morph, label = "inner")
     val corner by animateDpAsState(if (recording) size * 0.09f else size * 0.4f, morph, label = "corner")

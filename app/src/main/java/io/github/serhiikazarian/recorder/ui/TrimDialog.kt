@@ -26,7 +26,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -41,6 +43,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -57,6 +60,7 @@ import io.github.serhiikazarian.recorder.Recording
 import io.github.serhiikazarian.recorder.Waveforms
 import io.github.serhiikazarian.recorder.formatClock
 import kotlin.math.abs
+import kotlin.math.exp
 import kotlin.math.max
 import kotlin.math.min
 import kotlinx.coroutines.CancellationException
@@ -249,11 +253,19 @@ private const val REVEAL_MS = 520
 /** The share of that time the sweep takes from the first bar to the last; each bar grows in the rest. */
 private const val REVEAL_SWEEP = 0.45f
 
+/** How far either side of a dragged dot the bars stir. */
+private val RippleReach = 16.dp
+
+/** How much the loudest bar right under a dragged dot grows, and how far it turns the dot's red. */
+private const val RIPPLE_LIFT = 0.16f
+private const val RIPPLE_TINT = 0.6f
+
 /**
  * A waveform over a bar with a start and an end handle and, while [dot] is given, a red dot at
  * the playback position. Lines down from the handles and the dot show where they fall in the sound,
  * and while playback is paused, or the dot is dragged, a flag on the dot's line shows its time.
- * The waveform is bright between the handles and faint where it will be cut away.
+ * The waveform is bright between the handles and faint where it will be cut away. While the dot
+ * is dragged, the bars around it lift and warm to red, each as much as it is loud.
  * A touch takes whichever of the three is nearest (see [gripAt]) and drags it; a dragged dot
  * seeks where it is let go.
  */
@@ -281,8 +293,17 @@ private fun TrimBar(
     )
     val measurer = rememberTextMeasurer()
     var dragged by remember { mutableStateOf<Float?>(null) }
-    // Read only while drawing, like the dot, so the flag fades without recomposing anything.
-    val flag by animateFloatAsState(if (showTime || dragged != null) 1f else 0f, tween(160), label = "flag")
+    val dragging by remember { derivedStateOf { dragged != null } }
+    // Where the ripple was last centred, so it can fade out in place after the finger lets go.
+    var rippleMs by remember { mutableFloatStateOf(0f) }
+    // Both read only while drawing, like the dot, so they fade without recomposing anything.
+    val flag by animateFloatAsState(if (showTime || dragging) 1f else 0f, tween(160), label = "flag")
+    val still = reduceMotion()
+    val ripple by animateFloatAsState(
+        if (dragging && !still) 1f else 0f,
+        tween(if (dragging) 180 else 420, easing = EaseOutSoft),
+        label = "ripple",
+    )
     // The gesture below outlives recompositions, so it reads the latest of these.
     val currentRange by rememberUpdatedState(range)
     val currentDot by rememberUpdatedState(dot)
@@ -310,7 +331,9 @@ private fun TrimBar(
                     fun moveTo(ms: Float) {
                         val now = currentRange
                         if (grip == Grip.Dot) {
-                            dragged = ms.coerceIn(now.start, now.endInclusive)
+                            val at = ms.coerceIn(now.start, now.endInclusive)
+                            dragged = at
+                            rippleMs = at
                         } else {
                             currentOnRangeChange(moveHandle(grip, ms, now, duration))
                         }
@@ -339,12 +362,24 @@ private fun TrimBar(
             val barWidth = width / slices.size * 0.6f
             val minBar = 2.dp.toPx()
             val shown = reveal.value
+            val stir = ripple
+            val rippleX = x(rippleMs)
+            val reach = RippleReach.toPx()
+            val tallest = waveHeight / 2 + 3.dp.toPx()
             slices.forEachIndexed { i, peak ->
                 val grow = ((shown - REVEAL_SWEEP * i / slices.size) / (1 - REVEAL_SWEEP)).coerceIn(0f, 1f)
                 if (grow == 0f) return@forEachIndexed
                 val ms = (i + 0.5f) / slices.size * duration
-                val half = max(peak * waveHeight, minBar) / 2 * grow
-                val color = handleColor.copy(alpha = (if (ms in range) 0.75f else 0.2f) * grow)
+                // Near the dragged dot, loud bars stir and quiet ones barely move; the cut-away part stays still.
+                val near = if (stir > 0f && ms in range) {
+                    val d = (x(ms) - rippleX) / reach
+                    exp(-d * d) * stir * peak
+                } else {
+                    0f
+                }
+                val half = min(max(peak * waveHeight, minBar) / 2 * grow * (1 + RIPPLE_LIFT * near), tallest)
+                val base = handleColor.copy(alpha = (if (ms in range) 0.75f else 0.2f) * grow)
+                val color = if (near > 0f) lerp(base, dotColor, RIPPLE_TINT * near) else base
                 val top = Offset(x(ms), waveMiddle - half)
                 val bottom = Offset(x(ms), waveMiddle + half)
                 drawLine(color, top, bottom, barWidth, StrokeCap.Round)
