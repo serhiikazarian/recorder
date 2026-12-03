@@ -1,6 +1,7 @@
 package io.github.serhiikazarian.recorder.ui
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -35,19 +36,25 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.serhiikazarian.recorder.R
 import io.github.serhiikazarian.recorder.Recording
+import io.github.serhiikazarian.recorder.formatClock
 import io.github.serhiikazarian.recorder.readPeaks
 import kotlin.math.abs
 import kotlin.math.max
@@ -136,6 +143,7 @@ internal fun TrimDialog(recording: Recording, playback: PlaybackUi, actions: Rec
                     onRangeChange = { range = it },
                     peaks = peaks,
                     dot = if (opened) ({ playback.positionMs().toFloat() }) else null,
+                    showTime = opened && !previewing,
                     onSeek = actions.seek,
                 )
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -215,6 +223,11 @@ private val TrackHeight = 6.dp
 /** The line down from the playback dot: bolder than the handles' lines, so it reads at a glance. */
 private val PlayheadWidth = 3.dp
 
+/** The flag at the top of the playback line that shows its time, and the room kept for it. */
+private val FlagHeight = 20.dp
+private val FlagPadding = 7.dp
+private val FlagSpace = FlagHeight + 4.dp
+
 /** How long the waveform takes to grow in once it has been read. */
 private const val REVEAL_MS = 520
 
@@ -223,7 +236,8 @@ private const val REVEAL_SWEEP = 0.45f
 
 /**
  * A waveform over a bar with a start and an end handle and, while [dot] is given, a red dot at
- * the playback position. Lines down from the handles and the dot show where they fall in the sound.
+ * the playback position. Lines down from the handles and the dot show where they fall in the sound,
+ * and while playback is paused, or the dot is dragged, a flag on the dot's line shows its time.
  * The waveform is bright between the handles and faint where it will be cut away.
  * A touch takes whichever of the three is nearest (see [gripAt]) and drags it; a dragged dot
  * seeks where it is let go.
@@ -237,12 +251,23 @@ private fun TrimBar(
     peaks: FloatArray?,
     /** The playback position in ms; read while drawing, so its movement redraws only the bar. */
     dot: (() -> Float)?,
+    /** Whether a flag on the dot's line shows its time; it also shows while the dot is dragged. */
+    showTime: Boolean,
     onSeek: (Long) -> Unit,
 ) {
     val handleColor = MaterialTheme.colorScheme.onSurface
     val trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
     val dotColor = MaterialTheme.colorScheme.primary
+    val flagText = TextStyle(
+        color = MaterialTheme.colorScheme.onPrimary,
+        fontSize = 12.sp,
+        fontWeight = FontWeight.SemiBold,
+        fontFeatureSettings = "tnum",
+    )
+    val measurer = rememberTextMeasurer()
     var dragged by remember { mutableStateOf<Float?>(null) }
+    // Read only while drawing, like the dot, so the flag fades without recomposing anything.
+    val flag by animateFloatAsState(if (showTime || dragged != null) 1f else 0f, tween(160), label = "flag")
     // The gesture below outlives recompositions, so it reads the latest of these.
     val currentRange by rememberUpdatedState(range)
     val currentDot by rememberUpdatedState(dot)
@@ -259,7 +284,7 @@ private fun TrimBar(
     Canvas(
         Modifier
             .fillMaxWidth()
-            .height(104.dp)
+            .height(104.dp + FlagSpace)
             .pointerInput(duration) {
                 val inset = HandleRadius.toPx()
                 fun msAt(x: Float) = ((x - inset) / (size.width - 2 * inset) * duration).coerceIn(0f, duration)
@@ -289,7 +314,9 @@ private fun TrimBar(
         val inset = HandleRadius.toPx()
         val width = size.width - 2 * inset
         val trackY = size.height - inset
-        val waveHeight = trackY - inset - 8.dp.toPx()
+        val waveTop = FlagSpace.toPx()
+        val waveHeight = trackY - waveTop - inset - 8.dp.toPx()
+        val waveMiddle = waveTop + waveHeight / 2
         fun x(ms: Float) = inset + ms / duration * width
         fun at(ms: Float) = Offset(x(ms), trackY)
 
@@ -303,13 +330,13 @@ private fun TrimBar(
                 val ms = (i + 0.5f) / slices.size * duration
                 val half = max(peak * waveHeight, minBar) / 2 * grow
                 val color = handleColor.copy(alpha = (if (ms in range) 0.75f else 0.2f) * grow)
-                val top = Offset(x(ms), waveHeight / 2 - half)
-                val bottom = Offset(x(ms), waveHeight / 2 + half)
+                val top = Offset(x(ms), waveMiddle - half)
+                val bottom = Offset(x(ms), waveMiddle + half)
                 drawLine(color, top, bottom, barWidth, StrokeCap.Round)
             }
         }
         val marker = 1.5.dp.toPx()
-        fun mark(ms: Float, color: Color) = drawLine(color, Offset(x(ms), 0f), at(ms), marker)
+        fun mark(ms: Float, color: Color) = drawLine(color, Offset(x(ms), waveTop), at(ms), marker)
         mark(range.start, handleColor)
         mark(range.endInclusive, handleColor)
 
@@ -319,8 +346,20 @@ private fun TrimBar(
         drawCircle(handleColor, HandleRadius.toPx(), at(range.start))
         drawCircle(handleColor, HandleRadius.toPx(), at(range.endInclusive))
         (dragged ?: dot?.invoke())?.let {
-            drawLine(dotColor, Offset(x(it), 0f), at(it), PlayheadWidth.toPx(), StrokeCap.Round)
+            drawLine(dotColor, Offset(x(it), waveTop), at(it), PlayheadWidth.toPx(), StrokeCap.Round)
             drawCircle(dotColor, DotRadius.toPx(), at(it))
+            if (flag > 0f) {
+                // A rounded tag above the line, kept inside the bar at either end.
+                val text = measurer.measure(formatClock(it.toLong()), flagText)
+                val height = FlagHeight.toPx()
+                val padding = FlagPadding.toPx()
+                val flagWidth = text.size.width + 2 * padding
+                val left = (x(it) - flagWidth / 2).coerceIn(0f, size.width - flagWidth)
+                val color = dotColor.copy(alpha = flag)
+                drawLine(color, Offset(x(it), height), Offset(x(it), waveTop), PlayheadWidth.toPx())
+                drawRoundRect(color, Offset(left, 0f), Size(flagWidth, height), CornerRadius(height / 2))
+                drawText(text, topLeft = Offset(left + padding, (height - text.size.height) / 2), alpha = flag)
+            }
         }
     }
 }
