@@ -386,32 +386,7 @@ private fun ControlBar(active: RecState.Active?, countdown: Countdown, actions: 
             )
         }
     }
-    if (vertical) {
-        // Laid out as the row looks with the phone turned to the left: pause above, discard below.
-        Column(
-            Modifier
-                .fillMaxHeight()
-                .padding(start = 12.dp, end = 26.dp),
-            verticalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterVertically),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            pauseSlot()
-            shutter()
-            discardSlot()
-        }
-    } else {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(top = 12.dp, bottom = 26.dp),
-            horizontalArrangement = Arrangement.spacedBy(30.dp, Alignment.CenterHorizontally),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            discardSlot()
-            shutter()
-            pauseSlot()
-        }
-    }
+    ControlLayout(vertical, discardSlot, shutter, pauseSlot)
     if (confirmDiscard) {
         ConfirmDialog(
             title = stringResource(R.string.discard_title),
@@ -423,6 +398,42 @@ private fun ControlBar(active: RecState.Active?, countdown: Countdown, actions: 
             },
             onDismiss = { confirmDiscard = false },
         )
+    }
+}
+
+/** The three controls in a row under the screen, or, [vertical], in a column at its side. */
+@Composable
+private fun ControlLayout(
+    vertical: Boolean,
+    discard: @Composable () -> Unit,
+    shutter: @Composable () -> Unit,
+    pause: @Composable () -> Unit,
+) {
+    if (vertical) {
+        // Laid out as the row looks with the phone turned to the left: pause above, discard below.
+        Column(
+            Modifier
+                .fillMaxHeight()
+                .padding(start = 12.dp, end = 26.dp),
+            verticalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterVertically),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            pause()
+            shutter()
+            discard()
+        }
+    } else {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(top = 12.dp, bottom = 26.dp),
+            horizontalArrangement = Arrangement.spacedBy(30.dp, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            discard()
+            shutter()
+            pause()
+        }
     }
 }
 

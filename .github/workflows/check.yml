@@ -1,5 +1,6 @@
-# Compiles Recorder and checks it on every push: unit tests, Android lint, code style and
-# pictures of the screens. Nothing is signed or published here; the Release workflow does that.
+# Compiles Recorder and checks it on every push: unit tests, Android lint, code style, function
+# length and pictures of the screens. On main, a version that has no release yet (its versionName in
+# app/build.gradle.kts, with release-notes/<version>.md) is then published by the Release workflow.
 
 name: Check
 
@@ -10,9 +11,10 @@ on:
 permissions:
   contents: read
 
+# A newer push cancels an older check, except on main, where a release may be on its way out.
 concurrency:
   group: check-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   check:
@@ -20,6 +22,10 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
+
+      # Seconds, without Gradle, so it goes first.
+      - name: No function too long to read in one go
+        run: python3 tools/long-functions.py
 
       - uses: actions/setup-java@v5
         with:
@@ -70,3 +76,11 @@ jobs:
         with:
           name: screenshots
           path: app/src/screenshotTestDebug/reference/
+
+  release:
+    needs: check
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    permissions:
+      contents: write
+    uses: ./.github/workflows/release.yml
+    secrets: inherit

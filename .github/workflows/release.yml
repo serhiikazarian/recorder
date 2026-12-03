@@ -1,26 +1,21 @@
 # Builds the signed Recorder APK and publishes it as a GitHub Release.
 #
-# Two ways to start it:
-#   1. On GitHub: Actions tab > "Release" > "Run workflow". It releases the
-#      version written in app/build.gradle.kts (versionName), as tag v<version>.
-#   2. Push a tag such as v1.2. The tag must match versionName.
+# Runs by itself after the Check workflow passes on main (see check.yml). It publishes the version
+# written in app/build.gradle.kts (versionName) as tag v<version>, but only when that version has
+# no release yet and release-notes/<version>.md exists; any other commit publishes nothing.
+#
+# It can also be started by hand: Actions tab > "Release" > "Run workflow". Run that way, it runs
+# the checks first (unit tests, lint, code style, function length, screen pictures).
 #
 # It needs two repository secrets (Settings > Secrets and variables > Actions):
 #   RECORDER_KEYSTORE_BASE64    the permanent keystore, base64-encoded
 #   RECORDER_KEYSTORE_PASSWORD  its password
 # See SIGNING.md. The key is never stored in the repository.
-#
-# The same checks as every push run first (unit tests, lint, code style, screen pictures);
-# if any fails, nothing is published.
-#
-# Release notes come from release-notes/<version>.md when that file exists,
-# otherwise GitHub writes them from the commit list.
 
 name: Release
 
 on:
-  push:
-    tags: ["v*"]
+  workflow_call:
   workflow_dispatch:
 
 permissions:
@@ -31,13 +26,13 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  release:
+  version:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 5
+    outputs:
+      name: ${{ steps.version.outputs.name }}
     env:
       GH_TOKEN: ${{ github.token }}
-      # SHA-256 of the permanent release certificate (public; see SIGNING.md).
-      EXPECTED_CERT_SHA256: d82a9860a83d17615d88e834e7aaa1da024965ed391eba5604575fa4deee3faf
     steps:
       - uses: actions/checkout@v5
 
@@ -48,18 +43,27 @@ jobs:
           if [ -z "$name" ]; then
             echo "::error::Could not read versionName from app/build.gradle.kts"; exit 1
           fi
-          tag="v$name"
-          if [ "$GITHUB_EVENT_NAME" = "push" ] && [ "$GITHUB_REF_NAME" != "$tag" ]; then
-            echo "::error::Tag $GITHUB_REF_NAME does not match versionName $name in app/build.gradle.kts. Bump the version first."
-            exit 1
+          if gh release view "v$name" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Recorder $name is already released: nothing to publish."; exit 0
           fi
-          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            echo "::error::Release $tag already exists. Bump versionCode and versionName in app/build.gradle.kts for a new release."
-            exit 1
+          if [ ! -f "release-notes/$name.md" ]; then
+            echo "No release-notes/$name.md: nothing to publish."; exit 0
           fi
           echo "name=$name" >> "$GITHUB_OUTPUT"
-          echo "tag=$tag" >> "$GITHUB_OUTPUT"
-          echo "Releasing Recorder $name as $tag"
+          echo "Releasing Recorder $name as v$name"
+
+  release:
+    needs: version
+    if: needs.version.outputs.name != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ needs.version.outputs.name }}
+      # SHA-256 of the permanent release certificate (public; see SIGNING.md).
+      EXPECTED_CERT_SHA256: d82a9860a83d17615d88e834e7aaa1da024965ed391eba5604575fa4deee3faf
+    steps:
+      - uses: actions/checkout@v5
 
       - name: Check the signing secrets are set
         env:
@@ -80,8 +84,12 @@ jobs:
           java-version: 21
           cache: gradle
 
-      - name: Run the unit tests, lint, the style check and the screen pictures
-        run: ./gradlew testDebugUnitTest lintDebug ktlintCheck validateDebugScreenshotTest --no-daemon --stacktrace
+      # After Check, these already passed on this very commit; only a run by hand needs them.
+      - name: Run the unit tests, lint, the style check, function length and the screen pictures
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          ./gradlew testDebugUnitTest lintDebug ktlintCheck validateDebugScreenshotTest --no-daemon --stacktrace
+          python3 tools/long-functions.py
 
       - name: Build the signed APK
         env:
@@ -98,17 +106,13 @@ jobs:
             echo "::error::The APK is not signed with the permanent Recorder key. Check the secrets."
             exit 1
           fi
-          cp "$apk" "Recorder-${{ steps.version.outputs.name }}.apk"
+          cp "$apk" "Recorder-$VERSION.apk"
 
       - name: Publish the release
         run: |
-          name="${{ steps.version.outputs.name }}"
-          tag="${{ steps.version.outputs.tag }}"
-          notes="release-notes/$name.md"
-          if [ -f "$notes" ]; then notes_args=(--notes-file "$notes"); else notes_args=(--generate-notes); fi
-          gh release create "$tag" "Recorder-$name.apk" \
+          gh release create "v$VERSION" "Recorder-$VERSION.apk" \
             --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" \
-            --title "Recorder $name" \
-            "${notes_args[@]}"
-          echo "Published: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$tag"
+            --title "Recorder $VERSION" \
+            --notes-file "release-notes/$VERSION.md"
+          echo "Published: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/v$VERSION"
