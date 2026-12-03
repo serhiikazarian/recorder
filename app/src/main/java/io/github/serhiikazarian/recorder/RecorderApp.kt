@@ -39,7 +39,6 @@ class RecorderApp : Application() {
         appScope.launch {
             interrupted?.let { Recordings.settleInterrupted(this@RecorderApp, it) }
             Recordings.finishInterruptedTrim(this@RecorderApp)
-            Recordings.recoverHidden(this@RecorderApp)
             Updater.clearDownloads(this@RecorderApp)
         }
     }

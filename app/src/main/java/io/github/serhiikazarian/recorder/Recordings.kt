@@ -1,6 +1,5 @@
 package io.github.serhiikazarian.recorder
 
-import android.content.ContentResolver
 import android.content.ContentUris
 import android.content.ContentValues
 import android.content.Context
@@ -69,10 +68,7 @@ object Recordings {
      * Makes a new recording with the same sound as [source], called [name] (or "[name] (1)" and so
      * on when that is taken). It joins the list as the newest. Blocking: call off the main thread.
      */
-    fun copy(context: Context, source: Uri, name: String): Boolean = copyToNew(context, source, name) != null
-
-    /** [copy], giving the new recording's uri, or null if it could not be made. */
-    private fun copyToNew(context: Context, source: Uri, name: String): Uri? {
+    fun copy(context: Context, source: Uri, name: String): Boolean {
         var created: Uri? = null
         return try {
             val uri = insertPending(context, sanitize(name))
@@ -85,11 +81,11 @@ object Recordings {
                 }
             }
             check(publish(context, uri)) { "MediaStore did not finish $uri" }
-            uri
+            true
         } catch (e: Exception) {
             Log.w(TAG, "Could not copy $source", e)
             created?.let { delete(context, it) }
-            null
+            false
         }
     }
 
@@ -247,8 +243,6 @@ object Recordings {
             val uri = Uri.parse(note.uri)
             try {
                 if (cut.length() > 0) copyBack(context, cut, uri)
-                // 1.36 to 1.39 hid the recording while trimming and could leave it hidden (see recoverHidden).
-                publish(context, uri)
                 noteTrimmedLength(context, uri)
             } catch (e: FileNotFoundException) {
                 Log.w(TAG, "The recording an interrupted trim was writing is gone: ${note.uri}", e)
@@ -271,45 +265,6 @@ object Recordings {
             val output = context.contentResolver.openOutputStream(target, "wt")
                 ?: error("Cannot open $target for writing")
             output.use { input.copyTo(it) }
-        }
-    }
-
-    /**
-     * Brings back recordings left hidden. Recorder 1.36 to 1.39 marked a recording unfinished for a
-     * moment after trimming it, so MediaStore would read its new length; when marking it finished
-     * again failed, the trim reported an error and the recording vanished from every app, though its
-     * sound was all there. Each hidden recording in the folder that plays is made visible again; if
-     * MediaStore still refuses, its sound is copied into a new recording of the same name.
-     * The recording being made now, if any, is left alone. Blocking: call off the main thread.
-     */
-    fun recoverHidden(context: Context) {
-        val args = Bundle().apply {
-            putString(ContentResolver.QUERY_ARG_SQL_SELECTION, "${MediaStore.Audio.Media.RELATIVE_PATH} = ?")
-            putStringArray(ContentResolver.QUERY_ARG_SQL_SELECTION_ARGS, arrayOf(FOLDER))
-            putInt(MediaStore.QUERY_ARG_MATCH_PENDING, MediaStore.MATCH_ONLY)
-        }
-        val hidden = try {
-            context.contentResolver.query(collection, arrayOf(MediaStore.Audio.Media._ID), args, null)?.use { c ->
-                buildList<Uri> { while (c.moveToNext()) add(ContentUris.withAppendedId(collection, c.getLong(0))) }
-            }
-        } catch (e: RuntimeException) {
-            Log.w(TAG, "Could not look for hidden recordings", e)
-            null
-        } ?: return
-        for (uri in hidden) {
-            if (uri.toString() == prefs(context).getString(KEY_IN_PROGRESS, null)) continue
-            val playable = try {
-                context.contentResolver.openFileDescriptor(uri, "r")?.use { probeDuration(it.fileDescriptor) > 0 }
-            } catch (e: Exception) {
-                null
-            }
-            if (playable != true) continue // still being written, or never finished: Android clears it
-            Log.w(TAG, "Bringing back a hidden recording: $uri")
-            if (publish(context, uri)) continue
-            val name = displayName(context, uri) ?: continue
-            val copy = copyToNew(context, uri, name) ?: continue
-            delete(context, uri)
-            rename(context, copy, name) // takes back the name, now free, rather than "name (1)"
         }
     }
 
