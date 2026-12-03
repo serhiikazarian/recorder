@@ -1,78 +1,53 @@
 # Recorder
 
-A plain voice recorder for Android (OnePlus 15, ColorOS 17): one big button, a home-screen widget, a list of
-recordings with Loop, Trim, Overdub and Copy. Kotlin and Jetpack Compose, one module (`app`), package
-`io.github.serhiikazarian.recorder`. English and Ukrainian. It goes online only when the user taps Check for updates.
-Current version: `versionName` in `app/build.gradle.kts`. What each version changed: `release-notes/<version>.md` and
-`git log`; open them only when asked why or when, or for a likely regression, and search them (`rg`, `git log -S`).
+Plain voice recorder for Android (OnePlus 15, ColorOS 17): record button, home-screen widget, a list with Loop, Trim,
+Overdub, Copy. Kotlin + Compose, module `app`, package `io.github.serhiikazarian.recorder`, English and Ukrainian.
+Online only for the tapped update check. Version: `versionName` in `app/build.gradle.kts`. History: `release-notes/`,
+`git log`; search them (`rg`, `git log -S`) only for a why/when question or a likely regression.
 
 ## Working with Serj
-- Serj does not code: plain language, short, he/him. Say what changed, what was checked, and what to try on the phone.
-  Report progress as you go.
-- Do just what he asked. Offer any other idea
-  separately. Quote his feedback faithfully, never in words he did not use.
-- A look, sound, behaviour or workflow request that can be read more than one way: ask once, with options, first.
-- Before anything slow, one line on what runs and how long (Check about 5 minutes, a release about 3 more).
-- No pull requests: commit straight to `main`. A push to `main` with a new version publishes it (see Ship).
-- His standing wish: a simple workflow, interactive buttons and automation wherever possible.
-
-## Where things are
-- `Recorder.kt` (recording state, start/stop), `RecordingService.kt` (the foreground service, notification),
-  `BackingTrack.kt` (the overdub's backing), `Player.kt` (listening), `Recordings.kt` (MediaStore: save, rename,
-  copy, delete, trim), `Peaks.kt` and `Waveforms.kt` (reading and caching waveforms), `Updater.kt`, `Sounds.kt`,
-  `RecorderWidget.kt`, `MainActivity.kt`, `MainViewModel.kt`.
-- `ui/`: `RecorderScreen.kt` (timer, waveform, controls), `Library.kt` (the list, selection, dialogs),
-  `RecordingCard.kt`, `TrimDialog.kt`, `Dialogs.kt` (`AppDialog` wraps every dialog), `Countdown.kt`, `BackPreview.kt`.
-- `app/src/test`: unit tests. `app/src/screenshotTest`: the screens, pictured in
-  `app/src/screenshotTestDebug/reference`.
-- `tools/long-functions.py`: the function length check. `SIGNING.md`: the release key.
+- He does not code: plain, short, he/him. Report progress; at the end say what changed, what was checked and what to
+  try on the phone. Before anything slow, say what runs and how long (Check ~5 min, a release ~3 more).
+- Do just what he asked; offer other ideas separately. Quote his feedback faithfully, never in words he did not use.
+- A look, sound, behaviour or workflow request open to more than one reading: ask once, with options, first.
+- He wants a simple workflow, interactive buttons and automation wherever possible.
 
 ## Code
-- Find with `rg -n "name" app/src` and read around the hit; never open the reference pictures, `res/raw` sounds or
-  build output. Targeted edits in the file that owns the behaviour.
-- Name numbers: tuning values are named constants at the top of their file, each with a one-line comment.
-- Never retype shared values: colours come from `MaterialTheme.colorScheme` or `RecordRed` (`ui/Theme.kt`), easing
-  from `ui/Motion.kt` (`EaseOutSoft`). Decorative motion (a swell, a ripple, a glide) is off under `reduceMotion()`.
-- Every word on screen is a string resource, in both `values/` and `values-uk/`.
-- A refactor changes no behaviour: the screen pictures must stay the same.
+- Find with `rg -n "name" app/src`, read around the hit; skip reference pictures, `res/raw` and build output. Edit the
+  file that owns the behaviour: `Recorder` (state), `RecordingService` (service, notification), `BackingTrack`
+  (overdub), `Player`, `Recordings` (MediaStore: save, rename, copy, delete, trim), `Peaks`/`Waveforms`, `Updater`,
+  `Sounds`, `RecorderWidget`; `ui/`: `RecorderScreen`, `Library`, `RecordingCard`, `TrimDialog`, `Dialogs`,
+  `Countdown`, `BackPreview`. Release key: `SIGNING.md`.
+- Tuning numbers are named constants at the top of their file, with a one-line comment. Never retype shared values:
+  colours from `MaterialTheme.colorScheme` or `RecordRed`, easing from `ui/Motion.kt`. Decorative motion is off under
+  `reduceMotion()`. Every word on screen is a string in both `values/` and `values-uk/`.
+- No function of 68+ lines (`python3 tools/long-functions.py [N]`): split by meaning. ktlint `android_studio`, 120
+  columns; a local `fun` needs a blank line before and after. A refactor leaves the screen pictures unchanged.
+- Tests stay lean: the original suite plus `LessonsTest`. Add one only when Serj asks.
 
-## Checks (CI only)
-- Cloud threads have no Android SDK, so nothing builds here: GitHub Actions is the only build. Every push runs
-  `.github/workflows/check.yml`: function length, unit tests, Android lint, a debug build, ktlint, screen pictures.
-- Code style: ktlint `android_studio`, 120 columns (`.editorconfig`). A style failure leaves `ktlint-fix.patch` in the
-  run's artifacts. A local `fun` inside a function needs a blank line before and after it.
-- No function of 68 lines or more (`python3 tools/long-functions.py`; `... 20` lists the 20 longest). Split by meaning:
-  a layout, a drawing step, a gesture, a dialog.
-- A changed screen fails the pictures check. After Serj's yes to the new look, refresh the references with
-  `./gradlew updateDebugScreenshotTest`.
-- This container cannot download CI artifacts (blob storage is blocked). To get files out of a run, add a temporary
-  step that prints them as base64 into the log, read it with `gh api .../actions/jobs/{id}/logs`, then remove the step.
-- Unit tests stay lean: the original suite plus `LessonsTest`. Keep them passing; add a test only when Serj asks.
-- Wait for a run in the background; never poll it in a loop.
-
-## Ship
-- Every change Serj should get is a new version: bump `versionCode` (+1) and `versionName` (+0.01 unless he names
-  one) in `app/build.gradle.kts`, and add `release-notes/<version>.md` in the same form as the last one (What's new,
-  Installing). Commit subject: `<version>: <what changed>`.
-- Push to `main`. Check runs once; when it passes and the version has no release yet, it publishes `v<version>` with
-  `Recorder-<version>.apk` by itself (`release.yml`). Give Serj the release link; he installs from ⋮ > Check for
-  updates.
-- A failed Check publishes nothing: fix it in the next commit. A version already released is never published again,
-  so a follow-up fix gets the next version.
-- For a large or risky change, push the work branch first and let Check pass there before pushing `main`.
-- Never force-push `main`. To undo a version: `git revert`, then ship it as the next version.
-- Update this file once, at the end of a task, and only when a rule, a file or a step changed.
+## Check and ship
+- No Android SDK here: CI is the only build. Every push runs `check.yml` (function length, unit tests, lint, debug
+  build, ktlint, screen pictures). Wait for it in the background; never poll in a loop.
+- A changed screen fails the pictures check: after Serj's yes, refresh them (`./gradlew updateDebugScreenshotTest`).
+  CI artifacts can't be downloaded here: print files as base64 in a temporary step, read them with
+  `gh api .../actions/jobs/{id}/logs`, then remove the step.
+- No pull requests: commit to `main`. Each change Serj should get is a new version: `versionCode` +1, `versionName`
+  +0.01 unless he names one, `release-notes/<version>.md` shaped like the last; subject `<version>: <what changed>`.
+- When Check passes on `main` for a version not yet released, `release.yml` publishes `v<version>` with its APK. Give
+  Serj the link; he installs from ⋮ > Check for updates. A failed Check publishes nothing; a released version never
+  publishes again, so a follow-up fix gets the next one.
+- Large or risky change: let Check pass on the work branch first. Never force-push `main`; undo with `git revert` and
+  a new version. Update this file once, at the end of a task, if a rule, file or step changed.
 
 ## Rules that bite
-- Never set `IS_PENDING` on a recording that is already saved: only `insertPending` marks a new file unfinished
-  (1.40 lost every trimmed recording this way). `LessonsTest` guards it.
-- Never seek `MediaExtractor` to step through a file for progress; `advance()` (1.38: the waveform never finished).
-- Trim writes a spare file and a note first (`TrimNote`), so a trim cut short by a crash is finished on the next start.
-- Hidden overlays must leave composition (`AnimatedVisibility`): an invisible clickable one swallows touches (1.31).
-- `BackPreview.Follow()` must be composed inside the dialog's window; every dialog goes through `AppDialog`.
-- UI sounds are mastered very quiet (about -24 dBFS), play only in normal ringer mode, never while recording.
-- Updates only when tapped: no automatic or daily check.
-- Notification: no timer or animation in the ColorOS pill (it ignores them); a static icon. While paused it shows the
-  time.
-- The widget starts recording through `PendingIntent.getForegroundService`, so the launcher plays no animation.
-- The screenshot renderer cannot draw the widget (its taps), so the widget has no picture.
+- Only `insertPending` sets `IS_PENDING`, on a new file. Setting it on a saved recording lost every trim in 1.40;
+  `LessonsTest` guards it.
+- Step through audio with `MediaExtractor.advance()`, never seek (1.38: the waveform never finished).
+- Trim writes a spare file and a `TrimNote` first, so a crash mid-trim is finished on the next start.
+- Hidden overlays leave composition (`AnimatedVisibility`): an invisible clickable one swallows touches (1.31).
+- `BackPreview.Follow()` must be composed inside the dialog window, so every dialog goes through `AppDialog`.
+- UI sounds: about -24 dBFS, normal ringer mode only, never while recording.
+- Updates only on tap, never automatic.
+- Notification: static icon, no timer or animation (ColorOS ignores them); paused shows the time.
+- The widget records via `PendingIntent.getForegroundService` (no launcher animation). It has no screen picture: the
+  renderer can't draw its taps.
