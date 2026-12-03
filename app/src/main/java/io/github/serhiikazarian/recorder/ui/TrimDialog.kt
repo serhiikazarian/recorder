@@ -296,9 +296,6 @@ private const val REVEAL_MS = 520
 /** The share of that time the sweep takes from the first bar to the last; each bar grows in the rest. */
 private const val REVEAL_SWEEP = 0.45f
 
-/** How close to the shortest length the handles count as closed in, for the tick (float rounding). */
-private const val SNAP_SLACK_MS = 1f
-
 /** How long the playback dot takes to glide back onto a handle that was moved past it. */
 private const val RETURN_MS = 280
 
@@ -378,7 +375,7 @@ private fun TrimBar(
                         dragged?.let { currentOnSeek(it.toLong()) }
                         dragged = null
                         if (grip != Grip.Dot) {
-                            scope.keepDotInside(currentDot?.invoke(), kept, returning, still, currentOnSeek, tick)
+                            scope.keepDotInside(currentDot?.invoke(), kept, returning, still, currentOnSeek)
                         }
                     },
                     onSnap = tick,
@@ -394,7 +391,7 @@ private fun TrimBar(
     }
 }
 
-/** A light tick as something comes to rest against a limit; it follows the phone's touch feedback setting. */
+/** A light tick as the dot reaches a handle; it follows the phone's touch feedback setting. */
 @Composable
 private fun rememberTick(): () -> Unit {
     val haptics = LocalHapticFeedback.current
@@ -462,7 +459,7 @@ private suspend fun PointerInputScope.dragGrips(
     onRangeChange: (ClosedFloatingPointRange<Float>) -> Unit,
     onDotMove: (Float) -> Unit,
     onLetGo: (Grip, ClosedFloatingPointRange<Float>) -> Unit,
-    /** The handles have closed in to the shortest length, or the dot has reached a handle. */
+    /** The dragged dot has reached a handle; moving a handle never ticks. */
     onSnap: () -> Unit,
 ) {
     val inset = HandleRadius.toPx()
@@ -473,11 +470,8 @@ private suspend fun PointerInputScope.dragGrips(
         val grip = gripAt(touched, range(), dotMs())
         // Kept here too, as the window may not have caught up with the last move yet.
         var latest = range()
-        fun atLimit(dot: Float?) = if (grip == Grip.Dot) {
-            dot != null && (dot <= latest.start || dot >= latest.endInclusive)
-        } else {
-            latest.endInclusive - latest.start <= MIN_LENGTH_MS + SNAP_SLACK_MS
-        }
+        fun atLimit(dot: Float?) =
+            grip == Grip.Dot && dot != null && (dot <= latest.start || dot >= latest.endInclusive)
 
         // Ticks once on arriving at a limit, not again while it stays there, nor if it started there.
         var stopped = atLimit(dotMs())
@@ -514,20 +508,15 @@ private fun CoroutineScope.keepDotInside(
     returning: Animatable<Float, AnimationVector1D>,
     still: Boolean,
     onSeek: (Long) -> Unit,
-    onLanded: () -> Unit,
 ) {
     if (at == null) return
     val inside = at.coerceIn(kept.start, kept.endInclusive)
     if (inside == at) return
     onSeek(inside.toLong())
-    if (still) {
-        onLanded()
-        return
-    }
+    if (still) return
     launch(start = CoroutineStart.UNDISPATCHED) {
         returning.snapTo(at)
         returning.animateTo(inside, tween(RETURN_MS, easing = EaseOutSoft))
-        onLanded()
     }
 }
 
