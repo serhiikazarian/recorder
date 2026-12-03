@@ -256,16 +256,18 @@ private const val REVEAL_SWEEP = 0.45f
 /** How far either side of a dragged dot the bars stir. */
 private val RippleReach = 16.dp
 
-/** How much the loudest bar right under a dragged dot grows, and how far it turns the dot's red. */
+/** How much the loudest bar right under a dragged dot grows. */
 private const val RIPPLE_LIFT = 0.16f
-private const val RIPPLE_TINT = 0.6f
+
+/** The share of the red glow that depends on loudness; the rest depends only on nearness to the dot. */
+private const val GLOW_LOUDNESS = 0.3f
 
 /**
  * A waveform over a bar with a start and an end handle and, while [dot] is given, a red dot at
  * the playback position. Lines down from the handles and the dot show where they fall in the sound,
  * and while playback is paused, or the dot is dragged, a flag on the dot's line shows its time.
  * The waveform is bright between the handles and faint where it will be cut away. While the dot
- * is dragged, the bars around it lift and warm to red, each as much as it is loud.
+ * is dragged, the bars beside it glow red, most vividly the nearest, and lift as much as they are loud.
  * A touch takes whichever of the three is nearest (see [gripAt]) and drags it; a dragged dot
  * seeks where it is let go.
  */
@@ -370,16 +372,18 @@ private fun TrimBar(
                 val grow = ((shown - REVEAL_SWEEP * i / slices.size) / (1 - REVEAL_SWEEP)).coerceIn(0f, 1f)
                 if (grow == 0f) return@forEachIndexed
                 val ms = (i + 0.5f) / slices.size * duration
-                // Near the dragged dot, loud bars stir and quiet ones barely move; the cut-away part stays still.
+                // Around the dragged dot the nearest bars glow reddest, and loud bars lift where quiet ones
+                // barely move. The cut-away part stays still.
                 val near = if (stir > 0f && ms in range) {
                     val d = (x(ms) - rippleX) / reach
-                    exp(-d * d) * stir * peak
+                    exp(-d * d) * stir
                 } else {
                     0f
                 }
-                val half = min(max(peak * waveHeight, minBar) / 2 * grow * (1 + RIPPLE_LIFT * near), tallest)
+                val half = min(max(peak * waveHeight, minBar) / 2 * grow * (1 + RIPPLE_LIFT * near * peak), tallest)
                 val base = handleColor.copy(alpha = (if (ms in range) 0.75f else 0.2f) * grow)
-                val color = if (near > 0f) lerp(base, dotColor, RIPPLE_TINT * near) else base
+                val glow = near * (1 - GLOW_LOUDNESS + GLOW_LOUDNESS * peak)
+                val color = if (glow > 0f) lerp(base, dotColor, glow) else base
                 val top = Offset(x(ms), waveMiddle - half)
                 val bottom = Offset(x(ms), waveMiddle + half)
                 drawLine(color, top, bottom, barWidth, StrokeCap.Round)

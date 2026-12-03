@@ -4,6 +4,7 @@ import android.content.res.Configuration
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
@@ -22,6 +23,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -48,6 +50,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -79,6 +82,8 @@ import io.github.serhiikazarian.recorder.R
 import io.github.serhiikazarian.recorder.RecState
 import io.github.serhiikazarian.recorder.Recording
 import io.github.serhiikazarian.recorder.formatClock
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.filterIsInstance
 
 /**
  * What the library shows about playback. [positionMs] is read only by the progress bar,
@@ -478,19 +483,30 @@ private fun RoundAction(icon: Int, label: String, onClick: () -> Unit) {
     }
 }
 
+/** How much the record button swells under a finger. */
+private const val POP_SCALE = 1.1f
+
 /** A ring with a red disc that folds into a rounded square while recording. */
 @Composable
 fun ShutterButton(recording: Boolean, onClick: () -> Unit, onLongClick: (() -> Unit)? = null, size: Dp = 96.dp) {
     val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    // Pressed, the button swells a little on a quick spring and settles back with a faint bounce.
-    // It is drawn larger, not laid out larger, so nothing around it moves.
+    // Pressed, the button swells and, let go, settles back with a soft bounce. A quick tap still
+    // reaches the full swell before settling. It is drawn larger, not laid out larger, so nothing
+    // around it moves.
+    val scale = remember { Animatable(1f) }
     val still = reduceMotion()
-    val scale by animateFloatAsState(
-        if (pressed && !still) 1.05f else 1f,
-        spring(dampingRatio = 0.45f, stiffness = 700f),
-        label = "press",
-    )
+    LaunchedEffect(interaction, still) {
+        if (still) return@LaunchedEffect
+        interaction.interactions.filterIsInstance<PressInteraction>().collectLatest {
+            when (it) {
+                is PressInteraction.Press -> scale.animateTo(POP_SCALE, spring(dampingRatio = 0.7f, stiffness = 900f))
+                is PressInteraction.Release, is PressInteraction.Cancel -> {
+                    scale.animateTo(POP_SCALE, spring(stiffness = 1500f))
+                    scale.animateTo(1f, spring(dampingRatio = 0.4f, stiffness = 450f))
+                }
+            }
+        }
+    }
     // The disc folds into the square with a soft overshoot.
     val morph = spring<Dp>(dampingRatio = 0.62f, stiffness = 380f)
     val inner by animateDpAsState(if (recording) size * 0.36f else size * 0.8f, morph, label = "inner")
@@ -502,8 +518,8 @@ fun ShutterButton(recording: Boolean, onClick: () -> Unit, onLongClick: (() -> U
         Modifier
             .size(size)
             .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
+                scaleX = scale.value
+                scaleY = scale.value
             }
             .clip(CircleShape)
             // The ring catches a touch of light at the top.
