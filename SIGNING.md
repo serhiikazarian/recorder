@@ -86,14 +86,14 @@ whose certificate doesn't match the fingerprint above.
 ## Making a release
 
 1. Bump `versionCode` (by one) and `versionName` in `app/build.gradle.kts`.
-2. Optionally add `release-notes/<versionName>.md`. Without it, GitHub writes the
-   notes from the list of changes.
-3. Merge into `main`, then either open **Actions > Release > Run workflow** on
-   GitHub, or push a tag `v<versionName>` (for example `v1.2`).
+2. Add `release-notes/<versionName>.md`.
+3. Push to `main`.
 
-The workflow builds the APK, checks the signature, creates the tag if needed and
-publishes the release with `Recorder-<versionName>.apk` attached. It stops with an
-error if that release already exists or a pushed tag doesn't match `versionName`.
+Once the Check workflow passes on that commit, it starts the Release workflow, which
+builds the APK, checks the signature, and publishes the release `v<versionName>` with
+`Recorder-<versionName>.apk` attached. A commit whose version is already released, or
+that has no release notes, publishes nothing. To publish by hand (it then runs the checks
+itself): **Actions > Release > Run workflow**.
 
 ## Checking an APK
 

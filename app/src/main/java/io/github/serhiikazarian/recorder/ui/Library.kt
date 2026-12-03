@@ -126,14 +126,7 @@ internal fun LibraryPane(
     // still listed, i.e. if deleting it failed; a row on its way out must never see it change.
     var leaving by remember { mutableStateOf(emptyMap<Long, PlaybackUi>()) }
     val selecting = selected.isNotEmpty()
-    // An overdub is running: the list stays in view, but nothing in it may touch the backing.
-    val locked = playback.overdubId != null
     val list = recordings.orEmpty()
-    // Newest first already, so each day's recordings arrive together and in order.
-    val days = remember(list) { list.groupBy { epochDay(it.addedAtMs) } }
-    val today = rememberToday()
-    val haptics = LocalHapticFeedback.current
-    val background = MaterialTheme.colorScheme.background
 
     // A recording deleted or renamed away elsewhere drops out of the selection, and one whose
     // deletion failed lets go of its held row.
@@ -148,91 +141,25 @@ internal fun LibraryPane(
     selectionBack.Follow(enabled = selecting) { selected = emptySet() }
 
     Box(Modifier.fillMaxSize()) {
-        LazyColumn(
-            // A tap on empty space, not on a card or button, puts the playing recording away.
-            modifier = Modifier
-                .fillMaxSize()
-                .then(selectionBack.modifier)
-                .pointerInput(selecting, locked) {
-                    if (!selecting && !locked) detectTapGestures { actions.closePlayer() }
-                },
-            contentPadding = PaddingValues(top = 20.dp, bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            item(key = "header") {
-                // Fades out under the selection bar instead of peeking out below it.
-                val headerAlpha by animateFloatAsState(if (selecting) 0f else 1f, tween(180), label = "header")
-                Header(
-                    onSetup = actions.openBackgroundSetup,
-                    onUpdates = actions.checkForUpdates,
-                    modifier = Modifier.graphicsLayer { alpha = headerAlpha },
-                )
-            }
-            if (setup.needsAttention) {
-                item(key = "background") {
-                    BackgroundBanner(
-                        status = setup,
-                        onClick = actions.openBackgroundSetup,
-                        modifier = listItem(),
-                    )
-                }
-            }
-            days.entries.forEachIndexed { index, (day, group) ->
-                item(key = "day $day") {
-                    DayHeader(day, today, first = index == 0, modifier = listItem())
-                }
-                items(group, key = { it.id }) { recording ->
-                    val isSelected = recording.id in selected
-                    RecordingCard(
-                        recording = recording,
-                        playback = playback.takeIf { it.id == recording.id } ?: leaving[recording.id],
-                        looping = recording.id in playback.looped,
-                        overdubbing = recording.id == playback.overdubId,
-                        locked = locked,
-                        actions = actions,
-                        selection = if (selecting) isSelected else null,
-                        onToggleSelect = {
-                            // Long-press already buzzes on its own; a tap in selection mode gets a lighter tick.
-                            if (selecting) haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
-                            selected = if (isSelected) selected - recording.id else selected + recording.id
-                        },
-                        onRename = { dialog = ListDialog.Rename(recording.id) },
-                        onTrim = { dialog = ListDialog.Trim(recording.id) },
-                        onDelete = { dialog = ListDialog.Delete(setOf(recording.id)) },
-                        modifier = listItem(),
-                    )
-                }
-            }
-        }
-
-        // Cards dissolve into the background above the record button instead of being cut off.
-        Box(
-            Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .height(28.dp)
-                .background(Brush.verticalGradient(listOf(background.copy(alpha = 0f), background))),
+        RecordingList(
+            list = list,
+            playback = playback,
+            leaving = leaving,
+            selected = selected,
+            setup = setup,
+            actions = actions,
+            onToggle = { id -> selected = if (id in selected) selected - id else selected + id },
+            onDialog = { dialog = it },
+            modifier = selectionBack.modifier,
         )
-
-        // Slides down over the title, so the cards never jump when selection starts.
-        // The count is remembered so the bar does not read "0 selected" while it slides away.
-        val lastCount = remember { IntArray(1) { 1 } }
-        if (selecting) lastCount[0] = selected.size
-        AnimatedVisibility(
-            visible = selecting,
-            enter = slideInVertically(spring(dampingRatio = 0.85f, stiffness = 420f)) { -it } + fadeIn(tween(160)),
-            exit = slideOutVertically(tween(200, easing = EaseOutSoft)) { -it } + fadeOut(tween(160)),
-        ) {
-            val allSelected = list.isNotEmpty() && selected.size >= list.size
-            SelectionBar(
-                count = lastCount[0],
-                allSelected = allSelected,
-                onClose = { selected = emptySet() },
-                onSelectAll = { selected = if (allSelected) emptySet() else list.mapTo(HashSet()) { it.id } },
-                onShare = { actions.share(list.filter { it.id in selected }) },
-                onDelete = { dialog = ListDialog.Delete(selected) },
-            )
-        }
+        BottomFade(Modifier.align(Alignment.BottomCenter))
+        SelectionOverlay(
+            selected = selected,
+            list = list,
+            onSelect = { selected = it },
+            onShare = actions.share,
+            onDelete = { dialog = ListDialog.Delete(selected) },
+        )
     }
 
     dialog?.let { open ->
@@ -246,6 +173,131 @@ internal fun LibraryPane(
                 selected = selected - ids
                 playback.id?.takeIf { it in ids }?.let { leaving = leaving + (it to playback.frozen()) }
             },
+        )
+    }
+}
+
+/**
+ * The recordings, grouped by day under the title and the background banner. A tap on a card plays
+ * it, or, while some are [selected], selects it ([onToggle]); its menu opens dialogs ([onDialog]).
+ */
+@Composable
+private fun RecordingList(
+    list: List<Recording>,
+    playback: PlaybackUi,
+    leaving: Map<Long, PlaybackUi>,
+    selected: Set<Long>,
+    setup: BackgroundStatus,
+    actions: RecorderActions,
+    onToggle: (Long) -> Unit,
+    onDialog: (ListDialog) -> Unit,
+    modifier: Modifier,
+) {
+    val selecting = selected.isNotEmpty()
+    // An overdub is running: the list stays in view, but nothing in it may touch the backing.
+    val locked = playback.overdubId != null
+    // Newest first already, so each day's recordings arrive together and in order.
+    val days = remember(list) { list.groupBy { epochDay(it.addedAtMs) } }
+    val today = rememberToday()
+    val haptics = LocalHapticFeedback.current
+
+    LazyColumn(
+        // A tap on empty space, not on a card or button, puts the playing recording away.
+        modifier = Modifier
+            .fillMaxSize()
+            .then(modifier)
+            .pointerInput(selecting, locked) {
+                if (!selecting && !locked) detectTapGestures { actions.closePlayer() }
+            },
+        contentPadding = PaddingValues(top = 20.dp, bottom = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        item(key = "header") { FadingHeader(hidden = selecting, actions = actions) }
+        if (setup.needsAttention) {
+            item(key = "background") {
+                BackgroundBanner(status = setup, onClick = actions.openBackgroundSetup, modifier = listItem())
+            }
+        }
+        days.entries.forEachIndexed { index, (day, group) ->
+            item(key = "day $day") {
+                DayHeader(day, today, first = index == 0, modifier = listItem())
+            }
+            items(group, key = { it.id }) { recording ->
+                RecordingCard(
+                    recording = recording,
+                    playback = playback.takeIf { it.id == recording.id } ?: leaving[recording.id],
+                    looping = recording.id in playback.looped,
+                    overdubbing = recording.id == playback.overdubId,
+                    locked = locked,
+                    actions = actions,
+                    selection = if (selecting) recording.id in selected else null,
+                    onToggleSelect = {
+                        // Long-press already buzzes on its own; a tap in selection mode gets a lighter tick.
+                        if (selecting) haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                        onToggle(recording.id)
+                    },
+                    onRename = { onDialog(ListDialog.Rename(recording.id)) },
+                    onTrim = { onDialog(ListDialog.Trim(recording.id)) },
+                    onDelete = { onDialog(ListDialog.Delete(setOf(recording.id))) },
+                    modifier = listItem(),
+                )
+            }
+        }
+    }
+}
+
+/** The title, fading out while [hidden] under the selection bar instead of peeking out below it. */
+@Composable
+private fun FadingHeader(hidden: Boolean, actions: RecorderActions) {
+    val headerAlpha by animateFloatAsState(if (hidden) 0f else 1f, tween(180), label = "header")
+    Header(
+        onSetup = actions.openBackgroundSetup,
+        onUpdates = actions.checkForUpdates,
+        modifier = Modifier.graphicsLayer { alpha = headerAlpha },
+    )
+}
+
+/** Cards dissolve into the background above the record button instead of being cut off. */
+@Composable
+private fun BottomFade(modifier: Modifier) {
+    val background = MaterialTheme.colorScheme.background
+    Box(
+        modifier
+            .fillMaxWidth()
+            .height(28.dp)
+            .background(Brush.verticalGradient(listOf(background.copy(alpha = 0f), background))),
+    )
+}
+
+/**
+ * The selection bar, sliding down over the title, so the cards never jump when selection starts.
+ * Shown while anything is [selected].
+ */
+@Composable
+private fun SelectionOverlay(
+    selected: Set<Long>,
+    list: List<Recording>,
+    onSelect: (Set<Long>) -> Unit,
+    onShare: (List<Recording>) -> Unit,
+    onDelete: () -> Unit,
+) {
+    val selecting = selected.isNotEmpty()
+    // The count is remembered so the bar does not read "0 selected" while it slides away.
+    val lastCount = remember { IntArray(1) { 1 } }
+    if (selecting) lastCount[0] = selected.size
+    AnimatedVisibility(
+        visible = selecting,
+        enter = slideInVertically(spring(dampingRatio = 0.85f, stiffness = 420f)) { -it } + fadeIn(tween(160)),
+        exit = slideOutVertically(tween(200, easing = EaseOutSoft)) { -it } + fadeOut(tween(160)),
+    ) {
+        val allSelected = list.isNotEmpty() && selected.size >= list.size
+        SelectionBar(
+            count = lastCount[0],
+            allSelected = allSelected,
+            onClose = { onSelect(emptySet()) },
+            onSelectAll = { onSelect(if (allSelected) emptySet() else list.mapTo(HashSet()) { it.id }) },
+            onShare = { onShare(list.filter { it.id in selected }) },
+            onDelete = onDelete,
         )
     }
 }

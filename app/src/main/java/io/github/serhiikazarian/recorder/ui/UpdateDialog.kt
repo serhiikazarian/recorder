@@ -44,9 +44,41 @@ private class Spec(
 
 @Composable
 fun UpdateDialog(state: UpdateUi, actions: UpdateActions) {
+    val spec = updateSpec(state, actions)
+    val text = spec.text
+    val progress = spec.progress
+    val confirm = spec.confirm
+    val dismiss = spec.dismiss
+
+    AppDialog(
+        onDismissRequest = actions.cancel,
+        title = spec.title,
+        text = if (text == null && progress == null) {
+            null
+        } else {
+            { UpdateText(text, progress) }
+        },
+        confirmButton = {
+            if (confirm != null) {
+                TextButton(onClick = confirm.second) {
+                    Text(confirm.first, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        },
+        dismissButton = if (dismiss == null) {
+            null
+        } else {
+            { NeutralButton(dismiss.first, dismiss.second) }
+        },
+    )
+}
+
+/** What the dialog shows for [state]. */
+@Composable
+private fun updateSpec(state: UpdateUi, actions: UpdateActions): Spec {
     val cancel = stringResource(R.string.action_cancel)
     val ok = stringResource(R.string.update_ok)
-    val spec = when (state) {
+    return when (state) {
         UpdateUi.Checking -> Spec(
             title = stringResource(R.string.update_checking),
             progress = -1f,
@@ -84,51 +116,29 @@ fun UpdateDialog(state: UpdateUi, actions: UpdateActions) {
             confirm = ok to actions.cancel,
         )
     }
-    val text = spec.text
-    val progress = spec.progress
-    val confirm = spec.confirm
-    val dismiss = spec.dismiss
+}
 
-    AppDialog(
-        onDismissRequest = actions.cancel,
-        title = spec.title,
-        text = if (text == null && progress == null) {
-            null
-        } else {
-            {
-                Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    if (text != null) Text(text, fontSize = 16.sp)
-                    if (progress != null) {
-                        val modifier = Modifier.fillMaxWidth()
-                        val color = MaterialTheme.colorScheme.onSurface
-                        val track = MaterialTheme.colorScheme.surfaceContainerHighest
-                        if (progress < 0f) {
-                            LinearProgressIndicator(modifier = modifier, color = color, trackColor = track)
-                        } else {
-                            LinearProgressIndicator(
-                                progress = { progress },
-                                modifier = modifier,
-                                color = color,
-                                trackColor = track,
-                                // No dot at the end of the track.
-                                drawStopIndicator = {},
-                            )
-                        }
-                    }
-                }
+/** The dialog's [text] and its download bar at [progress] (see [Spec.progress]), whichever are given. */
+@Composable
+private fun UpdateText(text: String?, progress: Float?) {
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        if (text != null) Text(text, fontSize = 16.sp)
+        if (progress != null) {
+            val modifier = Modifier.fillMaxWidth()
+            val color = MaterialTheme.colorScheme.onSurface
+            val track = MaterialTheme.colorScheme.surfaceContainerHighest
+            if (progress < 0f) {
+                LinearProgressIndicator(modifier = modifier, color = color, trackColor = track)
+            } else {
+                LinearProgressIndicator(
+                    progress = { progress },
+                    modifier = modifier,
+                    color = color,
+                    trackColor = track,
+                    // No dot at the end of the track.
+                    drawStopIndicator = {},
+                )
             }
-        },
-        confirmButton = {
-            if (confirm != null) {
-                TextButton(onClick = confirm.second) {
-                    Text(confirm.first, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                }
-            }
-        },
-        dismissButton = if (dismiss == null) {
-            null
-        } else {
-            { NeutralButton(dismiss.first, dismiss.second) }
-        },
-    )
+        }
+    }
 }

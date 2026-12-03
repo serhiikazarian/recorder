@@ -11,6 +11,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -63,116 +64,127 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             RecorderTheme {
-                val state by Recorder.state.collectAsStateWithLifecycle()
-                // Not unwrapped here: the waveform reads these itself, so their many updates
-                // per second do not recompose the whole screen.
-                val levels = Recorder.levels.collectAsStateWithLifecycle()
-                val player = viewModel.player
-                val position = remember(player) { { player.positionMs } }
-                val snackbar = remember { SnackbarHostState() }
-
-                LaunchedEffect(Unit) {
-                    // Only while visible: otherwise the service falls back to a toast.
-                    repeatOnLifecycle(Lifecycle.State.STARTED) {
-                        Recorder.messages.collect { snackbar.showSnackbar(getString(it)) }
-                    }
-                }
-                LaunchedEffect(player.playing) {
-                    while (player.playing) {
-                        player.tick()
-                        delay(50)
-                    }
-                }
-
-                val actions = remember {
-                    RecorderActions(
-                        record = ::record,
-                        stop = { Recorder.stop(this) },
-                        pause = { Recorder.pause(this) },
-                        resume = { Recorder.resume(this) },
-                        discard = { Recorder.discard(this) },
-                        togglePlay = player::toggle,
-                        playFrom = player::playFrom,
-                        seek = player::seekTo,
-                        stopAt = player::stopAt,
-                        toggleLoop = player::toggleLoop,
-                        overdub = ::overdub,
-                        closePlayer = player::close,
-                        rename = viewModel::rename,
-                        copy = viewModel::copy,
-                        trim = viewModel::trim,
-                        delete = viewModel::delete,
-                        share = ::share,
-                        openBackgroundSetup = { showBackgroundSetup = true },
-                        checkForUpdates = viewModel::checkForUpdates,
-                        countdownTick = viewModel::countdownTick,
-                    )
-                }
-
-                RecorderScreen(
-                    state = state,
-                    levels = { levels.value },
-                    recordings = viewModel.recordings,
-                    playback = PlaybackUi(
-                        id = player.currentId,
-                        playing = player.playing,
-                        positionMs = position,
-                        durationMs = player.durationMs,
-                        looped = player.looped,
-                        overdubId = (state as? RecState.Active)?.backingId,
-                    ),
-                    snackbar = snackbar,
-                    actions = actions,
-                    background = backgroundStatus,
-                )
-
-                if (showBackgroundSetup) {
-                    BackgroundSetupDialog(
-                        status = backgroundStatus,
-                        actions = remember {
-                            BackgroundActions(
-                                notifications = { BackgroundSetup.openNotificationSettings(this) },
-                                pill = { BackgroundSetup.openPillSettings(this) },
-                                battery = { BackgroundSetup.requestUnrestrictedBattery(this) },
-                                appInfo = { BackgroundSetup.openAppInfo(this) },
-                                done = {
-                                    BackgroundSetup.confirm(this)
-                                    backgroundStatus = BackgroundSetup.status(this)
-                                    showBackgroundSetup = false
-                                },
-                                dismiss = { showBackgroundSetup = false },
-                            )
-                        },
-                    )
-                }
-
-                // A downloaded update goes to the installer as soon as it is ready.
-                val readyApk = viewModel.readyApk
-                LaunchedEffect(readyApk) { if (readyApk != null) installReadyUpdate() }
-
-                viewModel.update?.let { shown ->
-                    UpdateDialog(
-                        state = shown,
-                        actions = remember {
-                            UpdateActions(
-                                update = viewModel::downloadUpdate,
-                                allowInstall = { Updater.openInstallPermission(this) },
-                                cancel = viewModel::closeUpdate,
-                            )
-                        },
-                    )
-                }
-
-                if (showPermissionDialog) {
-                    MicPermissionDialog(
-                        onDismiss = { showPermissionDialog = false },
-                        onOpenSettings = {
-                            showPermissionDialog = false
-                            BackgroundSetup.openAppInfo(this)
-                        },
-                    )
-                }
+                MainScreen()
+                Dialogs()
             }
+        }
+    }
+
+    @Composable
+    private fun MainScreen() {
+        val state by Recorder.state.collectAsStateWithLifecycle()
+        // Not unwrapped here: the waveform reads these itself, so their many updates
+        // per second do not recompose the whole screen.
+        val levels = Recorder.levels.collectAsStateWithLifecycle()
+        val player = viewModel.player
+        val position = remember(player) { { player.positionMs } }
+        val snackbar = remember { SnackbarHostState() }
+
+        LaunchedEffect(Unit) {
+            // Only while visible: otherwise the service falls back to a toast.
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                Recorder.messages.collect { snackbar.showSnackbar(getString(it)) }
+            }
+        }
+        LaunchedEffect(player.playing) {
+            while (player.playing) {
+                player.tick()
+                delay(50)
+            }
+        }
+
+        RecorderScreen(
+            state = state,
+            levels = { levels.value },
+            recordings = viewModel.recordings,
+            playback = PlaybackUi(
+                id = player.currentId,
+                playing = player.playing,
+                positionMs = position,
+                durationMs = player.durationMs,
+                looped = player.looped,
+                overdubId = (state as? RecState.Active)?.backingId,
+            ),
+            snackbar = snackbar,
+            actions = remember { recorderActions() },
+            background = backgroundStatus,
+        )
+    }
+
+    private fun recorderActions(): RecorderActions {
+        val player = viewModel.player
+        return RecorderActions(
+            record = ::record,
+            stop = { Recorder.stop(this) },
+            pause = { Recorder.pause(this) },
+            resume = { Recorder.resume(this) },
+            discard = { Recorder.discard(this) },
+            togglePlay = player::toggle,
+            playFrom = player::playFrom,
+            seek = player::seekTo,
+            stopAt = player::stopAt,
+            toggleLoop = player::toggleLoop,
+            overdub = ::overdub,
+            closePlayer = player::close,
+            rename = viewModel::rename,
+            copy = viewModel::copy,
+            trim = viewModel::trim,
+            delete = viewModel::delete,
+            share = ::share,
+            openBackgroundSetup = { showBackgroundSetup = true },
+            checkForUpdates = viewModel::checkForUpdates,
+            countdownTick = viewModel::countdownTick,
+        )
+    }
+
+    /** Whichever of the background setup, the update and the microphone dialogs is open. */
+    @Composable
+    private fun Dialogs() {
+        if (showBackgroundSetup) {
+            BackgroundSetupDialog(
+                status = backgroundStatus,
+                actions = remember {
+                    BackgroundActions(
+                        notifications = { BackgroundSetup.openNotificationSettings(this) },
+                        pill = { BackgroundSetup.openPillSettings(this) },
+                        battery = { BackgroundSetup.requestUnrestrictedBattery(this) },
+                        appInfo = { BackgroundSetup.openAppInfo(this) },
+                        done = {
+                            BackgroundSetup.confirm(this)
+                            backgroundStatus = BackgroundSetup.status(this)
+                            showBackgroundSetup = false
+                        },
+                        dismiss = { showBackgroundSetup = false },
+                    )
+                },
+            )
+        }
+
+        // A downloaded update goes to the installer as soon as it is ready.
+        val readyApk = viewModel.readyApk
+        LaunchedEffect(readyApk) { if (readyApk != null) installReadyUpdate() }
+
+        viewModel.update?.let { shown ->
+            UpdateDialog(
+                state = shown,
+                actions = remember {
+                    UpdateActions(
+                        update = viewModel::downloadUpdate,
+                        allowInstall = { Updater.openInstallPermission(this) },
+                        cancel = viewModel::closeUpdate,
+                    )
+                },
+            )
+        }
+
+        if (showPermissionDialog) {
+            MicPermissionDialog(
+                onDismiss = { showPermissionDialog = false },
+                onOpenSettings = {
+                    showPermissionDialog = false
+                    BackgroundSetup.openAppInfo(this)
+                },
+            )
         }
     }
 

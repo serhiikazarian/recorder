@@ -1,6 +1,7 @@
 package io.github.serhiikazarian.recorder.ui
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -24,6 +25,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -42,11 +44,14 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
@@ -63,6 +68,7 @@ import kotlin.math.exp
 import kotlin.math.max
 import kotlin.math.min
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -102,22 +108,7 @@ internal fun TrimDialog(recording: Recording, playback: PlaybackUi, actions: Rec
     // never recomposes the window.
     val pausedInside = opened && !previewing && tagShownAt(playback.positionMs(), startMs, endMs)
 
-    // Usually prepared already (see Waveforms.preload) and shown at once; otherwise read when the
-    // window opens, and given up on if it closes first. Until then the bar stands alone.
-    val context = LocalContext.current
-    val peaks by produceState(Waveforms.inMemory(recording), recording) {
-        if (value != null) return@produceState
-        value = withContext(Dispatchers.IO) {
-            try {
-                // Never left waiting: past the limit the bar stands alone.
-                withTimeoutOrNull(PEAKS_TIMEOUT_MS) { Waveforms.load(context, recording) }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                null
-            }
-        }
-    }
+    val peaks by rememberPeaks(recording)
 
     // The player itself pauses at the end handle, to the millisecond, and lets go when this closes.
     LaunchedEffect(opened, endMs) { if (opened) actions.stopAt(endMs) }
@@ -142,15 +133,7 @@ internal fun TrimDialog(recording: Recording, playback: PlaybackUi, actions: Rec
         onDismissRequest = close,
         title = stringResource(R.string.action_trim),
         text = {
-            Column {
-                Text(
-                    text = recording.name,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 15.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Spacer(Modifier.height(8.dp))
+            TrimLayout(recording.name, startMs, endMs, previewing, ::preview) {
                 TrimBar(
                     duration = duration,
                     range = range,
@@ -160,27 +143,6 @@ internal fun TrimDialog(recording: Recording, playback: PlaybackUi, actions: Rec
                     showTime = pausedInside,
                     onSeek = actions.seek,
                 )
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    TimeLabel(startMs)
-                    TimeLabel(endMs)
-                }
-                Spacer(Modifier.height(12.dp))
-                IconButton(
-                    onClick = ::preview,
-                    modifier = Modifier
-                        .align(Alignment.CenterHorizontally)
-                        .size(52.dp)
-                        .background(MaterialTheme.colorScheme.surfaceContainerHighest, CircleShape),
-                ) {
-                    Icon(
-                        painter = painterResource(if (previewing) R.drawable.ic_pause else R.drawable.ic_play),
-                        contentDescription = stringResource(
-                            if (previewing) R.string.action_pause else R.string.action_play,
-                        ),
-                        tint = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.size(26.dp),
-                    )
-                }
             }
         },
         confirmButton = {
@@ -196,6 +158,77 @@ internal fun TrimDialog(recording: Recording, playback: PlaybackUi, actions: Rec
         },
         dismissButton = { NeutralButton(stringResource(R.string.action_cancel), close) },
     )
+}
+
+/**
+ * The loudness slices of [recording], for its waveform. Usually prepared already (see
+ * Waveforms.preload) and there at once; otherwise read when the window opens, and given up on if it
+ * closes first. Null until then, and for good past [PEAKS_TIMEOUT_MS]: the bar then stands alone.
+ */
+@Composable
+private fun rememberPeaks(recording: Recording): State<FloatArray?> {
+    val context = LocalContext.current
+    return produceState(Waveforms.inMemory(recording), recording) {
+        if (value != null) return@produceState
+        value = withContext(Dispatchers.IO) {
+            try {
+                withTimeoutOrNull(PEAKS_TIMEOUT_MS) { Waveforms.load(context, recording) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                null
+            }
+        }
+    }
+}
+
+/** The recording's [name] over the trim [bar], the handles' times under it, and the play button. */
+@Composable
+private fun TrimLayout(
+    name: String,
+    startMs: Long,
+    endMs: Long,
+    previewing: Boolean,
+    onPreview: () -> Unit,
+    bar: @Composable () -> Unit,
+) {
+    Column {
+        Text(
+            text = name,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            fontSize = 15.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Spacer(Modifier.height(8.dp))
+        bar()
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            TimeLabel(startMs)
+            TimeLabel(endMs)
+        }
+        Spacer(Modifier.height(12.dp))
+        PreviewButton(previewing, onPreview, Modifier.align(Alignment.CenterHorizontally))
+    }
+}
+
+/** Plays the kept part, or pauses it while [previewing]. */
+@Composable
+private fun PreviewButton(previewing: Boolean, onClick: () -> Unit, modifier: Modifier) {
+    IconButton(
+        onClick = onClick,
+        modifier = modifier
+            .size(52.dp)
+            .background(MaterialTheme.colorScheme.surfaceContainerHighest, CircleShape),
+    ) {
+        Icon(
+            painter = painterResource(if (previewing) R.drawable.ic_pause else R.drawable.ic_play),
+            contentDescription = stringResource(
+                if (previewing) R.string.action_pause else R.string.action_play,
+            ),
+            tint = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.size(26.dp),
+        )
+    }
 }
 
 /**
@@ -291,16 +324,7 @@ private fun TrimBar(
     showTime: Boolean,
     onSeek: (Long) -> Unit,
 ) {
-    val handleColor = MaterialTheme.colorScheme.onSurface
-    val trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
-    val dotColor = MaterialTheme.colorScheme.primary
-    val flagText = TextStyle(
-        color = MaterialTheme.colorScheme.onPrimary,
-        fontSize = 12.sp,
-        fontWeight = FontWeight.SemiBold,
-        fontFeatureSettings = "tnum",
-    )
-    val measurer = rememberTextMeasurer()
+    val look = trimBarLook()
     var dragged by remember { mutableStateOf<Float?>(null) }
     val dragging by remember { derivedStateOf { dragged != null } }
     // Where the ripple was last centred, so it can fade out in place after the finger lets go.
@@ -308,11 +332,7 @@ private fun TrimBar(
     // Both read only while drawing, like the dot, so they fade without recomposing anything.
     val flag by animateFloatAsState(if (showTime || dragging) 1f else 0f, tween(160), label = "flag")
     val still = reduceMotion()
-    val ripple by animateFloatAsState(
-        if (dragging && !still) 1f else 0f,
-        tween(if (dragging) 180 else 420, easing = EaseOutSoft),
-        label = "ripple",
-    )
+    val ripple by animateRipple(dragging, still)
     // The gesture below outlives recompositions, so it reads the latest of these.
     val currentRange by rememberUpdatedState(range)
     val currentDot by rememberUpdatedState(dot)
@@ -323,131 +343,255 @@ private fun TrimBar(
     val returning = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
 
-    // Moves playback onto the nearer handle if a handle was let go past the dot, and lets the dot
-    // glide there. Started at once, so no frame shows the dot already in its new place.
-    fun keepDotInside(kept: ClosedFloatingPointRange<Float>) {
-        val at = currentDot?.invoke() ?: return
-        val inside = at.coerceIn(kept.start, kept.endInclusive)
-        if (inside == at) return
-        currentOnSeek(inside.toLong())
-        if (still) return
-        scope.launch(start = CoroutineStart.UNDISPATCHED) {
-            returning.snapTo(at)
-            returning.animateTo(inside, tween(RETURN_MS, easing = EaseOutSoft))
-        }
-    }
-
-    // The waveform grows in from the centre line, sweeping left to right, rather than popping in
-    // when it is ready. Read only while drawing, so the animation redraws the bar and nothing else.
-    val reveal = remember { Animatable(0f) }
-    LaunchedEffect(peaks) {
-        if (peaks != null) reveal.animateTo(1f, tween(REVEAL_MS, easing = EaseOutSoft))
-    }
+    val reveal = rememberReveal(peaks)
 
     Canvas(
         Modifier
             .fillMaxWidth()
             .height(104.dp + FlagSpace)
             .pointerInput(duration) {
-                val inset = HandleRadius.toPx()
-                fun msAt(x: Float) = ((x - inset) / (size.width - 2 * inset) * duration).coerceIn(0f, duration)
-                awaitEachGesture {
-                    val down = awaitFirstDown()
-                    val touched = msAt(down.position.x)
-                    val grip = gripAt(touched, currentRange, currentDot?.invoke())
-                    // Kept here too, as the window may not have caught up with the last move yet.
-                    var latest = currentRange
-                    fun moveTo(ms: Float) {
-                        if (grip == Grip.Dot) {
-                            val at = ms.coerceIn(latest.start, latest.endInclusive)
-                            dragged = at
-                            rippleMs = at
-                        } else {
-                            latest = moveHandle(grip, ms, latest, duration)
-                            currentOnRangeChange(latest)
+                dragGrips(
+                    duration = duration,
+                    range = { currentRange },
+                    dotMs = { currentDot?.invoke() },
+                    onRangeChange = { currentOnRangeChange(it) },
+                    onDotMove = {
+                        dragged = it
+                        rippleMs = it
+                    },
+                    onLetGo = { grip, kept ->
+                        dragged?.let { currentOnSeek(it.toLong()) }
+                        dragged = null
+                        if (grip != Grip.Dot) {
+                            scope.keepDotInside(currentDot?.invoke(), kept, returning, still, currentOnSeek)
                         }
-                    }
-                    moveTo(touched)
-                    down.consume()
-                    drag(down.id) {
-                        moveTo(msAt(it.position.x))
-                        it.consume()
-                    }
-                    dragged?.let { currentOnSeek(it.toLong()) }
-                    dragged = null
-                    if (grip != Grip.Dot) keepDotInside(latest)
-                }
+                    },
+                )
             },
     ) {
-        val inset = HandleRadius.toPx()
-        val width = size.width - 2 * inset
-        val trackY = size.height - inset
-        val waveTop = FlagSpace.toPx()
-        val waveHeight = trackY - waveTop - inset - 8.dp.toPx()
-        val waveMiddle = waveTop + waveHeight / 2
-        fun x(ms: Float) = inset + ms / duration * width
-        fun at(ms: Float) = Offset(x(ms), trackY)
-
-        peaks?.let { slices ->
-            val barWidth = width / slices.size * 0.6f
-            val minBar = 2.dp.toPx()
-            val shown = reveal.value
-            val stir = ripple
-            val rippleX = x(rippleMs)
-            val liftReach = LiftReach.toPx()
-            val glowReach = GlowReach.toPx()
-
-            // 1 right at the dragged dot, fading to about a third at [reach] either side.
-            fun nearness(dx: Float, reach: Float): Float {
-                val d = dx / reach
-                return exp(-d * d) * stir
-            }
-
-            val tallest = waveHeight / 2 + 5.dp.toPx()
-            slices.forEachIndexed { i, peak ->
-                val grow = ((shown - REVEAL_SWEEP * i / slices.size) / (1 - REVEAL_SWEEP)).coerceIn(0f, 1f)
-                if (grow == 0f) return@forEachIndexed
-                val ms = (i + 0.5f) / slices.size * duration
-                // Around the dragged dot the nearest bars glow reddest, and loud bars lift where quiet ones
-                // barely move. The cut-away part stays still.
-                val stirred = stir > 0f && ms in range
-                val dx = x(ms) - rippleX
-                val lift = if (stirred) RIPPLE_LIFT * nearness(dx, liftReach) * peak else 0f
-                val half = min(max(peak * waveHeight, minBar) / 2 * grow * (1 + lift), tallest)
-                val base = handleColor.copy(alpha = (if (ms in range) 0.75f else 0.2f) * grow)
-                val loudness = 1 - GLOW_LOUDNESS + GLOW_LOUDNESS * peak
-                val glow = if (stirred) GLOW_STRENGTH * nearness(dx, glowReach) * loudness else 0f
-                val color = if (glow > 0f) lerp(base, dotColor, glow) else base
-                val top = Offset(x(ms), waveMiddle - half)
-                val bottom = Offset(x(ms), waveMiddle + half)
-                drawLine(color, top, bottom, barWidth, StrokeCap.Round)
-            }
-        }
-        val marker = 1.5.dp.toPx()
-        fun mark(ms: Float, color: Color) = drawLine(color, Offset(x(ms), waveTop), at(ms), marker)
-        mark(range.start, handleColor)
-        mark(range.endInclusive, handleColor)
-
-        val stroke = TrackHeight.toPx()
-        drawLine(trackColor, at(0f), at(duration), stroke, StrokeCap.Round)
-        drawLine(handleColor, at(range.start), at(range.endInclusive), stroke, StrokeCap.Round)
-        drawCircle(handleColor, HandleRadius.toPx(), at(range.start))
-        drawCircle(handleColor, HandleRadius.toPx(), at(range.endInclusive))
+        val bar = barLayout(duration)
+        peaks?.let { drawWaveform(it, bar, range, look, reveal.value, ripple, rippleMs) }
+        drawHandles(bar, range, look)
         (dragged ?: dot?.let { if (returning.isRunning) returning.value else it() })?.let {
-            drawLine(dotColor, Offset(x(it), waveTop), at(it), PlayheadWidth.toPx(), StrokeCap.Round)
-            drawCircle(dotColor, DotRadius.toPx(), at(it))
-            if (flag > 0f) {
-                // A rounded tag above the line, kept inside the bar at either end.
-                val text = measurer.measure(formatClock(it.toLong()), flagText)
-                val height = FlagHeight.toPx()
-                val padding = FlagPadding.toPx()
-                val flagWidth = text.size.width + 2 * padding
-                val left = (x(it) - flagWidth / 2).coerceIn(0f, size.width - flagWidth)
-                val color = dotColor.copy(alpha = flag)
-                drawLine(color, Offset(x(it), height), Offset(x(it), waveTop), PlayheadWidth.toPx())
-                drawRoundRect(color, Offset(left, 0f), Size(flagWidth, height), CornerRadius(height / 2))
-                drawText(text, topLeft = Offset(left + padding, (height - text.size.height) / 2), alpha = flag)
-            }
+            drawPlayhead(it, bar, look, flag)
         }
     }
+}
+
+/** How strongly the bars around the dot are stirred: up quickly as a drag starts, fading slowly after. */
+@Composable
+private fun animateRipple(dragging: Boolean, still: Boolean): State<Float> = animateFloatAsState(
+    if (dragging && !still) 1f else 0f,
+    tween(if (dragging) 180 else 420, easing = EaseOutSoft),
+    label = "ripple",
+)
+
+/**
+ * How far the waveform has grown in, 0..1, once [peaks] are known: it grows from the centre line,
+ * sweeping left to right, rather than popping in when it is ready. Read only while drawing, so the
+ * animation redraws the bar and nothing else.
+ */
+@Composable
+private fun rememberReveal(peaks: FloatArray?): Animatable<Float, AnimationVector1D> {
+    val reveal = remember { Animatable(0f) }
+    LaunchedEffect(peaks) {
+        if (peaks != null) reveal.animateTo(1f, tween(REVEAL_MS, easing = EaseOutSoft))
+    }
+    return reveal
+}
+
+/** The trim bar's colours and its flag's text, from the theme. */
+private class TrimBarLook(
+    val handle: Color,
+    val track: Color,
+    val dot: Color,
+    val flagText: TextStyle,
+    val measurer: TextMeasurer,
+)
+
+@Composable
+private fun trimBarLook(): TrimBarLook {
+    val colors = MaterialTheme.colorScheme
+    val measurer = rememberTextMeasurer()
+    return TrimBarLook(
+        handle = colors.onSurface,
+        track = colors.surfaceContainerHighest,
+        dot = colors.primary,
+        flagText = TextStyle(
+            color = colors.onPrimary,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            fontFeatureSettings = "tnum",
+        ),
+        measurer = measurer,
+    )
+}
+
+/**
+ * Lets a touch take whichever grip is nearest (see [gripAt]) and drag it. A handle reports each
+ * move to [onRangeChange], the dot each place it is dragged to, inside the handles, to [onDotMove].
+ * [onLetGo] learns which grip it was and where the handles ended up.
+ */
+private suspend fun PointerInputScope.dragGrips(
+    duration: Float,
+    range: () -> ClosedFloatingPointRange<Float>,
+    dotMs: () -> Float?,
+    onRangeChange: (ClosedFloatingPointRange<Float>) -> Unit,
+    onDotMove: (Float) -> Unit,
+    onLetGo: (Grip, ClosedFloatingPointRange<Float>) -> Unit,
+) {
+    val inset = HandleRadius.toPx()
+    fun msAt(x: Float) = ((x - inset) / (size.width - 2 * inset) * duration).coerceIn(0f, duration)
+    awaitEachGesture {
+        val down = awaitFirstDown()
+        val touched = msAt(down.position.x)
+        val grip = gripAt(touched, range(), dotMs())
+        // Kept here too, as the window may not have caught up with the last move yet.
+        var latest = range()
+        fun moveTo(ms: Float) {
+            if (grip == Grip.Dot) {
+                onDotMove(ms.coerceIn(latest.start, latest.endInclusive))
+            } else {
+                latest = moveHandle(grip, ms, latest, duration)
+                onRangeChange(latest)
+            }
+        }
+        moveTo(touched)
+        down.consume()
+        drag(down.id) {
+            moveTo(msAt(it.position.x))
+            it.consume()
+        }
+        onLetGo(grip, latest)
+    }
+}
+
+/**
+ * Moves playback onto the nearer handle if a handle was let go past the dot at [at], and lets the
+ * dot glide there in [returning]. Started at once, so no frame shows the dot already in its new place.
+ */
+private fun CoroutineScope.keepDotInside(
+    at: Float?,
+    kept: ClosedFloatingPointRange<Float>,
+    returning: Animatable<Float, AnimationVector1D>,
+    still: Boolean,
+    onSeek: (Long) -> Unit,
+) {
+    if (at == null) return
+    val inside = at.coerceIn(kept.start, kept.endInclusive)
+    if (inside == at) return
+    onSeek(inside.toLong())
+    if (still) return
+    launch(start = CoroutineStart.UNDISPATCHED) {
+        returning.snapTo(at)
+        returning.animateTo(inside, tween(RETURN_MS, easing = EaseOutSoft))
+    }
+}
+
+/** Where things fall on the trim bar, in pixels. */
+private class BarLayout(
+    val inset: Float,
+    val width: Float,
+    val trackY: Float,
+    val waveTop: Float,
+    val waveHeight: Float,
+    val duration: Float,
+) {
+    val waveMiddle = waveTop + waveHeight / 2
+
+    fun x(ms: Float) = inset + ms / duration * width
+
+    fun at(ms: Float) = Offset(x(ms), trackY)
+}
+
+private fun DrawScope.barLayout(duration: Float): BarLayout {
+    val inset = HandleRadius.toPx()
+    val trackY = size.height - inset
+    val waveTop = FlagSpace.toPx()
+    return BarLayout(
+        inset = inset,
+        width = size.width - 2 * inset,
+        trackY = trackY,
+        waveTop = waveTop,
+        waveHeight = trackY - waveTop - inset - 8.dp.toPx(),
+        duration = duration,
+    )
+}
+
+/**
+ * The waveform, grown in as far as [shown] (0..1). Bright between the handles, faint where it will be
+ * cut away; around [rippleMs], as strongly as [stir] (0..1), the bars glow red and lift.
+ */
+private fun DrawScope.drawWaveform(
+    slices: FloatArray,
+    bar: BarLayout,
+    range: ClosedFloatingPointRange<Float>,
+    look: TrimBarLook,
+    shown: Float,
+    stir: Float,
+    rippleMs: Float,
+) {
+    val barWidth = bar.width / slices.size * 0.6f
+    val minBar = 2.dp.toPx()
+    val rippleX = bar.x(rippleMs)
+    val liftReach = LiftReach.toPx()
+    val glowReach = GlowReach.toPx()
+
+    // 1 right at the dragged dot, fading to about a third at [reach] either side.
+    fun nearness(dx: Float, reach: Float): Float {
+        val d = dx / reach
+        return exp(-d * d) * stir
+    }
+
+    val tallest = bar.waveHeight / 2 + 5.dp.toPx()
+    slices.forEachIndexed { i, peak ->
+        val grow = ((shown - REVEAL_SWEEP * i / slices.size) / (1 - REVEAL_SWEEP)).coerceIn(0f, 1f)
+        if (grow == 0f) return@forEachIndexed
+        val ms = (i + 0.5f) / slices.size * bar.duration
+        // Around the dragged dot the nearest bars glow reddest, and loud bars lift where quiet ones
+        // barely move. The cut-away part stays still.
+        val stirred = stir > 0f && ms in range
+        val dx = bar.x(ms) - rippleX
+        val lift = if (stirred) RIPPLE_LIFT * nearness(dx, liftReach) * peak else 0f
+        val half = min(max(peak * bar.waveHeight, minBar) / 2 * grow * (1 + lift), tallest)
+        val base = look.handle.copy(alpha = (if (ms in range) 0.75f else 0.2f) * grow)
+        val loudness = 1 - GLOW_LOUDNESS + GLOW_LOUDNESS * peak
+        val glow = if (stirred) GLOW_STRENGTH * nearness(dx, glowReach) * loudness else 0f
+        val color = if (glow > 0f) lerp(base, look.dot, glow) else base
+        val top = Offset(bar.x(ms), bar.waveMiddle - half)
+        val bottom = Offset(bar.x(ms), bar.waveMiddle + half)
+        drawLine(color, top, bottom, barWidth, StrokeCap.Round)
+    }
+}
+
+/** The track, the kept part over it, and the two handles with their lines up through the waveform. */
+private fun DrawScope.drawHandles(bar: BarLayout, range: ClosedFloatingPointRange<Float>, look: TrimBarLook) {
+    val marker = 1.5.dp.toPx()
+    fun mark(ms: Float) = drawLine(look.handle, Offset(bar.x(ms), bar.waveTop), bar.at(ms), marker)
+    mark(range.start)
+    mark(range.endInclusive)
+
+    val stroke = TrackHeight.toPx()
+    drawLine(look.track, bar.at(0f), bar.at(bar.duration), stroke, StrokeCap.Round)
+    drawLine(look.handle, bar.at(range.start), bar.at(range.endInclusive), stroke, StrokeCap.Round)
+    drawCircle(look.handle, HandleRadius.toPx(), bar.at(range.start))
+    drawCircle(look.handle, HandleRadius.toPx(), bar.at(range.endInclusive))
+}
+
+/** The playback dot at [ms] with its line and, as far as [flag] (0..1) has faded in, the flag with its time. */
+private fun DrawScope.drawPlayhead(ms: Float, bar: BarLayout, look: TrimBarLook, flag: Float) {
+    val x = bar.x(ms)
+    drawLine(look.dot, Offset(x, bar.waveTop), bar.at(ms), PlayheadWidth.toPx(), StrokeCap.Round)
+    drawCircle(look.dot, DotRadius.toPx(), bar.at(ms))
+    if (flag <= 0f) return
+    // A rounded tag above the line, kept inside the bar at either end.
+    val text = look.measurer.measure(formatClock(ms.toLong()), look.flagText)
+    val height = FlagHeight.toPx()
+    val padding = FlagPadding.toPx()
+    val flagWidth = text.size.width + 2 * padding
+    val left = (x - flagWidth / 2).coerceIn(0f, size.width - flagWidth)
+    val color = look.dot.copy(alpha = flag)
+    drawLine(color, Offset(x, height), Offset(x, bar.waveTop), PlayheadWidth.toPx())
+    drawRoundRect(color, Offset(left, 0f), Size(flagWidth, height), CornerRadius(height / 2))
+    drawText(text, topLeft = Offset(left + padding, (height - text.size.height) / 2), alpha = flag)
 }

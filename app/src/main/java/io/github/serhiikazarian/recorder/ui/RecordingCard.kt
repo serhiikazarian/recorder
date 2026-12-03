@@ -22,6 +22,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -92,10 +93,64 @@ internal fun RecordingCard(
 ) {
     val selecting = selection != null
     val checked = selection == true
-    val current = playback != null
     val playing = playback?.playing == true
 
-    // A selected card lifts to a lighter shade and settles in a touch, like a key pressed down.
+    CardSurface(
+        checked = checked,
+        modifier = modifier,
+        interaction = Modifier
+            .semantics { if (selecting) selected = checked }
+            .combinedClickable(
+                enabled = !locked,
+                onClickLabel = when {
+                    selecting -> null
+                    playing -> stringResource(R.string.action_pause)
+                    else -> stringResource(R.string.action_play)
+                },
+                onLongClickLabel = stringResource(R.string.action_select),
+                role = if (selecting) Role.Checkbox else null,
+                onLongClick = {
+                    // Long-press on a card that is already selected leaves it selected.
+                    if (!checked) onToggleSelect()
+                },
+                onClick = { if (selecting) onToggleSelect() else actions.togglePlay(recording) },
+            ),
+    ) {
+        CardHeader(
+            recording = recording,
+            playback = playback,
+            looping = looping,
+            overdubbing = overdubbing,
+            locked = locked,
+            selection = selection,
+            actions = actions,
+            onRename = onRename,
+            onTrim = onTrim,
+            onDelete = onDelete,
+        )
+
+        AnimatedVisibility(
+            visible = playback != null && !selecting,
+            enter = expandVertically(spring(dampingRatio = 0.9f, stiffness = Spring.StiffnessMediumLow)) +
+                fadeIn(tween(220, delayMillis = 60)),
+            exit = shrinkVertically(tween(220, easing = EaseOutSoft)) + fadeOut(tween(120)),
+        ) {
+            SeekRow(playback ?: PlaybackUi(), enabled = !locked, onSeek = actions.seek)
+        }
+    }
+}
+
+/**
+ * The card's rounded surface around [content], with [interaction] for its taps. A [checked] card
+ * lifts to a lighter shade and settles in a touch, like a key pressed down.
+ */
+@Composable
+private fun CardSurface(
+    checked: Boolean,
+    modifier: Modifier,
+    interaction: Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
     val cardColor by animateColorAsState(
         if (checked) MaterialTheme.colorScheme.surfaceContainerHighest else MaterialTheme.colorScheme.surfaceContainer,
         tween(200),
@@ -117,109 +172,124 @@ internal fun RecordingCard(
             }
             .clip(RoundedCornerShape(28.dp))
             .drawBehind { drawRect(cardColor) }
-            .semantics { if (selecting) selected = checked }
-            .combinedClickable(
-                enabled = !locked,
-                onClickLabel = when {
-                    selecting -> null
-                    playing -> stringResource(R.string.action_pause)
-                    else -> stringResource(R.string.action_play)
-                },
-                onLongClickLabel = stringResource(R.string.action_select),
-                role = if (selecting) Role.Checkbox else null,
-                onLongClick = {
-                    // Long-press on a card that is already selected leaves it selected.
-                    if (!checked) onToggleSelect()
-                },
-                onClick = { if (selecting) onToggleSelect() else actions.togglePlay(recording) },
-            ),
+            .then(interaction),
+        content = content,
+    )
+}
+
+/** The card's top line: the play disc (a check box in selection mode), the name and length, and the ⋮ menu. */
+@Composable
+private fun CardHeader(
+    recording: Recording,
+    playback: PlaybackUi?,
+    looping: Boolean,
+    overdubbing: Boolean,
+    locked: Boolean,
+    selection: Boolean?,
+    actions: RecorderActions,
+    onRename: () -> Unit,
+    onTrim: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    val selecting = selection != null
+    val checked = selection == true
+    val current = playback != null
+    val playing = playback?.playing == true
+
+    Row(
+        Modifier.padding(start = 14.dp, top = 14.dp, bottom = 14.dp, end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(
-            Modifier.padding(start = 14.dp, top = 14.dp, bottom = 14.dp, end = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            PlayDisc(
-                disc = when {
-                    selecting && checked -> Disc.Checked
-                    selecting -> Disc.Unchecked
-                    overdubbing -> Disc.Overdub
-                    playing -> Disc.Pause
-                    else -> Disc.Play
-                },
-                lit = if (selecting) checked else current || overdubbing,
+        PlayDisc(
+            disc = when {
+                selecting && checked -> Disc.Checked
+                selecting -> Disc.Unchecked
+                overdubbing -> Disc.Overdub
+                playing -> Disc.Pause
+                else -> Disc.Play
+            },
+            lit = if (selecting) checked else current || overdubbing,
+        )
+        Spacer(Modifier.width(14.dp))
+        CardTitle(
+            recording = recording,
+            looping = looping,
+            marquee = current && !selecting,
+            loopEnabled = !selecting && !locked,
+            onLoopOff = { actions.toggleLoop(recording) },
+            modifier = Modifier.weight(1f),
+        )
+        CardMenu(
+            recording = recording,
+            looping = looping,
+            // Steps aside in selection mode, where the bar at the top takes over; dims while locked.
+            alpha = when {
+                selecting -> 0f
+                locked -> 0.38f
+                else -> 1f
+            },
+            enabled = !selecting && !locked,
+            actions = actions,
+            onRename = onRename,
+            onTrim = onTrim,
+            onDelete = onDelete,
+        )
+    }
+}
+
+/** The recording's name, with the loop sign beside it while [looping], over its length. */
+@Composable
+private fun CardTitle(
+    recording: Recording,
+    looping: Boolean,
+    marquee: Boolean,
+    loopEnabled: Boolean,
+    onLoopOff: () -> Unit,
+    modifier: Modifier,
+) {
+    Column(modifier) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = recording.name,
+                color = MaterialTheme.colorScheme.onSurface,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                // A name too long to fit slides past once when its recording starts playing.
+                modifier = Modifier
+                    .weight(1f, fill = false)
+                    .then(if (marquee) Modifier.basicMarquee(iterations = 1) else Modifier),
             )
-            Spacer(Modifier.width(14.dp))
-            Column(Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = recording.name,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        // A name too long to fit slides past once when its recording starts playing.
-                        modifier = Modifier
-                            .weight(1f, fill = false)
-                            .then(if (current && !selecting) Modifier.basicMarquee(iterations = 1) else Modifier),
-                    )
-                    // Stays beside the name while the recording repeats; tapping it turns that off.
-                    // It pops in place rather than sliding open: a widening icon would squeeze a long
-                    // name frame by frame, and its "…" would flicker as it re-trimmed.
-                    AnimatedVisibility(
-                        visible = looping,
-                        enter = fadeIn(tween(160)) + scaleIn(spring(0.6f, 600f), initialScale = 0.6f),
-                        exit = fadeOut(tween(100)) + scaleOut(tween(100), targetScale = 0.6f),
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_repeat),
-                            contentDescription = stringResource(R.string.action_loop_off),
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier
-                                .padding(start = 2.dp)
-                                .clip(CircleShape)
-                                .clickable(enabled = !selecting && !locked, role = Role.Button) {
-                                    actions.toggleLoop(recording)
-                                }
-                                .padding(4.dp)
-                                .size(18.dp),
-                        )
-                    }
-                }
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = formatClock(recording.durationMs),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 14.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+            // Stays beside the name while the recording repeats; tapping it turns that off.
+            // It pops in place rather than sliding open: a widening icon would squeeze a long
+            // name frame by frame, and its "…" would flicker as it re-trimmed.
+            AnimatedVisibility(
+                visible = looping,
+                enter = fadeIn(tween(160)) + scaleIn(spring(0.6f, 600f), initialScale = 0.6f),
+                exit = fadeOut(tween(100)) + scaleOut(tween(100), targetScale = 0.6f),
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_repeat),
+                    contentDescription = stringResource(R.string.action_loop_off),
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier
+                        .padding(start = 2.dp)
+                        .clip(CircleShape)
+                        .clickable(enabled = loopEnabled, role = Role.Button, onClick = onLoopOff)
+                        .padding(4.dp)
+                        .size(18.dp),
                 )
             }
-            CardMenu(
-                recording = recording,
-                looping = looping,
-                // Steps aside in selection mode, where the bar at the top takes over; dims while locked.
-                alpha = when {
-                    selecting -> 0f
-                    locked -> 0.38f
-                    else -> 1f
-                },
-                enabled = !selecting && !locked,
-                actions = actions,
-                onRename = onRename,
-                onTrim = onTrim,
-                onDelete = onDelete,
-            )
         }
-
-        AnimatedVisibility(
-            visible = current && !selecting,
-            enter = expandVertically(spring(dampingRatio = 0.9f, stiffness = Spring.StiffnessMediumLow)) +
-                fadeIn(tween(220, delayMillis = 60)),
-            exit = shrinkVertically(tween(220, easing = EaseOutSoft)) + fadeOut(tween(120)),
-        ) {
-            SeekRow(playback ?: PlaybackUi(), enabled = !locked, onSeek = actions.seek)
-        }
+        Spacer(Modifier.height(2.dp))
+        Text(
+            text = formatClock(recording.durationMs),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            fontSize = 14.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
