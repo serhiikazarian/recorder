@@ -2,6 +2,8 @@ package io.github.serhiikazarian.recorder.ui
 
 import android.provider.Settings
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.Easing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.geometry.Offset
@@ -14,6 +16,9 @@ val EaseOutSoft = CubicBezierEasing(0.2f, 0f, 0f, 1f)
 
 /** A gentle in-and-out for looping, breathing motion. */
 val EaseInOutSoft = CubicBezierEasing(0.45f, 0f, 0.55f, 1f)
+
+/** An even pace, for motion that keeps time with something steady, like new levels arriving. */
+val EaseSteady: Easing = LinearEasing
 
 /**
  * True when the phone asks for less motion ("Remove animations" in accessibility,
@@ -32,14 +37,11 @@ fun reduceMotion(): Boolean {
     }
 }
 
-private val RedLight = Color(0xFFF2695C)
-private val RedDeep = Color(0xFFC93427)
-
 /** The record red with a little depth: lighter at the top, deeper at the bottom. */
 fun glossyRed(height: Float): Brush = Brush.verticalGradient(
-    0f to RedLight,
+    0f to RecordRedLight,
     0.55f to RecordRed,
-    1f to RedDeep,
+    1f to RecordRedDeep,
     startY = 0f,
     endY = height,
 )

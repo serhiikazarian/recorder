@@ -9,6 +9,12 @@ import androidx.compose.ui.graphics.Color
 
 val RecordRed = Color(0xFFE5483A)
 
+/** The record red lit from above, for the top of the glossy red button. */
+val RecordRedLight = Color(0xFFF2695C)
+
+/** The record red in shade, for the bottom of the glossy red button. */
+val RecordRedDeep = Color(0xFFC93427)
+
 private val Dark = darkColorScheme(
     primary = RecordRed,
     onPrimary = Color.White,

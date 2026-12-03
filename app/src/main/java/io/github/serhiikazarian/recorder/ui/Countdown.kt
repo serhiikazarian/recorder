@@ -45,6 +45,24 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import io.github.serhiikazarian.recorder.R
 import kotlinx.coroutines.delay
 
+/** How fast the countdown screen fades in and out. */
+private const val OVERLAY_FADE_MS = 220
+
+/** How fast each number fades in. */
+private const val NUMBER_IN_MS = 160
+
+/** How bouncy each number lands (1 = no bounce). */
+private const val NUMBER_DAMPING = 0.55f
+
+/** How briskly each number lands. */
+private const val NUMBER_STIFFNESS = 420f
+
+/** How fast the old number fades away. */
+private const val NUMBER_FADE_OUT_MS = 140
+
+/** How fast the old number shrinks away. */
+private const val NUMBER_SHRINK_MS = 160
+
 /** 3, 2, 1 before recording starts, from a long press on the record button. */
 @Stable
 class Countdown internal constructor(
@@ -124,8 +142,8 @@ fun CountdownOverlay(countdown: Countdown) {
     val count = countdown.count
     AnimatedVisibility(
         visible = count != null,
-        enter = fadeIn(tween(220, easing = EaseOutSoft)),
-        exit = fadeOut(tween(220, easing = EaseOutSoft)),
+        enter = fadeIn(tween(OVERLAY_FADE_MS, easing = EaseOutSoft)),
+        exit = fadeOut(tween(OVERLAY_FADE_MS, easing = EaseOutSoft)),
     ) {
         Box(
             Modifier
@@ -143,8 +161,13 @@ fun CountdownOverlay(countdown: Countdown) {
                 targetState = count,
                 transitionSpec = {
                     // Each number drops in from slightly larger and shrinks away as the next arrives.
-                    (fadeIn(tween(160)) + scaleIn(spring(dampingRatio = 0.55f, stiffness = 420f), initialScale = 1.35f))
-                        .togetherWith(fadeOut(tween(140)) + scaleOut(tween(160), targetScale = 0.8f))
+                    (
+                        fadeIn(tween(NUMBER_IN_MS)) +
+                            scaleIn(spring(NUMBER_DAMPING, NUMBER_STIFFNESS), initialScale = 1.35f)
+                        )
+                        .togetherWith(
+                            fadeOut(tween(NUMBER_FADE_OUT_MS)) + scaleOut(tween(NUMBER_SHRINK_MS), targetScale = 0.8f),
+                        )
                 },
                 contentAlignment = Alignment.Center,
                 label = "count",

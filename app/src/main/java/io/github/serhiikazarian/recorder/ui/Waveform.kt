@@ -1,7 +1,6 @@
 package io.github.serhiikazarian.recorder.ui
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
@@ -51,7 +50,7 @@ fun Waveform(levels: () -> FloatArray, color: Color, modifier: Modifier = Modifi
                 return@collectLatest
             }
             glide.snapTo(1f)
-            glide.animateTo(0f, tween(LEVEL_STEP_MS, easing = LinearEasing))
+            glide.animateTo(0f, tween(LEVEL_STEP_MS, easing = EaseSteady))
         }
     }
 

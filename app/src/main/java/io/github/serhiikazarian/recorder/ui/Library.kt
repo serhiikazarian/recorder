@@ -79,6 +79,42 @@ import java.time.LocalDate
 import java.time.ZoneId
 import kotlinx.coroutines.delay
 
+/** How fast the title fades out under the selection bar and back in. */
+private const val HEADER_FADE_MS = 180
+
+/** How softly the selection bar springs down into place (1 = no bounce). */
+private const val BAR_DAMPING = 0.85f
+
+/** How briskly the selection bar springs down into place. */
+private const val BAR_STIFFNESS = 420f
+
+/** How fast the selection bar fades in and out. */
+private const val BAR_FADE_MS = 160
+
+/** How fast the selection bar slides away. */
+private const val BAR_SLIDE_OUT_MS = 200
+
+/** How fast a new recording fades into the list. */
+private const val ITEM_FADE_IN_MS = 260
+
+/** How softly the other rows slide into their new places (1 = no bounce). */
+private const val ITEM_DAMPING = 0.85f
+
+/** How fast a removed recording fades out of the list. */
+private const val ITEM_FADE_OUT_MS = 180
+
+/** How fast the selected count rolls in and fades in. */
+private const val ROLL_MS = 200
+
+/** How fast the old selected count rolls away. */
+private const val ROLL_OUT_MS = 160
+
+/** How fast the old selected count fades out. */
+private const val ROLL_FADE_OUT_MS = 120
+
+/** How fast the select-all button lights up and dims. */
+private const val SELECT_ALL_LIGHT_MS = 200
+
 /** A set of recordings by id, kept across turning the phone and the app going to the background. */
 private val IdsSaver = Saver<Set<Long>, LongArray>(
     save = { it.toLongArray() },
@@ -251,7 +287,7 @@ private fun RecordingList(
 /** The title, fading out while [hidden] under the selection bar instead of peeking out below it. */
 @Composable
 private fun FadingHeader(hidden: Boolean, actions: RecorderActions) {
-    val headerAlpha by animateFloatAsState(if (hidden) 0f else 1f, tween(180), label = "header")
+    val headerAlpha by animateFloatAsState(if (hidden) 0f else 1f, tween(HEADER_FADE_MS), label = "header")
     Header(
         onSetup = actions.openBackgroundSetup,
         onUpdates = actions.checkForUpdates,
@@ -289,8 +325,8 @@ private fun SelectionOverlay(
     if (selecting) lastCount[0] = selected.size
     AnimatedVisibility(
         visible = selecting,
-        enter = slideInVertically(spring(dampingRatio = 0.85f, stiffness = 420f)) { -it } + fadeIn(tween(160)),
-        exit = slideOutVertically(tween(200, easing = EaseOutSoft)) { -it } + fadeOut(tween(160)),
+        enter = slideInVertically(spring(BAR_DAMPING, BAR_STIFFNESS)) { -it } + fadeIn(tween(BAR_FADE_MS)),
+        exit = slideOutVertically(tween(BAR_SLIDE_OUT_MS, easing = EaseOutSoft)) { -it } + fadeOut(tween(BAR_FADE_MS)),
     ) {
         val allSelected = list.isNotEmpty() && selected.size >= list.size
         SelectionBar(
@@ -377,13 +413,13 @@ private fun rememberToday(): Long {
 
 /** New items fade in, removed ones fade out, the rest slide softly into place. */
 private fun LazyItemScope.listItem(): Modifier = Modifier.animateItem(
-    fadeInSpec = tween(260, easing = EaseOutSoft),
+    fadeInSpec = tween(ITEM_FADE_IN_MS, easing = EaseOutSoft),
     placementSpec = spring(
-        dampingRatio = 0.85f,
+        dampingRatio = ITEM_DAMPING,
         stiffness = Spring.StiffnessMediumLow,
         visibilityThreshold = IntOffset.VisibilityThreshold,
     ),
-    fadeOutSpec = tween(180),
+    fadeOutSpec = tween(ITEM_FADE_OUT_MS),
 )
 
 /** A quiet label above each day's recordings: "Today", "Yesterday", "2 December". */
@@ -442,9 +478,9 @@ private fun SelectionBar(
                 targetState = count,
                 transitionSpec = {
                     val up = targetState > initialState
-                    val enter = slideInVertically(tween(200, easing = EaseOutSoft)) { if (up) it / 2 else -it / 2 }
-                    val exit = slideOutVertically(tween(160)) { if (up) -it / 2 else it / 2 }
-                    (enter + fadeIn(tween(200))).togetherWith(exit + fadeOut(tween(120)))
+                    val enter = slideInVertically(tween(ROLL_MS, easing = EaseOutSoft)) { if (up) it / 2 else -it / 2 }
+                    val exit = slideOutVertically(tween(ROLL_OUT_MS)) { if (up) -it / 2 else it / 2 }
+                    (enter + fadeIn(tween(ROLL_MS))).togetherWith(exit + fadeOut(tween(ROLL_FADE_OUT_MS)))
                 },
                 modifier = Modifier.weight(1f),
                 label = "count",
@@ -461,7 +497,7 @@ private fun SelectionBar(
             // Lit up while everything is selected; pressing it then clears the selection.
             val lit by animateColorAsState(
                 if (allSelected) MaterialTheme.colorScheme.surfaceContainerHighest else Color.Transparent,
-                tween(200),
+                tween(SELECT_ALL_LIGHT_MS),
                 label = "selectAll",
             )
             BarButton(

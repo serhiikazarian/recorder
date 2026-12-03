@@ -86,6 +86,15 @@ private const val HANDLE_SLACK_MS = 100L
 /** The longest the waveform may take to read before the window gives up on it. */
 private const val PEAKS_TIMEOUT_MS = 4_000L
 
+/** How fast the time tag above the playback line fades in and out. */
+private const val TAG_FADE_MS = 160
+
+/** How fast the bars around the dot stir as a drag starts. */
+private const val RIPPLE_RISE_MS = 180
+
+/** How slowly the stirred bars calm down after a drag. */
+private const val RIPPLE_FADE_MS = 420
+
 /** Keeps the handles where they were when the phone is turned. */
 private val RangeSaver = Saver<ClosedFloatingPointRange<Float>, FloatArray>(
     save = { floatArrayOf(it.start, it.endInclusive) },
@@ -335,7 +344,7 @@ private fun TrimBar(
     // Where the ripple was last centred, so it can fade out in place after the finger lets go.
     var rippleMs by remember { mutableFloatStateOf(0f) }
     // Both read only while drawing, like the dot, so they fade without recomposing anything.
-    val flag by animateFloatAsState(if (showTime || dragging) 1f else 0f, tween(160), label = "flag")
+    val flag by animateFloatAsState(if (showTime || dragging) 1f else 0f, tween(TAG_FADE_MS), label = "flag")
     val still = reduceMotion()
     val ripple by animateRipple(dragging, still)
     // The gesture below outlives recompositions, so it reads the latest of these.
@@ -396,7 +405,7 @@ private fun rememberTick(): () -> Unit {
 @Composable
 private fun animateRipple(dragging: Boolean, still: Boolean): State<Float> = animateFloatAsState(
     if (dragging && !still) 1f else 0f,
-    tween(if (dragging) 180 else 420, easing = EaseOutSoft),
+    tween(if (dragging) RIPPLE_RISE_MS else RIPPLE_FADE_MS, easing = EaseOutSoft),
     label = "ripple",
 )
 

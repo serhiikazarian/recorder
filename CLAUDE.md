@@ -15,12 +15,15 @@ Version: `versionName` in `app/build.gradle.kts`.
 - Search, read only around the hit: `rg -n` in `app/src`; history in `release-notes/` and `git log -S`, only for a
   why/when question or a likely regression. Skip reference pictures, `res/raw` and build output.
 - Edit the file that owns the behaviour: `Recorder` (state), `RecordingService` (service, notification),
-  `BackingTrack` (overdub), `Player`, `Recordings` (MediaStore: save, rename, copy, delete, trim), `Peaks`/`Waveforms`,
-  `Updater`, `Sounds`, `RecorderWidget`; `ui/`: `RecorderScreen`, `Library`, `RecordingCard`, `TrimDialog`, `Dialogs`,
-  `Countdown`, `BackPreview`. Release key: `SIGNING.md`.
+  `BackingTrack` (overdub), `Player`, `AudioFocus` (speaker, unplugged headphones), `Recordings` (MediaStore: save,
+  rename, copy, delete, trim), `Peaks`/`Waveforms`, `Updater`, `Sounds`, `RecorderWidget`, `Format` (times, names),
+  `BackgroundSetup` (battery and background checks), `RecorderApp` (startup, jobs that outlive screens),
+  `MainActivity`/`MainViewModel` (wiring, screen state); `ui/`: `RecorderScreen`, `Library`, `RecordingCard`,
+  `TrimDialog`, `Dialogs`, `UpdateDialog`, `BackgroundSetup`, `Countdown`, `BackPreview`, `Waveform` (live waveform),
+  `Theme` (colours), `Motion` (easing, `reduceMotion()`, red gloss). Release key: `SIGNING.md`.
 - Tuning numbers are named constants at the top of their file, with a one-line comment. Never retype shared values:
-  colours from `MaterialTheme.colorScheme` or `RecordRed`, easing from `ui/Motion.kt`. Decorative motion is off under
-  `reduceMotion()`. Every word on screen is a string in both `values/` and `values-uk/`.
+  colours from `MaterialTheme.colorScheme` or `RecordRed` and its shades in `ui/Theme.kt`, easing from `ui/Motion.kt`.
+  Decorative motion is off under `reduceMotion()`. Every word on screen is a string in both `values/` and `values-uk/`.
 
 ## Check and ship
 - No Android SDK here: CI is the only build. Every push runs `check.yml`: function length (none of 68+ lines,
@@ -42,7 +45,8 @@ Version: `versionName` in `app/build.gradle.kts`.
 - Trim is crash-safe: a spare file and a `TrimNote` first, so a crash mid-trim is finished on the next start. Never set
   `IS_PENDING` on a saved recording, only on a new one (`insertPending`). 1.40 lost every trim that way; `LessonsTest`
   guards it.
-- Step through audio with `MediaExtractor.advance()`, never seek (1.38: the waveform never finished).
+- The waveform reader steps through audio with `MediaExtractor.advance()`, never seeks (1.38: the waveform never
+  finished). Trim's cut may seek once, to where the cut starts.
 - Hidden overlays leave composition (`AnimatedVisibility`): an invisible clickable one swallows touches (1.31).
 - `BackPreview.Follow()` must be composed inside the dialog window, so every dialog goes through `AppDialog`.
 - UI sounds: about -24 dBFS, normal ringer mode only, never while recording.

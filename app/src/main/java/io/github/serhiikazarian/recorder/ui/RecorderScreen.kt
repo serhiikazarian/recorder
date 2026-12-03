@@ -63,7 +63,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
@@ -84,6 +83,105 @@ import io.github.serhiikazarian.recorder.Recording
 import io.github.serhiikazarian.recorder.formatClock
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.filterIsInstance
+
+/** How fast the recording screen and the list fade in as they swap. */
+private const val PANE_IN_MS = 260
+
+/** How long the incoming pane waits, so the old one is mostly gone first. */
+private const val PANE_IN_DELAY_MS = 80
+
+/** How softly the incoming pane grows to full size (1 = no bounce). */
+private const val PANE_DAMPING = 0.85f
+
+/** How briskly the incoming pane grows to full size. */
+private const val PANE_STIFFNESS = 320f
+
+/** How fast the outgoing pane fades and shrinks away. */
+private const val PANE_OUT_MS = 110
+
+/** How fast the recording waveform dims on pause and brightens on resume. */
+private const val WAVE_DIM_MS = 400
+
+/** One half of the red dot's slow pulse while recording. */
+private const val BLINK_MS = 900
+
+/** How fast the status colour changes between recording and paused. */
+private const val STATUS_COLOR_MS = 300
+
+/** How fast the new status word fades in. */
+private const val STATUS_IN_MS = 220
+
+/** How long the new status word waits before it fades in. */
+private const val STATUS_IN_DELAY_MS = 60
+
+/** How fast the old status word fades out. */
+private const val STATUS_OUT_MS = 120
+
+/** One half of the paused timer's slow breathing. */
+private const val BREATHE_MS = 1_100
+
+/** How fast a side button fades in as it pops up. */
+private const val SLOT_IN_MS = 180
+
+/** How springy a side button pops up (1 = no bounce). */
+private const val SLOT_DAMPING = 0.6f
+
+/** How briskly a side button pops up. */
+private const val SLOT_STIFFNESS = 500f
+
+/** How fast a side button fades away. */
+private const val SLOT_FADE_OUT_MS = 120
+
+/** How fast a side button shrinks away. */
+private const val SLOT_SHRINK_MS = 140
+
+/** How springy a round button is under a finger (1 = no bounce). */
+private const val PRESS_DAMPING = 0.55f
+
+/** How briskly a round button dips under a finger. */
+private const val PRESS_STIFFNESS = 700f
+
+/** How fast the new pause or play icon fades in. */
+private const val SWAP_IN_MS = 180
+
+/** How long the new pause or play icon waits before it fades in. */
+private const val SWAP_IN_DELAY_MS = 40
+
+/** How springy the new pause or play icon pops up (1 = no bounce). */
+private const val SWAP_DAMPING = 0.6f
+
+/** How briskly the new pause or play icon pops up. */
+private const val SWAP_STIFFNESS = 600f
+
+/** How fast the old pause or play icon fades and shrinks away. */
+private const val SWAP_OUT_MS = 100
+
+/** How much the record button swells under a finger. */
+private const val POP_SCALE = 1.1f
+
+/** How springy the record button swells when pressed (1 = no bounce). */
+private const val POP_DAMPING = 0.7f
+
+/** How briskly the record button swells when pressed. */
+private const val POP_STIFFNESS = 900f
+
+/** How briskly a quick tap finishes the swell before settling. */
+private const val POP_FINISH_STIFFNESS = 1_500f
+
+/** How bouncy the record button settles back when let go (1 = no bounce). */
+private const val SETTLE_DAMPING = 0.4f
+
+/** How briskly the record button settles back when let go. */
+private const val SETTLE_STIFFNESS = 450f
+
+/** How much the disc overshoots as it folds into the square (1 = no overshoot). */
+private const val MORPH_DAMPING = 0.62f
+
+/** How briskly the disc folds into the square and back. */
+private const val MORPH_STIFFNESS = 380f
+
+/** How fast the record button's glow narrows when recording starts. */
+private const val GLOW_MS = 300
 
 /**
  * What the library shows about playback. [positionMs] is read only by the progress bar,
@@ -215,10 +313,10 @@ private fun Panes(
             contentKey = { it != null },
             transitionSpec = {
                 (
-                    fadeIn(tween(260, delayMillis = 80, easing = EaseOutSoft)) +
-                        scaleIn(spring(dampingRatio = 0.85f, stiffness = 320f), initialScale = 0.95f)
+                    fadeIn(tween(PANE_IN_MS, delayMillis = PANE_IN_DELAY_MS, easing = EaseOutSoft)) +
+                        scaleIn(spring(dampingRatio = PANE_DAMPING, stiffness = PANE_STIFFNESS), initialScale = 0.95f)
                     )
-                    .togetherWith(fadeOut(tween(110)) + scaleOut(tween(110), targetScale = 0.98f))
+                    .togetherWith(fadeOut(tween(PANE_OUT_MS)) + scaleOut(tween(PANE_OUT_MS), targetScale = 0.98f))
             },
             label = "pane",
         ) { shown ->
@@ -251,7 +349,7 @@ private fun RecordingPane(active: RecState.Active, levels: () -> FloatArray) {
         Spacer(Modifier.weight(0.8f))
         val waveColor by animateColorAsState(
             if (active.paused) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.onSurface,
-            tween(400, easing = EaseOutSoft),
+            tween(WAVE_DIM_MS, easing = EaseOutSoft),
             label = "wave",
         )
         Waveform(
@@ -275,14 +373,14 @@ private fun StatusLabel(paused: Boolean) {
         val pulse by rememberInfiniteTransition(label = "blink").animateFloat(
             initialValue = 1f,
             targetValue = 0.25f,
-            animationSpec = infiniteRepeatable(tween(900, easing = EaseInOutSoft), RepeatMode.Reverse),
+            animationSpec = infiniteRepeatable(tween(BLINK_MS, easing = EaseInOutSoft), RepeatMode.Reverse),
             label = "blink",
         )
         pulse
     }
     val color by animateColorAsState(
         if (paused) MaterialTheme.colorScheme.onSurfaceVariant else RecordRed,
-        tween(300),
+        tween(STATUS_COLOR_MS),
         label = "status",
     )
     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -295,7 +393,9 @@ private fun StatusLabel(paused: Boolean) {
         Spacer(Modifier.width(9.dp))
         AnimatedContent(
             targetState = paused,
-            transitionSpec = { fadeIn(tween(220, 60)).togetherWith(fadeOut(tween(120))) },
+            transitionSpec = {
+                fadeIn(tween(STATUS_IN_MS, STATUS_IN_DELAY_MS)).togetherWith(fadeOut(tween(STATUS_OUT_MS)))
+            },
             label = "statusText",
         ) { isPaused ->
             Text(
@@ -326,7 +426,7 @@ private fun BigTimer(active: RecState.Active) {
         val value by rememberInfiniteTransition(label = "breathe").animateFloat(
             initialValue = 1f,
             targetValue = 0.45f,
-            animationSpec = infiniteRepeatable(tween(1100, easing = EaseInOutSoft), RepeatMode.Reverse),
+            animationSpec = infiniteRepeatable(tween(BREATHE_MS, easing = EaseInOutSoft), RepeatMode.Reverse),
             label = "breathe",
         )
         value
@@ -443,8 +543,9 @@ private fun SideSlot(visible: Boolean, content: @Composable () -> Unit) {
     Box(Modifier.size(64.dp), contentAlignment = Alignment.Center) {
         AnimatedVisibility(
             visible = visible,
-            enter = fadeIn(tween(180)) + scaleIn(spring(dampingRatio = 0.6f, stiffness = 500f), initialScale = 0.6f),
-            exit = fadeOut(tween(120)) + scaleOut(tween(140, easing = EaseOutSoft), targetScale = 0.7f),
+            enter = fadeIn(tween(SLOT_IN_MS)) + scaleIn(spring(SLOT_DAMPING, SLOT_STIFFNESS), initialScale = 0.6f),
+            exit = fadeOut(tween(SLOT_FADE_OUT_MS)) +
+                scaleOut(tween(SLOT_SHRINK_MS, easing = EaseOutSoft), targetScale = 0.7f),
         ) {
             content()
         }
@@ -457,7 +558,7 @@ private fun RoundAction(icon: Int, label: String, onClick: () -> Unit) {
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(
         if (pressed) 0.9f else 1f,
-        spring(dampingRatio = 0.55f, stiffness = 700f),
+        spring(dampingRatio = PRESS_DAMPING, stiffness = PRESS_STIFFNESS),
         label = "press",
     )
     Box(
@@ -483,8 +584,13 @@ private fun RoundAction(icon: Int, label: String, onClick: () -> Unit) {
         AnimatedContent(
             targetState = icon,
             transitionSpec = {
-                (fadeIn(tween(180, 40)) + scaleIn(spring(0.6f, 600f), initialScale = 0.5f))
-                    .togetherWith(fadeOut(tween(100)) + scaleOut(tween(100), targetScale = 0.5f))
+                (
+                    fadeIn(tween(SWAP_IN_MS, SWAP_IN_DELAY_MS)) +
+                        scaleIn(spring(SWAP_DAMPING, SWAP_STIFFNESS), initialScale = 0.5f)
+                    )
+                    .togetherWith(
+                        fadeOut(tween(SWAP_OUT_MS)) + scaleOut(tween(SWAP_OUT_MS), targetScale = 0.5f),
+                    )
             },
             label = "icon",
         ) { shown ->
@@ -497,9 +603,6 @@ private fun RoundAction(icon: Int, label: String, onClick: () -> Unit) {
         }
     }
 }
-
-/** How much the record button swells under a finger. */
-private const val POP_SCALE = 1.1f
 
 /** A ring with a red disc that folds into a rounded square while recording. */
 @Composable
@@ -517,19 +620,19 @@ fun ShutterButton(recording: Boolean, onClick: () -> Unit, onLongClick: (() -> U
         }
         interaction.interactions.filterIsInstance<PressInteraction>().collectLatest {
             when (it) {
-                is PressInteraction.Press -> scale.animateTo(POP_SCALE, spring(dampingRatio = 0.7f, stiffness = 900f))
+                is PressInteraction.Press -> scale.animateTo(POP_SCALE, spring(POP_DAMPING, POP_STIFFNESS))
                 is PressInteraction.Release, is PressInteraction.Cancel -> {
-                    scale.animateTo(POP_SCALE, spring(stiffness = 1500f))
-                    scale.animateTo(1f, spring(dampingRatio = 0.4f, stiffness = 450f))
+                    scale.animateTo(POP_SCALE, spring(stiffness = POP_FINISH_STIFFNESS))
+                    scale.animateTo(1f, spring(dampingRatio = SETTLE_DAMPING, stiffness = SETTLE_STIFFNESS))
                 }
             }
         }
     }
     // The disc folds into the square with a soft overshoot.
-    val morph = spring<Dp>(dampingRatio = 0.62f, stiffness = 380f)
+    val morph = spring<Dp>(dampingRatio = MORPH_DAMPING, stiffness = MORPH_STIFFNESS)
     val inner by animateDpAsState(if (recording) size * 0.36f else size * 0.8f, morph, label = "inner")
     val corner by animateDpAsState(if (recording) size * 0.09f else size * 0.4f, morph, label = "corner")
-    val glow by animateDpAsState(if (recording) 4.dp else 8.dp, tween(300), label = "glow")
+    val glow by animateDpAsState(if (recording) 4.dp else 8.dp, tween(GLOW_MS), label = "glow")
     val label = stringResource(if (recording) R.string.action_stop else R.string.action_record)
     val ring = MaterialTheme.colorScheme.onSurface
     Box(
@@ -544,7 +647,7 @@ fun ShutterButton(recording: Boolean, onClick: () -> Unit, onLongClick: (() -> U
             .border(3.dp, Brush.verticalGradient(listOf(ring, ring.copy(alpha = 0.72f))), CircleShape)
             .combinedClickable(
                 interactionSource = interaction,
-                indication = ripple(color = Color.White),
+                indication = ripple(color = MaterialTheme.colorScheme.onPrimary),
                 role = Role.Button,
                 onLongClickLabel = onLongClick?.let { stringResource(R.string.action_record_countdown) },
                 onLongClick = onLongClick,

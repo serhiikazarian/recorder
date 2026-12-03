@@ -50,7 +50,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -68,6 +67,48 @@ import androidx.compose.ui.unit.sp
 import io.github.serhiikazarian.recorder.R
 import io.github.serhiikazarian.recorder.Recording
 import io.github.serhiikazarian.recorder.formatClock
+
+/** How softly the playback row opens under a card (1 = no bounce). */
+private const val SEEK_ROW_DAMPING = 0.9f
+
+/** How fast the playback row fades in and folds away. */
+private const val SEEK_ROW_MS = 220
+
+/** How long the playback row waits to fade in, so it opens first. */
+private const val SEEK_ROW_FADE_DELAY_MS = 60
+
+/** How fast the playback row fades out. */
+private const val SEEK_ROW_FADE_OUT_MS = 120
+
+/** How fast a card changes shade as it is selected. */
+private const val CARD_SHADE_MS = 200
+
+/** How springy a selected card settles in (1 = no bounce). */
+private const val CARD_PRESS_DAMPING = 0.6f
+
+/** How briskly a selected card settles in. */
+private const val CARD_PRESS_STIFFNESS = 600f
+
+/** How fast a small icon (loop, play disc) fades in as it pops up. */
+private const val ICON_IN_MS = 160
+
+/** How long the play disc's new icon waits before it fades in. */
+private const val ICON_IN_DELAY_MS = 40
+
+/** How springy a small icon pops up (1 = no bounce). */
+private const val ICON_DAMPING = 0.6f
+
+/** How briskly a small icon pops up. */
+private const val ICON_STIFFNESS = 600f
+
+/** How fast a small icon fades and shrinks away. */
+private const val ICON_OUT_MS = 100
+
+/** How fast the play disc turns red and back. */
+private const val DISC_LIGHT_MS = 280
+
+/** How fast the card's menu button fades. */
+private const val MENU_FADE_MS = 160
 
 /**
  * One recording in the list: a play disc, its name and length, and a ⋮ menu. The current
@@ -131,9 +172,9 @@ internal fun RecordingCard(
 
         AnimatedVisibility(
             visible = playback != null && !selecting,
-            enter = expandVertically(spring(dampingRatio = 0.9f, stiffness = Spring.StiffnessMediumLow)) +
-                fadeIn(tween(220, delayMillis = 60)),
-            exit = shrinkVertically(tween(220, easing = EaseOutSoft)) + fadeOut(tween(120)),
+            enter = expandVertically(spring(dampingRatio = SEEK_ROW_DAMPING, stiffness = Spring.StiffnessMediumLow)) +
+                fadeIn(tween(SEEK_ROW_MS, delayMillis = SEEK_ROW_FADE_DELAY_MS)),
+            exit = shrinkVertically(tween(SEEK_ROW_MS, easing = EaseOutSoft)) + fadeOut(tween(SEEK_ROW_FADE_OUT_MS)),
         ) {
             SeekRow(playback ?: PlaybackUi(), enabled = !locked, onSeek = actions.seek)
         }
@@ -153,12 +194,12 @@ private fun CardSurface(
 ) {
     val cardColor by animateColorAsState(
         if (checked) MaterialTheme.colorScheme.surfaceContainerHighest else MaterialTheme.colorScheme.surfaceContainer,
-        tween(200),
+        tween(CARD_SHADE_MS),
         label = "card",
     )
     val cardScale by animateFloatAsState(
         if (checked) 0.97f else 1f,
-        spring(dampingRatio = 0.6f, stiffness = 600f),
+        spring(dampingRatio = CARD_PRESS_DAMPING, stiffness = CARD_PRESS_STIFFNESS),
         label = "cardScale",
     )
 
@@ -266,8 +307,8 @@ private fun CardTitle(
             // name frame by frame, and its "…" would flicker as it re-trimmed.
             AnimatedVisibility(
                 visible = looping,
-                enter = fadeIn(tween(160)) + scaleIn(spring(0.6f, 600f), initialScale = 0.6f),
-                exit = fadeOut(tween(100)) + scaleOut(tween(100), targetScale = 0.6f),
+                enter = fadeIn(tween(ICON_IN_MS)) + scaleIn(spring(ICON_DAMPING, ICON_STIFFNESS), initialScale = 0.6f),
+                exit = fadeOut(tween(ICON_OUT_MS)) + scaleOut(tween(ICON_OUT_MS), targetScale = 0.6f),
             ) {
                 Icon(
                     painter = painterResource(R.drawable.ic_repeat),
@@ -301,11 +342,11 @@ private enum class Disc { Play, Pause, Overdub, Unchecked, Checked }
  */
 @Composable
 private fun PlayDisc(disc: Disc, lit: Boolean) {
-    val red by animateFloatAsState(if (lit) 1f else 0f, tween(280, easing = EaseOutSoft), label = "red")
+    val red by animateFloatAsState(if (lit) 1f else 0f, tween(DISC_LIGHT_MS, easing = EaseOutSoft), label = "red")
     val plain = MaterialTheme.colorScheme.surfaceContainerHighest
     val tint by animateColorAsState(
-        if (lit) Color.White else MaterialTheme.colorScheme.onSurface,
-        tween(280),
+        if (lit) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+        tween(DISC_LIGHT_MS),
         label = "tint",
     )
     Box(
@@ -324,8 +365,13 @@ private fun PlayDisc(disc: Disc, lit: Boolean) {
         AnimatedContent(
             targetState = disc,
             transitionSpec = {
-                (fadeIn(tween(160, 40)) + scaleIn(spring(0.6f, 600f), initialScale = 0.6f))
-                    .togetherWith(fadeOut(tween(100)) + scaleOut(tween(100), targetScale = 0.6f))
+                (
+                    fadeIn(tween(ICON_IN_MS, ICON_IN_DELAY_MS)) +
+                        scaleIn(spring(ICON_DAMPING, ICON_STIFFNESS), initialScale = 0.6f)
+                    )
+                    .togetherWith(
+                        fadeOut(tween(ICON_OUT_MS)) + scaleOut(tween(ICON_OUT_MS), targetScale = 0.6f),
+                    )
             },
             label = "discIcon",
         ) { shown ->
@@ -367,7 +413,7 @@ private fun CardMenu(
     onDelete: () -> Unit,
 ) {
     var open by remember { mutableStateOf(false) }
-    val shownAlpha by animateFloatAsState(alpha, tween(160), label = "menu")
+    val shownAlpha by animateFloatAsState(alpha, tween(MENU_FADE_MS), label = "menu")
 
     // Each item closes the menu before it acts.
     fun closing(action: () -> Unit): () -> Unit = {
