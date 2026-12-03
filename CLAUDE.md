@@ -1,6 +1,6 @@
 # Recorder
 
-A plain voice recorder for Android (Serj's OnePlus 15, ColorOS 17): one big button, a home-screen widget, a list of
+A plain voice recorder for Android (OnePlus 15, ColorOS 17): one big button, a home-screen widget, a list of
 recordings with Loop, Trim, Overdub and Copy. Kotlin and Jetpack Compose, one module (`app`), package
 `io.github.serhiikazarian.recorder`. English and Ukrainian. It goes online only when the user taps Check for updates.
 Current version: `versionName` in `app/build.gradle.kts`. What each version changed: `release-notes/<version>.md` and
@@ -9,7 +9,7 @@ Current version: `versionName` in `app/build.gradle.kts`. What each version chan
 ## Working with Serj
 - Serj does not code: plain language, short, he/him. Say what changed, what was checked, and what to try on the phone.
   Report progress as you go.
-- Change only what he asked. Fix exactly the thing he named (too loud → volume, not pitch too). Offer any other idea
+- Do just what he asked. Offer any other idea
   separately. Quote his feedback faithfully, never in words he did not use.
 - A look, sound, behaviour or workflow request that can be read more than one way: ask once, with options, first.
 - Before anything slow, one line on what runs and how long (Check about 5 minutes, a release about 3 more).
