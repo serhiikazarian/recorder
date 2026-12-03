@@ -67,6 +67,9 @@ import kotlinx.coroutines.withTimeoutOrNull
 /** The shortest piece a recording can be trimmed down to. */
 internal const val MIN_LENGTH_MS = 1_000f
 
+/** How near a handle the paused playback dot counts as sitting on it, where its time tag stays hidden. */
+private const val HANDLE_SLACK_MS = 100L
+
 /** The longest the waveform may take to read before the window gives up on it. */
 private const val PEAKS_TIMEOUT_MS = 4_000L
 
@@ -90,6 +93,9 @@ internal fun TrimDialog(recording: Recording, playback: PlaybackUi, actions: Rec
     val opened = playback.id == recording.id
     val previewing = opened && playback.playing
     val changed = startMs > 0 || endMs < recording.durationMs
+    // Paused somewhere between the handles. The position is read only while paused, so playing
+    // never recomposes the window.
+    val pausedInside = opened && !previewing && tagShownAt(playback.positionMs(), startMs, endMs)
 
     // Usually prepared already (see Waveforms.preload) and shown at once; otherwise read when the
     // window opens, and given up on if it closes first. Until then the bar stands alone.
@@ -146,7 +152,7 @@ internal fun TrimDialog(recording: Recording, playback: PlaybackUi, actions: Rec
                     onRangeChange = { range = it },
                     peaks = peaks,
                     dot = if (opened) ({ playback.positionMs().toFloat() }) else null,
-                    showTime = opened && !previewing,
+                    showTime = pausedInside,
                     onSeek = actions.seek,
                 )
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -188,6 +194,13 @@ internal fun TrimDialog(recording: Recording, playback: PlaybackUi, actions: Rec
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
     )
 }
+
+/**
+ * Whether the paused playback dot at [positionMs] shows its time: only between the handles, not on
+ * either. At a handle the tag would only flash up as playback stops there or starts again from there.
+ */
+internal fun tagShownAt(positionMs: Long, startMs: Long, endMs: Long): Boolean =
+    positionMs > startMs + HANDLE_SLACK_MS && positionMs < endMs - HANDLE_SLACK_MS
 
 internal enum class Grip { Start, End, Dot }
 

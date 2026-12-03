@@ -4,6 +4,7 @@ import io.github.serhiikazarian.recorder.ui.Grip
 import io.github.serhiikazarian.recorder.ui.MIN_LENGTH_MS
 import io.github.serhiikazarian.recorder.ui.gripAt
 import io.github.serhiikazarian.recorder.ui.moveHandle
+import io.github.serhiikazarian.recorder.ui.tagShownAt
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -61,6 +62,17 @@ class TrimTest {
         assertEquals(10_000f..60_000f, moveHandle(Grip.End, 70_000f, range, duration = 60_000f))
         assertEquals(50_000f - MIN_LENGTH_MS..50_000f, moveHandle(Grip.Start, 55_000f, range, duration = 60_000f))
         assertEquals(10_000f..10_000f + MIN_LENGTH_MS, moveHandle(Grip.End, 0f, range, duration = 60_000f))
+    }
+
+    @Test
+    fun theTimeTagShowsOnlyBetweenTheHandles() {
+        assertTrue(tagShownAt(30_000, startMs = 10_000, endMs = 50_000))
+        // Stopped at the end handle, or about to play again from the start one.
+        assertFalse(tagShownAt(50_000, startMs = 10_000, endMs = 50_000))
+        assertFalse(tagShownAt(50_030, startMs = 10_000, endMs = 50_000))
+        assertFalse(tagShownAt(49_950, startMs = 10_000, endMs = 50_000))
+        assertFalse(tagShownAt(10_000, startMs = 10_000, endMs = 50_000))
+        assertFalse(tagShownAt(0, startMs = 0, endMs = 50_000))
     }
 
     @Test
