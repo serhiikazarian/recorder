@@ -2,7 +2,7 @@ package io.github.serhiikazarian.recorder.ui
 
 import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -10,6 +10,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
@@ -28,8 +29,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -94,54 +93,57 @@ fun rememberCountdown(recording: Boolean, onFinish: () -> Unit): Countdown {
     return countdown
 }
 
-/** Veils the screen and shows the number, large. A tap anywhere cancels. */
+/**
+ * Veils the screen and shows the number, large. A tap anywhere cancels.
+ * It leaves the screen entirely when done, or it would keep the touches meant for what is under it.
+ */
 @Composable
 fun CountdownOverlay(countdown: Countdown) {
     val count = countdown.count
-    val background = MaterialTheme.colorScheme.background
-    val veil by animateFloatAsState(if (count != null) VEIL else 0f, tween(220, easing = EaseOutSoft), label = "veil")
-    Box(
-        Modifier
-            .fillMaxSize()
-            .drawBehind { if (veil > 0f) drawRect(background.copy(alpha = veil)) }
-            .clickable(
-                enabled = count != null,
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClickLabel = stringResource(R.string.countdown_cancel),
-                onClick = countdown::cancel,
-            ),
-        contentAlignment = Alignment.Center,
+    AnimatedVisibility(
+        visible = count != null,
+        enter = fadeIn(tween(220, easing = EaseOutSoft)),
+        exit = fadeOut(tween(220, easing = EaseOutSoft)),
     ) {
-        AnimatedContent(
-            targetState = count,
-            transitionSpec = {
-                // Each number drops in from slightly larger and shrinks away as the next arrives.
-                (fadeIn(tween(160)) + scaleIn(spring(dampingRatio = 0.55f, stiffness = 420f), initialScale = 1.35f))
-                    .togetherWith(fadeOut(tween(140)) + scaleOut(tween(160), targetScale = 0.8f))
-            },
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background.copy(alpha = 0.94f))
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClickLabel = stringResource(R.string.countdown_cancel),
+                    onClick = countdown::cancel,
+                ),
             contentAlignment = Alignment.Center,
-            label = "count",
-        ) { shown ->
-            if (shown != null) {
-                Text(
-                    text = shown.toString(),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    // Sized in dp, like the timer, so a large system font cannot overflow it.
-                    fontSize = with(LocalDensity.current) { 160.dp.toSp() },
-                    fontWeight = FontWeight.SemiBold,
-                    style = TextStyle(fontFeatureSettings = "tnum"),
-                    maxLines = 1,
-                )
+        ) {
+            AnimatedContent(
+                targetState = count,
+                transitionSpec = {
+                    // Each number drops in from slightly larger and shrinks away as the next arrives.
+                    (fadeIn(tween(160)) + scaleIn(spring(dampingRatio = 0.55f, stiffness = 420f), initialScale = 1.35f))
+                        .togetherWith(fadeOut(tween(140)) + scaleOut(tween(160), targetScale = 0.8f))
+                },
+                contentAlignment = Alignment.Center,
+                label = "count",
+            ) { shown ->
+                if (shown != null) {
+                    Text(
+                        text = shown.toString(),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        // Sized in dp, like the timer, so a large system font cannot overflow it.
+                        fontSize = with(LocalDensity.current) { 160.dp.toSp() },
+                        fontWeight = FontWeight.SemiBold,
+                        style = TextStyle(fontFeatureSettings = "tnum"),
+                        maxLines = 1,
+                    )
+                }
             }
-        }
-        if (veil > 0f) {
             Text(
                 text = stringResource(R.string.countdown_cancel),
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .padding(bottom = 24.dp)
-                    .graphicsLayer { alpha = veil / VEIL },
+                    .padding(bottom = 24.dp),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontSize = 14.sp,
             )
@@ -150,4 +152,3 @@ fun CountdownOverlay(countdown: Countdown) {
 }
 
 private const val COUNT_FROM = 3
-private const val VEIL = 0.94f
