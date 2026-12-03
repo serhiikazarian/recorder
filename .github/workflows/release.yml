@@ -10,7 +10,8 @@
 #   RECORDER_KEYSTORE_PASSWORD  its password
 # See SIGNING.md. The key is never stored in the repository.
 #
-# The unit tests and Android lint run first; if either fails, nothing is published.
+# The same checks as every push run first (unit tests, lint, code style, screen pictures);
+# if any fails, nothing is published.
 #
 # Release notes come from release-notes/<version>.md when that file exists,
 # otherwise GitHub writes them from the commit list.
@@ -79,8 +80,8 @@ jobs:
           java-version: 21
           cache: gradle
 
-      - name: Run the unit tests, lint and the style check
-        run: ./gradlew testDebugUnitTest lintDebug ktlintCheck --no-daemon --stacktrace
+      - name: Run the unit tests, lint, the style check and the screen pictures
+        run: ./gradlew testDebugUnitTest lintDebug ktlintCheck validateDebugScreenshotTest --no-daemon --stacktrace
 
       - name: Build the signed APK
         env:
