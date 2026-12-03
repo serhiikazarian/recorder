@@ -21,12 +21,8 @@ import kotlinx.coroutines.flow.collectLatest
 /** How often the recording service adds a new level (RecordingService.LEVEL_INTERVAL_MS). */
 private const val LEVEL_STEP_MS = 60
 
-/** Where the newest bar stands, in from the right edge. */
-private val NewestInset = 12.dp
-
-/** How wide the strip fades out into its left and right edges. */
-private val LeftFade = 72.dp
-private val RightFade = 32.dp
+/** How wide the strip fades into each of its edges; the same on both sides. */
+private val EdgeFade = 72.dp
 
 /**
  * Input level over the last few seconds, newest on the right, fading out to the left.
@@ -63,13 +59,13 @@ fun Waveform(levels: () -> FloatArray, color: Color, modifier: Modifier = Modifi
         val levels = levels()
         val bar = 4.dp.toPx()
         val step = bar + 4.dp.toPx()
-        val right = size.width - NewestInset.toPx()
+        // The newest bar stands half a step in from the right edge, as the oldest does from the left.
+        val right = size.width - step / 2
         if (right <= 0f) return@Canvas
         val count = (right / step).toInt() + 1
         val shift = glide.value
         val midY = size.height / 2
-        val leftFade = LeftFade.toPx()
-        val rightFade = RightFade.toPx()
+        val fade = EdgeFade.toPx()
         for (i in 0..count) {
             val index = levels.size - 1 - i
             val level = if (index >= 0) levels[index] else 0f
@@ -82,7 +78,7 @@ fun Waveform(levels: () -> FloatArray, color: Color, modifier: Modifier = Modifi
             if (i == count && shift == 0f) continue
             val t = (slot / count).coerceIn(0f, 1f)
             val age = 1f - t * t * 0.85f
-            val edge = smoothstep(min(x / leftFade, (size.width - x) / rightFade))
+            val edge = smoothstep(min(x, size.width - x) / fade)
             drawLine(
                 color = color.copy(alpha = color.alpha * age * edge * if (index >= 0) 1f else 0.35f),
                 start = Offset(x, midY - height / 2),

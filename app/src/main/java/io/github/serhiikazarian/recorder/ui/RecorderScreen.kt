@@ -494,7 +494,10 @@ fun ShutterButton(recording: Boolean, onClick: () -> Unit, onLongClick: (() -> U
     val scale = remember { Animatable(1f) }
     val still = reduceMotion()
     LaunchedEffect(interaction, still) {
-        if (still) return@LaunchedEffect
+        if (still) {
+            scale.snapTo(1f)
+            return@LaunchedEffect
+        }
         interaction.interactions.filterIsInstance<PressInteraction>().collectLatest {
             when (it) {
                 is PressInteraction.Press -> scale.animateTo(POP_SCALE, spring(dampingRatio = 0.7f, stiffness = 900f))
