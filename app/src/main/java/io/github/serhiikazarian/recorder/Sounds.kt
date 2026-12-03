@@ -6,7 +6,7 @@ import android.media.AudioManager
 import android.media.SoundPool
 
 /** How loud the interface sounds play, against the phone's system volume. */
-private const val VOLUME = 0.45f
+private const val VOLUME = 0.3f
 
 /**
  * The app's few interface sounds: short, quiet, and kept in memory so they play at once.
