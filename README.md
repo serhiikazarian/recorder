@@ -65,8 +65,10 @@ GitHub Actions builds and publishes them (see "Making a release" in [SIGNING.md]
 ./gradlew testDebugUnitTest
 ```
 
-Every change comes with quick tests for what it changes, in `app/src/test`. They run on every
-push and before every release, so a failing test stops a release from going out.
+Three quick tests in `app/src/test` guard against the mistakes that once cost recordings: a trim
+that hides a file, a trim that empties a recording before its new copy is ready, and a waveform
+reader that never finishes. They run on every push and before every release, so a failing test
+stops a release from going out.
 
 ## Checking the look without a phone
 
