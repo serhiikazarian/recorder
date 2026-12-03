@@ -32,6 +32,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -64,7 +65,9 @@ import kotlin.math.exp
 import kotlin.math.max
 import kotlin.math.min
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -253,6 +256,9 @@ private const val REVEAL_MS = 520
 /** The share of that time the sweep takes from the first bar to the last; each bar grows in the rest. */
 private const val REVEAL_SWEEP = 0.45f
 
+/** How long the playback dot takes to glide back onto a handle that was moved past it. */
+private const val RETURN_MS = 280
+
 /** How far either side of a dragged dot the bars lift, and how far its red glow spreads. */
 private val LiftReach = 16.dp
 private val GlowReach = 8.dp
@@ -273,7 +279,8 @@ private const val GLOW_LOUDNESS = 0.3f
  * The waveform is bright between the handles and faint where it will be cut away. While the dot
  * is dragged, the bars beside it glow red, most vividly the nearest, and lift as much as they are loud.
  * A touch takes whichever of the three is nearest (see [gripAt]) and drags it; a dragged dot
- * seeks where it is let go.
+ * seeks where it is let go. A handle let go past the dot brings it along: the dot glides back
+ * onto that handle and playback moves there.
  */
 @Composable
 private fun TrimBar(
@@ -316,6 +323,24 @@ private fun TrimBar(
     val currentOnRangeChange by rememberUpdatedState(onRangeChange)
     val currentOnSeek by rememberUpdatedState(onSeek)
 
+    // Shown in place of the dot while it glides back inside the handles; playback is already there.
+    val returning = remember { Animatable(0f) }
+    val scope = rememberCoroutineScope()
+
+    // Moves playback onto the nearer handle if a handle was let go past the dot, and lets the dot
+    // glide there. Started at once, so no frame shows the dot already in its new place.
+    fun keepDotInside(kept: ClosedFloatingPointRange<Float>) {
+        val at = currentDot?.invoke() ?: return
+        val inside = at.coerceIn(kept.start, kept.endInclusive)
+        if (inside == at) return
+        currentOnSeek(inside.toLong())
+        if (still) return
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            returning.snapTo(at)
+            returning.animateTo(inside, tween(RETURN_MS, easing = EaseOutSoft))
+        }
+    }
+
     // The waveform grows in from the centre line, sweeping left to right, rather than popping in
     // when it is ready. Read only while drawing, so the animation redraws the bar and nothing else.
     val reveal = remember { Animatable(0f) }
@@ -334,14 +359,16 @@ private fun TrimBar(
                     val down = awaitFirstDown()
                     val touched = msAt(down.position.x)
                     val grip = gripAt(touched, currentRange, currentDot?.invoke())
+                    // Kept here too, as the window may not have caught up with the last move yet.
+                    var latest = currentRange
                     fun moveTo(ms: Float) {
-                        val now = currentRange
                         if (grip == Grip.Dot) {
-                            val at = ms.coerceIn(now.start, now.endInclusive)
+                            val at = ms.coerceIn(latest.start, latest.endInclusive)
                             dragged = at
                             rippleMs = at
                         } else {
-                            currentOnRangeChange(moveHandle(grip, ms, now, duration))
+                            latest = moveHandle(grip, ms, latest, duration)
+                            currentOnRangeChange(latest)
                         }
                     }
                     moveTo(touched)
@@ -352,6 +379,7 @@ private fun TrimBar(
                     }
                     dragged?.let { currentOnSeek(it.toLong()) }
                     dragged = null
+                    if (grip != Grip.Dot) keepDotInside(latest)
                 }
             },
     ) {
@@ -409,7 +437,7 @@ private fun TrimBar(
         drawLine(handleColor, at(range.start), at(range.endInclusive), stroke, StrokeCap.Round)
         drawCircle(handleColor, HandleRadius.toPx(), at(range.start))
         drawCircle(handleColor, HandleRadius.toPx(), at(range.endInclusive))
-        (dragged ?: dot?.invoke())?.let {
+        (dragged ?: dot?.let { if (returning.isRunning) returning.value else it() })?.let {
             drawLine(dotColor, Offset(x(it), waveTop), at(it), PlayheadWidth.toPx(), StrokeCap.Round)
             drawCircle(dotColor, DotRadius.toPx(), at(it))
             if (flag > 0f) {
