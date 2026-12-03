@@ -50,4 +50,3 @@ fun appendLevel(old: FloatArray, level: Float, max: Int): FloatArray {
     next[keep] = level
     return next
 }
-

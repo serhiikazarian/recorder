@@ -92,8 +92,7 @@ object BackgroundSetup {
     /** App info, where ColorOS keeps "Battery usage" > "Allow background activity". */
     fun openAppInfo(context: Context) = launchFirst(context, appInfo(context))
 
-    private fun appInfo(context: Context) =
-        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, packageUri(context))
+    private fun appInfo(context: Context) = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, packageUri(context))
 
     private fun packageUri(context: Context) = Uri.fromParts("package", context.packageName, null)
 

@@ -403,7 +403,10 @@ class RecordingService : Service() {
     private fun buildNotification(paused: Boolean): Notification {
         val immutable = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         val open = PendingIntent.getActivity(
-            this, 0, Intent(this, MainActivity::class.java), immutable,
+            this,
+            0,
+            Intent(this, MainActivity::class.java),
+            immutable,
         )
         fun action(requestCode: Int, action: String) =
             PendingIntent.getService(this, requestCode, Recorder.intent(this, action), immutable)

@@ -8,23 +8,31 @@ import android.net.Uri
 import java.nio.ByteOrder
 import kotlin.math.abs
 import kotlin.math.max
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+
+/** AAC packs 1024 samples per channel into each frame. */
+private const val SAMPLES_PER_FRAME = 1024
+
+/** At most this many frames are decoded, about 40 seconds of audio, however long the recording. */
+private const val FRAME_BUDGET = 2_000
+
+private const val TIMEOUT_US = 10_000L
 
 /**
- * A rough picture of a recording's loudness: the recording is decoded once and split into
- * [count] equal slices, each given its loudest sample, scaled so the loudest slice is 1.
- * Blocking: call off the main thread. Throws if the file cannot be decoded.
+ * A rough picture of a recording's loudness: [count] equal slices, each given its loudest sample,
+ * scaled so the loudest slice is 1. A long recording is sampled rather than decoded whole (see
+ * [frameStride]), so this takes about as long for three hours as for a minute.
+ * Stops as soon as its coroutine is cancelled. Throws if the file cannot be decoded.
  */
-fun readPeaks(context: Context, uri: Uri, count: Int): FloatArray {
+suspend fun readPeaks(context: Context, uri: Uri, count: Int): FloatArray {
     val extractor = MediaExtractor()
     var decoder: MediaCodec? = null
     try {
         extractor.setDataSource(context, uri, null)
-        val track = (0 until extractor.trackCount).first {
-            extractor.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true
-        }
-        val format = extractor.getTrackFormat(track)
-        extractor.selectTrack(track)
+        val format = extractor.selectAudioTrack()
         val durationUs = format.getLong(MediaFormat.KEY_DURATION).coerceAtLeast(1)
+        val stride = frameStride(durationUs, format.getInteger(MediaFormat.KEY_SAMPLE_RATE), FRAME_BUDGET)
         val codec = MediaCodec.createDecoderByType(format.getString(MediaFormat.KEY_MIME)!!)
         decoder = codec
         codec.configure(format, null, null, 0)
@@ -34,6 +42,7 @@ fun readPeaks(context: Context, uri: Uri, count: Int): FloatArray {
         val info = MediaCodec.BufferInfo()
         var inputDone = false
         while (true) {
+            currentCoroutineContext().ensureActive()
             if (!inputDone) {
                 val index = codec.dequeueInputBuffer(TIMEOUT_US)
                 if (index >= 0) {
@@ -43,7 +52,9 @@ fun readPeaks(context: Context, uri: Uri, count: Int): FloatArray {
                         inputDone = true
                     } else {
                         codec.queueInputBuffer(index, 0, size, extractor.sampleTime, 0)
-                        extractor.advance()
+                        // Skipped frames are never decoded. The next one decodes without its
+                        // neighbour, slightly off at its edges, which a picture this coarse never shows.
+                        repeat(stride) { extractor.advance() }
                     }
                 }
             }
@@ -67,4 +78,11 @@ fun readPeaks(context: Context, uri: Uri, count: Int): FloatArray {
     }
 }
 
-private const val TIMEOUT_US = 10_000L
+/**
+ * How far to step through the frames so no more than [budget] of them are decoded:
+ * 1 decodes every frame, 3 every third. Spread evenly, so every slice still gets its share.
+ */
+internal fun frameStride(durationUs: Long, sampleRate: Int, budget: Int): Int {
+    val frames = durationUs * sampleRate / 1_000_000 / SAMPLES_PER_FRAME
+    return ((frames + budget - 1) / budget).toInt().coerceAtLeast(1)
+}

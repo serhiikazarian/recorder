@@ -7,6 +7,7 @@ plugins {
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
     id("com.android.compose.screenshot")
+    id("org.jlleitschuh.gradle.ktlint")
 }
 
 // Release signing. The key never lives in this (public) repo; see SIGNING.md.
@@ -62,8 +63,8 @@ android {
         applicationId = "io.github.serhiikazarian.recorder"
         minSdk = 31
         targetSdk = 36
-        versionCode = 32
-        versionName = "1.31"
+        versionCode = 33
+        versionName = "1.32"
 
         // The app speaks English and Ukrainian; leave out the libraries' other translations.
         resourceConfigurations += listOf("en", "uk")
@@ -125,6 +126,13 @@ kotlin {
     compilerOptions {
         jvmTarget.set(JvmTarget.JVM_17)
     }
+}
+
+// Code style, checked on every push: ./gradlew ktlintCheck, fixed with ./gradlew ktlintFormat.
+// The rules are in .editorconfig.
+ktlint {
+    version.set("1.5.0")
+    android.set(true)
 }
 
 dependencies {

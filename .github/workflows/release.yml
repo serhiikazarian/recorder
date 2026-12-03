@@ -79,8 +79,8 @@ jobs:
           java-version: 21
           cache: gradle
 
-      - name: Run the unit tests and lint
-        run: ./gradlew testDebugUnitTest lintDebug --no-daemon --stacktrace
+      - name: Run the unit tests, lint and the style check
+        run: ./gradlew testDebugUnitTest lintDebug ktlintCheck --no-daemon --stacktrace
 
       - name: Build the signed APK
         env:

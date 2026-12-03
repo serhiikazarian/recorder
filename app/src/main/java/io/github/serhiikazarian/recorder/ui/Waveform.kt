@@ -14,8 +14,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.flow.collectLatest
 import kotlin.math.max
+import kotlinx.coroutines.flow.collectLatest
 
 /** How often the recording service adds a new level (RecordingService.LEVEL_INTERVAL_MS). */
 private const val LEVEL_STEP_MS = 60

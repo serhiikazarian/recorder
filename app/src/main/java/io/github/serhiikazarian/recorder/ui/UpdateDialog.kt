@@ -23,18 +23,16 @@ sealed interface UpdateUi {
     data object Checking : UpdateUi
     data class UpToDate(val installed: String) : UpdateUi
     data class Available(val release: Release, val installed: String) : UpdateUi
+
     /** [progress] 0..1, or negative while the size is unknown. */
     data class Downloading(val release: Release, val progress: Float) : UpdateUi
+
     /** Downloaded, waiting for the user to let Recorder install apps. */
     data class NeedsPermission(val release: Release) : UpdateUi
     data class Failed(val message: Int) : UpdateUi
 }
 
-class UpdateActions(
-    val update: (Release) -> Unit = {},
-    val allowInstall: () -> Unit = {},
-    val cancel: () -> Unit = {},
-)
+class UpdateActions(val update: (Release) -> Unit = {}, val allowInstall: () -> Unit = {}, val cancel: () -> Unit = {})
 
 /** What one state of the dialog shows. A null field is left out. */
 private class Spec(
@@ -96,7 +94,9 @@ fun UpdateDialog(state: UpdateUi, actions: UpdateActions) {
     AlertDialog(
         onDismissRequest = actions.cancel,
         title = { Text(spec.title, fontWeight = FontWeight.SemiBold) },
-        text = if (text == null && progress == null) null else {
+        text = if (text == null && progress == null) {
+            null
+        } else {
             {
                 Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     if (text != null) Text(text, fontSize = 16.sp)
@@ -125,7 +125,9 @@ fun UpdateDialog(state: UpdateUi, actions: UpdateActions) {
                 }
             }
         },
-        dismissButton = if (dismiss == null) null else {
+        dismissButton = if (dismiss == null) {
+            null
+        } else {
             { NeutralButton(dismiss.first, dismiss.second) }
         },
         shape = RoundedCornerShape(28.dp),

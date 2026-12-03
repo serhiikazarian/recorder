@@ -6,7 +6,6 @@ No accounts, no cloud, no AI. It goes online only when you tap **Check for updat
 <p>
   <img src="app/src/screenshotTestDebug/reference/io/github/serhiikazarian/recorder/ScreenshotsKt/Recording_895d713e_0.png" width="240" alt="Recording screen">
   <img src="app/src/screenshotTestDebug/reference/io/github/serhiikazarian/recorder/ScreenshotsKt/LibraryPlaying_895d713e_0.png" width="240" alt="Recordings list">
-  <img src="app/src/screenshotTestDebug/reference/io/github/serhiikazarian/recorder/ScreenshotsKt/Widget_1626d68c_0.png" width="150" alt="Widget states">
 </p>
 
 ## What it does
@@ -15,7 +14,14 @@ No accounts, no cloud, no AI. It goes online only when you tap **Check for updat
   the app; tap again to stop and save. The timer runs on the widget itself.
   Tapping the timer opens the app.
 - **App**: the same red button, a large timer and a live level display while recording,
-  with pause and discard. Below it, the list of recordings: play, seek, rename, share, delete.
+  with pause and discard. Long-press the button to record after a 3, 2, 1 countdown.
+  Below it, the recordings grouped by day: play, seek, rename, share, delete, and from each
+  recording's ⋮ menu:
+  - **Loop** plays it on repeat until the app closes.
+  - **Trim** cuts off its start and end, losslessly, over its waveform. A trim cut short
+    by a crash is finished on the next start, so the recording is never left half written.
+  - **Overdub** records a new part while it plays quietly underneath. If the backing stops
+    on its own (a call, headphones unplugged, the app closed), the recording pauses with it.
 - **In the background**: recording continues with the screen off or the app closed,
   with a notification that has Pause and Stop.
 - Long-press the app icon for a "New recording" shortcut.
@@ -57,3 +63,5 @@ GitHub Actions builds and publishes them (see "Making a release" in [SIGNING.md]
 ```
 
 renders the screens and the widget to `app/src/screenshotTestDebug/reference`.
+Every push checks the screens against those pictures (`./gradlew validateDebugScreenshotTest`),
+and checks the code style (`./gradlew ktlintCheck`; `./gradlew ktlintFormat` fixes most of it).

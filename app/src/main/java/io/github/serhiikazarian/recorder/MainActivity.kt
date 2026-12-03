@@ -67,7 +67,6 @@ class MainActivity : ComponentActivity() {
                 // Not unwrapped here: the waveform reads these itself, so their many updates
                 // per second do not recompose the whole screen.
                 val levels = Recorder.levels.collectAsStateWithLifecycle()
-                val recordings by viewModel.recordings.collectAsStateWithLifecycle()
                 val player = viewModel.player
                 val position = remember(player) { { player.positionMs } }
                 val snackbar = remember { SnackbarHostState() }
@@ -93,10 +92,12 @@ class MainActivity : ComponentActivity() {
                         resume = { Recorder.resume(this) },
                         discard = { Recorder.discard(this) },
                         togglePlay = player::toggle,
+                        playFrom = player::playFrom,
                         seek = player::seekTo,
+                        stopAt = player::stopAt,
                         toggleLoop = player::toggleLoop,
                         overdub = ::overdub,
-                        closePlayer = player::close,
+                        closePlayer = player::stopListening,
                         rename = viewModel::rename,
                         trim = viewModel::trim,
                         delete = viewModel::delete,
@@ -109,14 +110,14 @@ class MainActivity : ComponentActivity() {
                 RecorderScreen(
                     state = state,
                     levels = { levels.value },
-                    recordings = recordings,
+                    recordings = viewModel.recordings,
                     playback = PlaybackUi(
                         id = player.currentId,
                         playing = player.playing,
                         positionMs = position,
                         durationMs = player.durationMs,
                         looped = player.looped,
-                        overdubId = viewModel.overdubbing,
+                        overdubId = player.backingId,
                     ),
                     snackbar = snackbar,
                     actions = actions,
@@ -261,8 +262,7 @@ class MainActivity : ComponentActivity() {
         startActivity(Intent.createChooser(send, null))
     }
 
-    private fun hasPermission(permission: String) =
-        checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
+    private fun hasPermission(permission: String) = checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
 
     private companion object {
         const val KEY_ASKED_NOTIFICATIONS = "asked_notifications"

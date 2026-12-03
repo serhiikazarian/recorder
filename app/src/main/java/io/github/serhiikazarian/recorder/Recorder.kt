@@ -18,16 +18,10 @@ sealed interface RecState {
      * @param accumulatedMs time captured before the current run (i.e. before the last resume)
      * @param resumedAt [SystemClock.elapsedRealtime] at which the current run began, null while paused
      */
-    data class Active(
-        val uri: Uri,
-        val name: String,
-        val accumulatedMs: Long,
-        val resumedAt: Long?,
-    ) : RecState {
+    data class Active(val uri: Uri, val name: String, val accumulatedMs: Long, val resumedAt: Long?) : RecState {
         val paused: Boolean get() = resumedAt == null
 
-        fun elapsedMs(now: Long = SystemClock.elapsedRealtime()): Long =
-            capturedMs(accumulatedMs, resumedAt, now)
+        fun elapsedMs(now: Long = SystemClock.elapsedRealtime()): Long = capturedMs(accumulatedMs, resumedAt, now)
     }
 }
 

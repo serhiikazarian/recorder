@@ -1,0 +1,417 @@
+package io.github.serhiikazarian.recorder.ui
+
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import io.github.serhiikazarian.recorder.R
+import io.github.serhiikazarian.recorder.Recording
+import io.github.serhiikazarian.recorder.formatClock
+
+/**
+ * One recording in the list: a play disc, its name and length, and a ⋮ menu. The current
+ * recording unfolds a seek bar below. In selection mode the disc becomes a check box.
+ * While [locked] (an overdub is running) nothing on it reacts, so no tap can disturb the backing.
+ */
+@Composable
+internal fun RecordingCard(
+    recording: Recording,
+    playback: PlaybackUi?,
+    looping: Boolean,
+    /** A new recording is being made over this one. */
+    overdubbing: Boolean,
+    locked: Boolean,
+    actions: RecorderActions,
+    /** Null outside selection mode; otherwise whether this card is selected. */
+    selection: Boolean?,
+    onToggleSelect: () -> Unit,
+    onRename: () -> Unit,
+    onTrim: () -> Unit,
+    onDelete: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val selecting = selection != null
+    val checked = selection == true
+    val current = playback != null
+    val playing = playback?.playing == true
+
+    // A selected card lifts to a lighter shade and settles in a touch, like a key pressed down.
+    val cardColor by animateColorAsState(
+        if (checked) MaterialTheme.colorScheme.surfaceContainerHighest else MaterialTheme.colorScheme.surfaceContainer,
+        tween(200),
+        label = "card",
+    )
+    val cardScale by animateFloatAsState(
+        if (checked) 0.97f else 1f,
+        spring(dampingRatio = 0.6f, stiffness = 600f),
+        label = "cardScale",
+    )
+
+    Column(
+        modifier
+            .padding(horizontal = 16.dp)
+            .fillMaxWidth()
+            .graphicsLayer {
+                scaleX = cardScale
+                scaleY = cardScale
+            }
+            .clip(RoundedCornerShape(28.dp))
+            .drawBehind { drawRect(cardColor) }
+            .semantics { if (selecting) selected = checked }
+            .combinedClickable(
+                enabled = !locked,
+                onClickLabel = when {
+                    selecting -> null
+                    playing -> stringResource(R.string.action_pause)
+                    else -> stringResource(R.string.action_play)
+                },
+                onLongClickLabel = stringResource(R.string.action_select),
+                role = if (selecting) Role.Checkbox else null,
+                onLongClick = {
+                    // Long-press on a card that is already selected leaves it selected.
+                    if (!checked) onToggleSelect()
+                },
+                onClick = { if (selecting) onToggleSelect() else actions.togglePlay(recording) },
+            ),
+    ) {
+        Row(
+            Modifier.padding(start = 14.dp, top = 14.dp, bottom = 14.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            PlayDisc(
+                disc = when {
+                    selecting && checked -> Disc.Checked
+                    selecting -> Disc.Unchecked
+                    overdubbing -> Disc.Overdub
+                    playing -> Disc.Pause
+                    else -> Disc.Play
+                },
+                lit = if (selecting) checked else current || overdubbing,
+            )
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = recording.name,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        // A name too long to fit slides past once when its recording starts playing.
+                        modifier = Modifier
+                            .weight(1f, fill = false)
+                            .then(if (current && !selecting) Modifier.basicMarquee(iterations = 1) else Modifier),
+                    )
+                    // Stays beside the name while the recording repeats; tapping it turns that off.
+                    // It pops in place rather than sliding open: a widening icon would squeeze a long
+                    // name frame by frame, and its "…" would flicker as it re-trimmed.
+                    AnimatedVisibility(
+                        visible = looping,
+                        enter = fadeIn(tween(160)) + scaleIn(spring(0.6f, 600f), initialScale = 0.6f),
+                        exit = fadeOut(tween(100)) + scaleOut(tween(100), targetScale = 0.6f),
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_repeat),
+                            contentDescription = stringResource(R.string.action_loop_off),
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier
+                                .padding(start = 2.dp)
+                                .clip(CircleShape)
+                                .clickable(enabled = !selecting && !locked, role = Role.Button) {
+                                    actions.toggleLoop(recording)
+                                }
+                                .padding(4.dp)
+                                .size(18.dp),
+                        )
+                    }
+                }
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = formatClock(recording.durationMs),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 14.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            CardMenu(
+                recording = recording,
+                looping = looping,
+                // Steps aside in selection mode, where the bar at the top takes over; dims while locked.
+                alpha = when {
+                    selecting -> 0f
+                    locked -> 0.38f
+                    else -> 1f
+                },
+                enabled = !selecting && !locked,
+                actions = actions,
+                onRename = onRename,
+                onTrim = onTrim,
+                onDelete = onDelete,
+            )
+        }
+
+        AnimatedVisibility(
+            visible = current && !selecting,
+            enter = expandVertically(spring(dampingRatio = 0.9f, stiffness = Spring.StiffnessMediumLow)) +
+                fadeIn(tween(220, delayMillis = 60)),
+            exit = shrinkVertically(tween(220, easing = EaseOutSoft)) + fadeOut(tween(120)),
+        ) {
+            SeekRow(playback ?: PlaybackUi(), enabled = !locked, onSeek = actions.seek)
+        }
+    }
+}
+
+private enum class Disc { Play, Pause, Overdub, Unchecked, Checked }
+
+/**
+ * The round disc at the start of a card. It turns glossy red when [lit]: its recording is the
+ * current one, or, in selection mode, it is checked (a check box that turns red with a white tick).
+ */
+@Composable
+private fun PlayDisc(disc: Disc, lit: Boolean) {
+    val red by animateFloatAsState(if (lit) 1f else 0f, tween(280, easing = EaseOutSoft), label = "red")
+    val plain = MaterialTheme.colorScheme.surfaceContainerHighest
+    val tint by animateColorAsState(
+        if (lit) Color.White else MaterialTheme.colorScheme.onSurface,
+        tween(280),
+        label = "tint",
+    )
+    Box(
+        Modifier
+            .size(52.dp)
+            .clip(CircleShape)
+            .drawBehind {
+                drawRect(plain)
+                if (red > 0f) {
+                    drawRect(glossyRed(size.height), alpha = red)
+                    drawRect(sheen(size.width, size.height, 0.22f), alpha = red)
+                }
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        AnimatedContent(
+            targetState = disc,
+            transitionSpec = {
+                (fadeIn(tween(160, 40)) + scaleIn(spring(0.6f, 600f), initialScale = 0.6f))
+                    .togetherWith(fadeOut(tween(100)) + scaleOut(tween(100), targetScale = 0.6f))
+            },
+            label = "discIcon",
+        ) { shown ->
+            if (shown == Disc.Unchecked) {
+                Box(
+                    Modifier
+                        .size(24.dp)
+                        .border(2.dp, MaterialTheme.colorScheme.onSurfaceVariant, CircleShape),
+                )
+            } else {
+                Icon(
+                    painter = painterResource(
+                        when (shown) {
+                            Disc.Checked -> R.drawable.ic_check
+                            Disc.Overdub -> R.drawable.ic_mic
+                            Disc.Pause -> R.drawable.ic_pause
+                            else -> R.drawable.ic_play
+                        },
+                    ),
+                    contentDescription = null,
+                    tint = tint,
+                    modifier = Modifier.size(26.dp),
+                )
+            }
+        }
+    }
+}
+
+/** The card's ⋮ and the menu it opens. */
+@Composable
+private fun CardMenu(
+    recording: Recording,
+    looping: Boolean,
+    alpha: Float,
+    enabled: Boolean,
+    actions: RecorderActions,
+    onRename: () -> Unit,
+    onTrim: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    var open by remember { mutableStateOf(false) }
+    val shownAlpha by animateFloatAsState(alpha, tween(160), label = "menu")
+
+    // Each item closes the menu before it acts.
+    fun closing(action: () -> Unit): () -> Unit = {
+        open = false
+        action()
+    }
+    Box(Modifier.graphicsLayer { this.alpha = shownAlpha }) {
+        IconButton(onClick = { open = true }, enabled = enabled) {
+            Icon(
+                painter = painterResource(R.drawable.ic_more),
+                contentDescription = stringResource(R.string.action_more),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        DropdownMenu(
+            expanded = open && enabled,
+            onDismissRequest = { open = false },
+            shape = RoundedCornerShape(20.dp),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        ) {
+            MenuItem(R.string.action_loop, R.drawable.ic_repeat, looping, closing { actions.toggleLoop(recording) })
+            MenuItem(R.string.action_overdub, R.drawable.ic_mic, onClick = closing { actions.overdub(recording) })
+            MenuItem(R.string.action_trim, R.drawable.ic_cut, onClick = closing(onTrim))
+            MenuItem(R.string.action_rename, R.drawable.ic_edit, onClick = closing(onRename))
+            MenuItem(R.string.action_share, R.drawable.ic_share, onClick = closing { actions.share(listOf(recording)) })
+            MenuItem(R.string.action_delete, R.drawable.ic_delete, onClick = closing(onDelete))
+        }
+    }
+}
+
+/** The seek bar and times under the current recording. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SeekRow(playback: PlaybackUi, enabled: Boolean, onSeek: (Long) -> Unit) {
+    var dragged by remember { mutableStateOf<Float?>(null) }
+    val duration = playback.durationMs.coerceAtLeast(1).toFloat()
+    val position = dragged ?: playback.positionMs().toFloat().coerceIn(0f, duration)
+    Column(Modifier.padding(start = 18.dp, end = 18.dp, bottom = 14.dp)) {
+        val colors = SliderDefaults.colors(
+            activeTrackColor = MaterialTheme.colorScheme.onSurface,
+            inactiveTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+        )
+        Slider(
+            value = position,
+            onValueChange = { dragged = it },
+            onValueChangeFinished = {
+                dragged?.let { onSeek(it.toLong()) }
+                dragged = null
+            },
+            enabled = enabled,
+            valueRange = 0f..duration,
+            colors = colors,
+            thumb = {
+                Box(
+                    Modifier
+                        .size(22.dp)
+                        .background(MaterialTheme.colorScheme.onSurface, CircleShape),
+                )
+            },
+            track = { state ->
+                SliderDefaults.Track(
+                    sliderState = state,
+                    modifier = Modifier.height(6.dp),
+                    colors = colors,
+                    drawStopIndicator = null,
+                    thumbTrackGapSize = 0.dp,
+                )
+            },
+        )
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            TimeLabel(position.toLong())
+            TimeLabel(playback.durationMs)
+        }
+    }
+}
+
+/** A time in the app's small style, with digits of equal width so it does not jitter as it counts. */
+@Composable
+internal fun TimeLabel(
+    ms: Long,
+    color: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    weight: FontWeight = FontWeight.Normal,
+) {
+    Text(
+        text = formatClock(ms),
+        color = color,
+        fontSize = 13.sp,
+        fontWeight = weight,
+        style = TextStyle(fontFeatureSettings = "tnum"),
+    )
+}
+
+/** A menu item with its icon; [checked] makes it an on/off switch with a tick while on. */
+@Composable
+internal fun MenuItem(label: Int, icon: Int, checked: Boolean? = null, onClick: () -> Unit) {
+    DropdownMenuItem(
+        text = { Text(stringResource(label), fontSize = 16.sp) },
+        leadingIcon = {
+            Icon(painterResource(icon), contentDescription = null, modifier = Modifier.size(22.dp))
+        },
+        trailingIcon = if (checked == true) {
+            { Icon(painterResource(R.drawable.ic_check), contentDescription = null, modifier = Modifier.size(20.dp)) }
+        } else {
+            null
+        },
+        onClick = onClick,
+        // Read out as a switch, so "on" and "off" are announced.
+        modifier = if (checked != null) {
+            Modifier.semantics {
+                role = Role.Switch
+                toggleableState = ToggleableState(checked)
+            }
+        } else {
+            Modifier
+        },
+    )
+}

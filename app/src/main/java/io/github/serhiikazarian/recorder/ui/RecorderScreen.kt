@@ -60,8 +60,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
@@ -96,27 +96,32 @@ data class PlaybackUi(
     val overdubId: Long? = null,
 )
 
+/** Everything the screen can ask for. No defaults, so a new action cannot be left unwired. */
 class RecorderActions(
-    val record: () -> Unit = {},
-    val stop: () -> Unit = {},
-    val pause: () -> Unit = {},
-    val resume: () -> Unit = {},
-    val discard: () -> Unit = {},
-    val togglePlay: (Recording) -> Unit = {},
-    val seek: (Long) -> Unit = {},
-    val toggleLoop: (Recording) -> Unit = {},
+    val record: () -> Unit,
+    val stop: () -> Unit,
+    val pause: () -> Unit,
+    val resume: () -> Unit,
+    val discard: () -> Unit,
+    val togglePlay: (Recording) -> Unit,
+    /** Plays a recording from a point, opening it first if needed; the trim preview's play button. */
+    val playFrom: (Recording, Long) -> Unit,
+    val seek: (Long) -> Unit,
+    /** Makes playback pause by itself at a point (the trim's end handle); null plays on. */
+    val stopAt: (Long?) -> Unit,
+    val toggleLoop: (Recording) -> Unit,
     /** Records a new part while this recording plays quietly. */
-    val overdub: (Recording) -> Unit = {},
-    /** Stops playback and lets the playing row fold back. */
-    val closePlayer: () -> Unit = {},
-    val rename: (Recording, String) -> Unit = { _, _ -> },
+    val overdub: (Recording) -> Unit,
+    /** Stops playback and lets the playing row fold back. Leaves an overdub's backing alone. */
+    val closePlayer: () -> Unit,
+    val rename: (Recording, String) -> Unit,
     /** Keeps only the part between two points, in milliseconds. */
-    val trim: (Recording, Long, Long) -> Unit = { _, _, _ -> },
+    val trim: (Recording, Long, Long) -> Unit,
     /** One recording from its menu, or several from selection mode. */
-    val delete: (List<Recording>) -> Unit = {},
-    val share: (List<Recording>) -> Unit = {},
-    val openBackgroundSetup: () -> Unit = {},
-    val checkForUpdates: () -> Unit = {},
+    val delete: (List<Recording>) -> Unit,
+    val share: (List<Recording>) -> Unit,
+    val openBackgroundSetup: () -> Unit,
+    val checkForUpdates: () -> Unit,
 )
 
 /**
@@ -139,7 +144,18 @@ fun RecorderScreen(
     val active = state as? RecState.Active
     val countdown = rememberCountdown(recording = active != null, onFinish = actions.record)
     val panes = @Composable { modifier: Modifier ->
-        Panes(active, levels, recordings, playback, snackbar, actions, background, initialSelection, countdown, modifier)
+        Panes(
+            active = active,
+            levels = levels,
+            recordings = recordings,
+            playback = playback,
+            snackbar = snackbar,
+            actions = actions,
+            background = background,
+            initialSelection = initialSelection,
+            countdown = countdown,
+            modifier = modifier,
+        )
     }
     val screen = Modifier
         .fillMaxSize()
@@ -471,12 +487,7 @@ private fun RoundAction(icon: Int, label: String, onClick: () -> Unit) {
 
 /** A ring with a red disc that folds into a rounded square while recording. */
 @Composable
-fun ShutterButton(
-    recording: Boolean,
-    onClick: () -> Unit,
-    onLongClick: (() -> Unit)? = null,
-    size: Dp = 96.dp,
-) {
+fun ShutterButton(recording: Boolean, onClick: () -> Unit, onLongClick: (() -> Unit)? = null, size: Dp = 96.dp) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     // A little bounce on release; the disc folds into the square with a soft overshoot.

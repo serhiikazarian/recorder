@@ -66,6 +66,8 @@
     <string name="error_delete">Не вдалося видалити</string>
     <string name="error_trim">Не вдалося обрізати</string>
     <string name="error_play">Не вдалося відтворити цей запис</string>
+    <string name="error_overdub">Не вдалося почати оверлап</string>
+    <string name="overdub_interrupted">Запис на паузі: фонова доріжка зупинилася</string>
 
     <string name="notification_channel">Запис</string>
     <string name="widget_description">Починайте й зупиняйте запис просто з головного екрана</string>

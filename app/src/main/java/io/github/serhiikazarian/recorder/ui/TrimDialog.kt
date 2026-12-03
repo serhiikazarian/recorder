@@ -21,6 +21,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -39,24 +40,22 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.serhiikazarian.recorder.R
 import io.github.serhiikazarian.recorder.Recording
-import io.github.serhiikazarian.recorder.formatClock
 import io.github.serhiikazarian.recorder.readPeaks
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.withContext
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** The shortest piece a recording can be trimmed down to. */
-private const val MIN_LENGTH_MS = 1_000f
+internal const val MIN_LENGTH_MS = 1_000f
 
 /** Bars in the waveform above the trim bar. */
 private const val PEAK_COUNT = 90
@@ -73,12 +72,7 @@ private val RangeSaver = Saver<ClosedFloatingPointRange<Float>, FloatArray>(
  * open, a red dot shows the playback position and can be dragged to move it.
  */
 @Composable
-internal fun TrimDialog(
-    recording: Recording,
-    playback: PlaybackUi,
-    actions: RecorderActions,
-    onDismiss: () -> Unit,
-) {
+internal fun TrimDialog(recording: Recording, playback: PlaybackUi, actions: RecorderActions, onDismiss: () -> Unit) {
     val duration = recording.durationMs.toFloat().coerceAtLeast(MIN_LENGTH_MS)
     var range by rememberSaveable(stateSaver = RangeSaver) { mutableStateOf(0f..duration) }
     val startMs = range.start.toLong()
@@ -87,35 +81,33 @@ internal fun TrimDialog(
     val previewing = opened && playback.playing
     val changed = startMs > 0 || endMs < recording.durationMs
 
-    // Decoded each time the window opens; until then, or if it cannot be, the bar stands alone.
+    // Read each time the window opens, and given up on when it closes. Until then, or if the
+    // file cannot be read, the bar stands alone.
     val context = LocalContext.current
     val peaks by produceState<FloatArray?>(null, recording.uri) {
         value = withContext(Dispatchers.IO) {
-            runCatching { readPeaks(context, recording.uri, PEAK_COUNT) }.getOrNull()
+            try {
+                readPeaks(context, recording.uri, PEAK_COUNT)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                null
+            }
         }
     }
 
-    LaunchedEffect(previewing, endMs) {
-        while (previewing) {
-            if (playback.positionMs() >= endMs) {
-                actions.togglePlay(recording) // pauses
-                break
-            }
-            delay(50)
-        }
-    }
+    // The player itself pauses at the end handle, to the millisecond, and lets go when this closes.
+    LaunchedEffect(opened, endMs) { if (opened) actions.stopAt(endMs) }
+    DisposableEffect(Unit) { onDispose { actions.stopAt(null) } }
 
     fun preview() {
         if (previewing) {
-            actions.togglePlay(recording)
+            actions.togglePlay(recording) // pauses
             return
         }
         // From the dot if it sits inside the kept part, otherwise from the start handle.
-        // A recording not yet open starts once loaded, already there.
         val from = playback.positionMs().takeIf { opened && it in startMs until endMs } ?: startMs
-        if (!opened) actions.togglePlay(recording)
-        actions.seek(from)
-        if (opened) actions.togglePlay(recording)
+        actions.playFrom(recording, from)
     }
 
     val close = {
@@ -145,9 +137,9 @@ internal fun TrimDialog(
                     onSeek = actions.seek,
                 )
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Clock(startMs)
-                    Clock(endMs - startMs, MaterialTheme.colorScheme.onSurface, FontWeight.SemiBold)
-                    Clock(endMs)
+                    TimeLabel(startMs)
+                    TimeLabel(endMs - startMs, MaterialTheme.colorScheme.onSurface, FontWeight.SemiBold)
+                    TimeLabel(endMs)
                 }
                 Spacer(Modifier.height(12.dp))
                 IconButton(
@@ -159,7 +151,9 @@ internal fun TrimDialog(
                 ) {
                     Icon(
                         painter = painterResource(if (previewing) R.drawable.ic_pause else R.drawable.ic_play),
-                        contentDescription = stringResource(if (previewing) R.string.action_pause else R.string.action_play),
+                        contentDescription = stringResource(
+                            if (previewing) R.string.action_pause else R.string.action_play,
+                        ),
                         tint = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.size(26.dp),
                     )
@@ -183,7 +177,34 @@ internal fun TrimDialog(
     )
 }
 
-private enum class Grip { Start, End, Dot }
+internal enum class Grip { Start, End, Dot }
+
+/**
+ * Which part of the trim bar a touch at [touchedMs] takes: the nearest of the two handles and
+ * the playback [dotMs] (null when there is none). A handle wins a tie, so a dot parked on a
+ * handle never stops that handle from being moved.
+ */
+internal fun gripAt(touchedMs: Float, range: ClosedFloatingPointRange<Float>, dotMs: Float?): Grip {
+    val toStart = abs(touchedMs - range.start)
+    val toEnd = abs(touchedMs - range.endInclusive)
+    return when {
+        dotMs != null && abs(touchedMs - dotMs) < min(toStart, toEnd) -> Grip.Dot
+        toStart <= toEnd -> Grip.Start
+        else -> Grip.End
+    }
+}
+
+/** [range] with the [grip]ped handle moved to [ms], keeping at least [MIN_LENGTH_MS] between the two. */
+internal fun moveHandle(
+    grip: Grip,
+    ms: Float,
+    range: ClosedFloatingPointRange<Float>,
+    duration: Float,
+): ClosedFloatingPointRange<Float> = when (grip) {
+    Grip.Start -> ms.coerceIn(0f, range.endInclusive - MIN_LENGTH_MS)..range.endInclusive
+    Grip.End -> range.start..ms.coerceIn(range.start + MIN_LENGTH_MS, duration)
+    Grip.Dot -> range
+}
 
 private val HandleRadius = 11.dp
 private val DotRadius = 6.dp
@@ -192,8 +213,9 @@ private val TrackHeight = 6.dp
 /**
  * A waveform over a bar with a start and an end handle and, while [dot] is given, a red dot at
  * the playback position. Lines down from the handles and the dot show where they fall in the sound.
- * The waveform is bright between the handles and faint where it will be cut away. A touch takes whichever of the three is nearest (a handle when tied) and drags it;
- * a dragged dot seeks where it is let go.
+ * The waveform is bright between the handles and faint where it will be cut away.
+ * A touch takes whichever of the three is nearest (see [gripAt]) and drags it; a dragged dot
+ * seeks where it is let go.
  */
 @Composable
 private fun TrimBar(
@@ -226,19 +248,13 @@ private fun TrimBar(
                 awaitEachGesture {
                     val down = awaitFirstDown()
                     val touched = msAt(down.position.x)
-                    val r = currentRange
-                    val toHandle = min(abs(touched - r.start), abs(touched - r.endInclusive))
-                    val grip = when {
-                        currentDot?.let { abs(touched - it()) < toHandle } == true -> Grip.Dot
-                        abs(touched - r.start) <= abs(touched - r.endInclusive) -> Grip.Start
-                        else -> Grip.End
-                    }
+                    val grip = gripAt(touched, currentRange, currentDot?.invoke())
                     fun moveTo(ms: Float) {
                         val now = currentRange
-                        when (grip) {
-                            Grip.Start -> currentOnRangeChange(ms.coerceIn(0f, now.endInclusive - MIN_LENGTH_MS)..now.endInclusive)
-                            Grip.End -> currentOnRangeChange(now.start..ms.coerceIn(now.start + MIN_LENGTH_MS, duration))
-                            Grip.Dot -> dragged = ms.coerceIn(now.start, now.endInclusive)
+                        if (grip == Grip.Dot) {
+                            dragged = ms.coerceIn(now.start, now.endInclusive)
+                        } else {
+                            currentOnRangeChange(moveHandle(grip, ms, now, duration))
                         }
                     }
                     moveTo(touched)
@@ -266,7 +282,9 @@ private fun TrimBar(
                 val ms = (i + 0.5f) / slices.size * duration
                 val half = max(peak * waveHeight, minBar) / 2
                 val color = handleColor.copy(alpha = if (ms in range) 0.75f else 0.2f)
-                drawLine(color, Offset(x(ms), waveHeight / 2 - half), Offset(x(ms), waveHeight / 2 + half), barWidth, StrokeCap.Round)
+                val top = Offset(x(ms), waveHeight / 2 - half)
+                val bottom = Offset(x(ms), waveHeight / 2 + half)
+                drawLine(color, top, bottom, barWidth, StrokeCap.Round)
             }
         }
         val marker = 1.5.dp.toPx()
@@ -284,19 +302,4 @@ private fun TrimBar(
             drawCircle(dotColor, DotRadius.toPx(), at(it))
         }
     }
-}
-
-@Composable
-private fun Clock(
-    ms: Long,
-    color: Color = MaterialTheme.colorScheme.onSurfaceVariant,
-    weight: FontWeight = FontWeight.Normal,
-) {
-    Text(
-        text = formatClock(ms),
-        color = color,
-        fontSize = 13.sp,
-        fontWeight = weight,
-        style = TextStyle(fontFeatureSettings = "tnum"),
-    )
 }

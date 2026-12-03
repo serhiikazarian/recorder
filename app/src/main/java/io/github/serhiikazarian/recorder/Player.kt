@@ -17,8 +17,10 @@ import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 
 /**
- * Plays one recording at a time. All calls on the main thread.
- * Holds only the application context, so it can safely outlive any screen.
+ * Plays one recording at a time, either for listening or as the backing of an overdub.
+ * While it backs an overdub ([backingId] set), the listening calls ([toggle], [playFrom],
+ * [seekTo], [stopListening]) are ignored: only the overdub may start, pause or end it.
+ * All calls on the main thread. Holds only the application context, so it can safely outlive any screen.
  */
 class Player(context: Context) {
 
@@ -33,6 +35,13 @@ class Player(context: Context) {
     var durationMs by mutableLongStateOf(0L)
         private set
 
+    /** The recording playing quietly under a new one being recorded; null while listening or idle. */
+    var backingId by mutableStateOf<Long?>(null)
+        private set
+
+    /** Called when the backing stops on its own (another app took the sound, headphones out, an error). */
+    var onBackingInterrupted: () -> Unit = {}
+
     /**
      * Recordings that play on repeat, by MediaStore id, which survives renaming.
      * Kept only in memory, so closing the app turns every loop off.
@@ -43,6 +52,11 @@ class Player(context: Context) {
     private var media: MediaPlayer? = null
     private var prepared = false
 
+    /** Where playback pauses by itself, for the trim preview; null to play on. */
+    private var stopAtMs: Long? = null
+    private val handler = Handler(Looper.getMainLooper())
+    private val stopCheck = Runnable { scheduleStop() }
+
     private val attributes = AudioAttributes.Builder()
         .setUsage(AudioAttributes.USAGE_MEDIA)
         .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
@@ -51,18 +65,19 @@ class Player(context: Context) {
     private val focusRequest = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
         .setAudioAttributes(attributes)
         .setOnAudioFocusChangeListener(
-            { change -> if (change < 0) pause() }, // any kind of loss: a call, another player
-            Handler(Looper.getMainLooper()), // the state below belongs to the main thread
+            { change -> if (change < 0) interrupt() }, // any kind of loss: a call, another player
+            handler, // the state below belongs to the main thread
         )
         .build()
 
     /** Headphones unplugged or Bluetooth gone: pause rather than carry on out loud. */
     private val noisyReceiver = object : BroadcastReceiver() {
-        override fun onReceive(context: Context, intent: Intent) = pause()
+        override fun onReceive(context: Context, intent: Intent) = interrupt()
     }
     private var noisyRegistered = false
 
     fun toggle(recording: Recording) {
+        if (backingId != null) return
         if (currentId == recording.id && media != null) {
             if (playing) pause() else play()
         } else {
@@ -76,11 +91,27 @@ class Player(context: Context) {
         if (currentId == recording.id) media?.isLooping = on
     }
 
+    /** Plays [recording] from [ms], opening it first if it is not the current one. */
+    fun playFrom(recording: Recording, ms: Long) {
+        if (backingId != null) return
+        if (currentId != recording.id || media == null) open(recording)
+        seekTo(ms)
+        play()
+    }
+
     /** Before the file has opened, the position is kept and applied once it has. */
     fun seekTo(ms: Long) {
+        if (backingId != null) return
         val target = ms.coerceIn(0, durationMs.coerceAtLeast(0))
         positionMs = target
         if (prepared) media?.seekTo(target, MediaPlayer.SEEK_CLOSEST)
+        scheduleStop()
+    }
+
+    /** Playback pauses by itself on reaching [ms], to the millisecond; null plays on to the end. */
+    fun stopAt(ms: Long?) {
+        stopAtMs = ms
+        scheduleStop()
     }
 
     /** Refreshes [positionMs]; the UI calls this while something is playing. */
@@ -88,9 +119,10 @@ class Player(context: Context) {
         if (prepared && playing) positionMs = media?.currentPosition?.toLong() ?: positionMs
     }
 
-    /** Plays [recording] from the start, quietly enough to record a new part over it. */
+    /** Plays [recording] from the start as the backing of an overdub, quietly enough to record over. */
     fun overdub(recording: Recording) {
         open(recording)
+        backingId = recording.id
         media?.setVolume(OVERDUB_VOLUME, OVERDUB_VOLUME)
     }
 
@@ -101,21 +133,40 @@ class Player(context: Context) {
     fun pause() {
         if (!playing) return
         try {
-            media?.pause()
+            media?.let {
+                it.pause()
+                positionMs = it.currentPosition.toLong()
+            }
         } catch (e: IllegalStateException) {
             // already stopped
         }
         playing = false
+        handler.removeCallbacks(stopCheck)
         watchNoisy(false)
         // Let other apps' audio have the speaker back while this one waits.
         audioManager.abandonAudioFocusRequest(focusRequest)
     }
 
+    /** Ends listening; a backing is left alone, as only its overdub may end it. */
+    fun stopListening() {
+        if (backingId == null) close()
+    }
+
+    /** Ends whatever is playing, backing included. */
     fun close() {
         release()
         currentId = null
+        backingId = null
+        stopAtMs = null
         positionMs = 0
         durationMs = 0
+    }
+
+    /** Paused from outside the app. A backing that stops this way stops its overdub too. */
+    private fun interrupt() {
+        val wasBacking = playing && backingId != null
+        pause()
+        if (wasBacking) onBackingInterrupted()
     }
 
     private fun play() {
@@ -130,6 +181,17 @@ class Player(context: Context) {
         }
         playing = true
         watchNoisy(true)
+        scheduleStop()
+    }
+
+    /** Pauses at [stopAtMs] if playback has reached it, or checks again just when it will. */
+    private fun scheduleStop() {
+        handler.removeCallbacks(stopCheck)
+        val until = stopAtMs ?: return
+        val player = media ?: return
+        if (!prepared || !playing) return
+        val left = until - player.currentPosition
+        if (left <= 0) pause() else handler.postDelayed(stopCheck, left)
     }
 
     private fun watchNoisy(on: Boolean) {
@@ -179,8 +241,10 @@ class Player(context: Context) {
     }
 
     private fun fail() {
+        val wasBacking = backingId != null
         close()
         Recorder.notify(context, R.string.error_play)
+        if (wasBacking) onBackingInterrupted()
     }
 
     private fun release() {
@@ -193,6 +257,7 @@ class Player(context: Context) {
         media = null
         prepared = false
         playing = false
+        handler.removeCallbacks(stopCheck)
         watchNoisy(false)
         audioManager.abandonAudioFocusRequest(focusRequest)
     }

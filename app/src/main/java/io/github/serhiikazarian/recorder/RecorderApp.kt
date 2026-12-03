@@ -21,12 +21,13 @@ class RecorderApp : Application() {
         // process back to its idle look.
         RecorderWidget.updateAll(this)
 
-        // ...a recording cut off by the process dying (a crash, the system reclaiming
+        // ...a recording or a trim cut off by the process dying (a crash, the system reclaiming
         // memory, the microphone permission revoked) may have left an unfinished file behind,
         // and an update downloaded by the previous process is no longer needed.
         val interrupted = Recordings.takeInterrupted(this)
         thread(name = "startup-cleanup", isDaemon = true) {
             interrupted?.let { Recordings.discardIfBroken(this, it) }
+            Recordings.finishInterruptedTrim(this)
             Updater.clearDownloads(this)
         }
     }

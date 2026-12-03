@@ -4,26 +4,14 @@ import android.content.res.Configuration.UI_MODE_NIGHT_NO
 import android.content.res.Configuration.UI_MODE_NIGHT_YES
 import android.net.Uri
 import android.os.SystemClock
-import android.widget.FrameLayout
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
 import com.android.tools.screenshot.PreviewTest
 import io.github.serhiikazarian.recorder.ui.BackgroundActions
 import io.github.serhiikazarian.recorder.ui.BackgroundSetupDialog
+import io.github.serhiikazarian.recorder.ui.LocalClock
 import io.github.serhiikazarian.recorder.ui.PlaybackUi
 import io.github.serhiikazarian.recorder.ui.RecorderActions
 import io.github.serhiikazarian.recorder.ui.RecorderScreen
@@ -31,12 +19,11 @@ import io.github.serhiikazarian.recorder.ui.RecorderTheme
 import kotlin.math.abs
 import kotlin.math.sin
 
-// Renders the real screens and the real widget layout without a phone:
+// Renders the real screens without a phone:
 //   ./gradlew updateDebugScreenshotTest
-// The images land in app/src/screenshotTestDebug/reference.
-//
-// Known preview quirk: the widget's running timer is a framework Chronometer, which the
-// preview renderer draws as "${MINUTES}:${SECONDS}". On a phone it reads 00:42.
+// The images land in app/src/screenshotTestDebug/reference, and every push checks the
+// screens still match them. The home-screen widget is not pictured: the preview renderer
+// cannot build its tap actions (PendingIntent), so it would only draw a blank square.
 
 private const val NOW = 1_796_200_000_000L // 2 Dec 2026
 
@@ -61,6 +48,28 @@ private fun active(elapsedMs: Long, paused: Boolean) = RecState.Active(
     resumedAt = if (paused) null else SystemClock.elapsedRealtime(),
 )
 
+/** Every button does nothing in a picture. */
+private val noActions = RecorderActions(
+    record = {},
+    stop = {},
+    pause = {},
+    resume = {},
+    discard = {},
+    togglePlay = {},
+    playFrom = { _, _ -> },
+    seek = {},
+    stopAt = {},
+    toggleLoop = {},
+    overdub = {},
+    closePlayer = {},
+    rename = { _, _ -> },
+    trim = { _, _, _ -> },
+    delete = {},
+    share = {},
+    openBackgroundSetup = {},
+    checkForUpdates = {},
+)
+
 @Composable
 private fun Screen(
     state: RecState = RecState.Idle,
@@ -69,8 +78,20 @@ private fun Screen(
     background: BackgroundStatus = BackgroundStatus(),
     selection: Set<Long> = emptySet(),
 ) {
-    RecorderTheme {
-        RecorderScreen(state, { sampleLevels }, list, playback, SnackbarHostState(), RecorderActions(), background, selection)
+    // A fixed "now", so the day headers read the same whenever the pictures are made.
+    CompositionLocalProvider(LocalClock provides { NOW }) {
+        RecorderTheme {
+            RecorderScreen(
+                state = state,
+                levels = { sampleLevels },
+                recordings = list,
+                playback = playback,
+                snackbar = SnackbarHostState(),
+                actions = noActions,
+                background = background,
+                initialSelection = selection,
+            )
+        }
     }
 }
 
@@ -88,6 +109,9 @@ private annotation class PhoneDark
 
 @Preview(locale = "en", uiMode = UI_MODE_NIGHT_NO, widthDp = 412, heightDp = 915)
 private annotation class PhoneLight
+
+@Preview(locale = "uk", uiMode = UI_MODE_NIGHT_YES, widthDp = 915, heightDp = 412)
+private annotation class PhoneSideways
 
 @PreviewTest
 @PhoneDark
@@ -129,6 +153,26 @@ fun PausedLight() = Screen(state = active(3_754_800, paused = true))
 @Composable
 fun LibraryPlayingLight() = Screen(playback = PlaybackUi(1, true, { 1_012_000 }, 2_734_000))
 
+/** Recording over the first recording, which plays quietly underneath; the list is locked. */
+@PreviewTest
+@PhoneDark
+@Composable
+fun Overdubbing() = Screen(
+    state = active(42_300, paused = false),
+    playback = PlaybackUi(1, true, { 42_300 }, 2_734_000, overdubId = 1),
+)
+
+/** The phone turned sideways: the controls move to a column at the side. */
+@PreviewTest
+@PhoneSideways
+@Composable
+fun Sideways() = Screen(playback = PlaybackUi(1, true, { 1_012_000 }, 2_734_000))
+
+@PreviewTest
+@PhoneSideways
+@Composable
+fun RecordingSideways() = Screen(state = active(42_300, paused = false))
+
 /** Long-pressed one recording, then tapped another. */
 @PreviewTest
 @PhoneDark
@@ -159,41 +203,4 @@ fun SetupGuide() {
 fun SetupGuideLight() {
     Screen(background = unsetPhone)
     RecorderTheme { BackgroundSetupDialog(unsetPhone, BackgroundActions()) }
-}
-
-/** The home-screen widget in each of its states, each in a 2x1 launcher cell over a stand-in wallpaper. */
-@PreviewTest
-@Preview(locale = "uk", widthDp = 224, heightDp = 420)
-@Composable
-fun Widget() {
-    Column(
-        Modifier
-            .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(Color(0xFF6B1C1C), Color(0xFF1B2A33), Color(0xFF2C6F7C))))
-            .padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        WidgetCell(RecState.Idle)
-        WidgetCell(active(42_300, paused = false))
-        WidgetCell(active(3_754_800, paused = true))
-        WidgetCell(active(36_000_000, paused = true))
-    }
-}
-
-@Composable
-private fun WidgetCell(state: RecState) {
-    Box(
-        Modifier
-            .width(176.dp)
-            .height(92.dp),
-    ) {
-        AndroidView(
-            modifier = Modifier.fillMaxSize(),
-            factory = { context ->
-                FrameLayout(context).apply {
-                    addView(RecorderWidget.buildViews(context, state).apply(context, this))
-                }
-            },
-        )
-    }
 }

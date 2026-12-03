@@ -1,5 +1,5 @@
-# Compiles Recorder, runs its unit tests and Android lint on every push.
-# Nothing is signed or published here; the Release workflow does that.
+# Compiles Recorder and checks it on every push: unit tests, Android lint, code style and
+# pictures of the screens. Nothing is signed or published here; the Release workflow does that.
 
 name: Check
 
@@ -30,10 +30,43 @@ jobs:
       - name: Unit tests, lint and a debug build
         run: ./gradlew testDebugUnitTest lintDebug assembleDebug --no-daemon --stacktrace
 
-      - name: Keep the lint report
+      - name: Code style
+        id: style
+        run: ./gradlew ktlintCheck --continue --no-daemon
+
+      # A style failure comes with its fix: download ktlint-fix and run `git apply ktlint-fix.patch`.
+      - name: Prepare the style fix
+        if: failure() && steps.style.outcome == 'failure'
+        run: |
+          ./gradlew ktlintFormat --no-daemon || true
+          git diff > ktlint-fix.patch
+
+      - name: Screens match their reference pictures
+        id: screens
+        if: success() || steps.style.outcome == 'failure'
+        run: ./gradlew validateDebugScreenshotTest --no-daemon
+
+      # A changed screen comes with fresh pictures: look them over, then copy them into
+      # app/src/screenshotTestDebug/reference (or run ./gradlew updateDebugScreenshotTest).
+      - name: Draw fresh pictures
+        if: failure() && steps.screens.outcome == 'failure'
+        run: ./gradlew updateDebugScreenshotTest --no-daemon
+
+      - name: Keep the reports
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: lint-report
-          path: app/build/reports/lint-results-debug.html
+          name: reports
+          path: |
+            app/build/reports/lint-results-debug.html
+            app/build/reports/ktlint/
+            app/build/reports/screenshotTest/
+            ktlint-fix.patch
           if-no-files-found: ignore
+
+      - name: Keep the fresh pictures
+        if: failure() && steps.screens.outcome == 'failure'
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: app/src/screenshotTestDebug/reference/

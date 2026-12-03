@@ -1,5 +1,6 @@
 package io.github.serhiikazarian.recorder.ui
 
+import android.os.SystemClock
 import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -20,9 +21,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableLongState
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -44,26 +47,44 @@ import kotlinx.coroutines.delay
 
 /** 3, 2, 1 before recording starts, from a long press on the record button. */
 @Stable
-class Countdown internal constructor(private val state: MutableState<Int?>) {
+class Countdown internal constructor(
+    private val state: MutableState<Int?>,
+    /** [SystemClock.elapsedRealtime] at which the number on screen moves on. */
+    internal val nextAt: MutableLongState,
+) {
     /** The number on screen; null when not counting. */
     val count: Int? get() = state.value
     val running: Boolean get() = state.value != null
 
     fun start() {
+        nextAt.longValue = SystemClock.elapsedRealtime() + STEP_MS
         state.value = COUNT_FROM
     }
 
     fun cancel() {
         state.value = null
     }
+
+    /** The next number, or finished (false) when the last one has run out. */
+    internal fun step(): Boolean {
+        val shown = state.value ?: return false
+        if (shown <= 1) {
+            cancel()
+            return false
+        }
+        nextAt.longValue += STEP_MS
+        state.value = shown - 1
+        return true
+    }
 }
 
 /** Calls [onFinish] when the count runs out. [recording] cancels it: something else started first. */
 @Composable
 fun rememberCountdown(recording: Boolean, onFinish: () -> Unit): Countdown {
-    // Saved, so turning the phone mid-count carries on from the same number.
+    // Saved, so turning the phone mid-count carries on from the same number, on the same beat.
     val state = rememberSaveable { mutableStateOf<Int?>(null) }
-    val countdown = remember(state) { Countdown(state) }
+    val nextAt = rememberSaveable { mutableLongStateOf(0L) }
+    val countdown = remember(state, nextAt) { Countdown(state, nextAt) }
     val finish by rememberUpdatedState(onFinish)
     val haptics = LocalHapticFeedback.current
     val count = state.value
@@ -74,15 +95,9 @@ fun rememberCountdown(recording: Boolean, onFinish: () -> Unit): Countdown {
             countdown.cancel()
             return@LaunchedEffect
         }
-        // The long press already buzzed for the first number.
-        if (count < COUNT_FROM) haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
-        delay(1_000)
-        if (count > 1) {
-            state.value = count - 1
-        } else {
-            countdown.cancel()
-            finish()
-        }
+        delay((countdown.nextAt.longValue - SystemClock.elapsedRealtime()).coerceAtLeast(0))
+        // Each new number buzzes; the long press already did for the first.
+        if (countdown.step()) haptics.performHapticFeedback(HapticFeedbackType.SegmentTick) else finish()
     }
 
     // Leaving the app stops the count: the microphone may only start while Recorder is in front.
@@ -152,3 +167,4 @@ fun CountdownOverlay(countdown: Countdown) {
 }
 
 private const val COUNT_FROM = 3
+private const val STEP_MS = 1_000L

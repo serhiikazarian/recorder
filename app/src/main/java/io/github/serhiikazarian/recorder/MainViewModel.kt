@@ -11,12 +11,11 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.serhiikazarian.recorder.ui.UpdateUi
+import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.first
@@ -25,19 +24,14 @@ import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import java.io.File
 
 class MainViewModel(private val app: Application) : AndroidViewModel(app) {
 
     /** Null until the first load finishes. */
-    val recordings: StateFlow<List<Recording>?> get() = _recordings
-    private val _recordings = MutableStateFlow<List<Recording>?>(null)
+    var recordings by mutableStateOf<List<Recording>?>(null)
+        private set
 
     val player = Player(app)
-
-    /** The recording playing quietly under a new one being recorded over it; null otherwise. */
-    var overdubbing by mutableStateOf<Long?>(null)
-        private set
 
     private var refreshJob: Job? = null
     private val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
@@ -46,6 +40,11 @@ class MainViewModel(private val app: Application) : AndroidViewModel(app) {
 
     init {
         app.contentResolver.registerContentObserver(Recordings.observedUri, true, observer)
+        // The backing stopped on its own: pause the new recording too, so the two stay in step.
+        player.onBackingInterrupted = {
+            Recorder.pause(app)
+            Recorder.notify(app, R.string.overdub_interrupted)
+        }
         viewModelScope.launch {
             // Only a recording starting or ending changes the list; pause and resume do not.
             Recorder.state
@@ -53,7 +52,7 @@ class MainViewModel(private val app: Application) : AndroidViewModel(app) {
                 .distinctUntilChanged()
                 .collect { writing ->
                     // The microphone and the speaker should not run at the same time, except on purpose.
-                    if (writing != null && overdubbing == null) player.close()
+                    if (writing != null && player.backingId == null) player.close()
                     refresh(debounce = false)
                 }
         }
@@ -76,10 +75,10 @@ class MainViewModel(private val app: Application) : AndroidViewModel(app) {
                     }
                 }
                 if (loaded != null) {
-                    _recordings.value = loaded
+                    recordings = loaded
                     break
                 }
-                if (_recordings.value == null) _recordings.value = emptyList()
+                if (recordings == null) recordings = emptyList()
                 delay(2_000)
             }
         }
@@ -95,7 +94,7 @@ class MainViewModel(private val app: Application) : AndroidViewModel(app) {
 
     fun trim(recording: Recording, startMs: Long, endMs: Long) {
         // The file is about to be rewritten under the player.
-        if (recording.id == player.currentId) player.close()
+        if (recording.id == player.currentId) player.stopListening()
         viewModelScope.launch {
             val ok = withContext(Dispatchers.IO) { Recordings.trim(app, recording.uri, startMs, endMs) }
             if (!ok) Recorder.notify(app, R.string.error_trim)
@@ -103,32 +102,42 @@ class MainViewModel(private val app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Starts a new recording with [recording] playing quietly underneath, until it stops. */
+    /**
+     * Starts a new recording with [recording] playing quietly underneath, until it stops.
+     * The backing follows the recording's pauses; should it stop on its own, the recording pauses
+     * (see init), and should this screen go away, the recording pauses with it.
+     */
     fun overdub(recording: Recording) {
+        // The list is hidden or locked while recording, so this is only a safeguard.
         if (Recorder.state.value is RecState.Active || !Recorder.start(app)) return
         viewModelScope.launch {
             // The service starts recording at once, or gives up and says why.
-            val started = withTimeoutOrNull(3_000) {
+            val started = withTimeoutOrNull(OVERDUB_START_TIMEOUT_MS) {
                 Recorder.state.filterIsInstance<RecState.Active>().first()
-            } ?: return@launch
-            overdubbing = recording.id
+            }
+            if (started == null) {
+                Recorder.notify(app, R.string.error_overdub)
+                return@launch
+            }
             player.overdub(recording)
             try {
-                // Pausing the recording pauses the backing too, so the two stay in step.
                 Recorder.state
                     .takeWhile { it is RecState.Active && it.uri == started.uri }
                     .map { (it as RecState.Active).paused }
                     .distinctUntilChanged()
                     .collect { paused -> if (paused) player.pause() else player.resume() }
             } finally {
-                overdubbing = null
+                // Cancelled while the recording still runs: this screen is closing and the backing
+                // with it, so the recording pauses rather than run on alone.
+                val now = Recorder.state.value
+                if (now is RecState.Active && now.uri == started.uri) Recorder.pause(app)
                 player.close()
             }
         }
     }
 
     fun delete(recordings: List<Recording>) {
-        if (recordings.any { it.id == player.currentId }) player.close()
+        if (recordings.any { it.id == player.currentId }) player.stopListening()
         viewModelScope.launch {
             // Each file is tried even if an earlier one fails; one message covers them all.
             val failed = withContext(Dispatchers.IO) {
@@ -192,7 +201,8 @@ class MainViewModel(private val app: Application) : AndroidViewModel(app) {
             readyApk = file
             // Until Recorder may install apps, the dialog asks for that; the screen installs
             // as soon as it comes back allowed.
-            update = if (Updater.canInstall(app)) UpdateUi.Downloading(release, 1f) else UpdateUi.NeedsPermission(release)
+            update =
+                if (Updater.canInstall(app)) UpdateUi.Downloading(release, 1f) else UpdateUi.NeedsPermission(release)
         }
     }
 
@@ -216,5 +226,6 @@ class MainViewModel(private val app: Application) : AndroidViewModel(app) {
 
     private companion object {
         const val TAG = "MainViewModel"
+        const val OVERDUB_START_TIMEOUT_MS = 5_000L
     }
 }

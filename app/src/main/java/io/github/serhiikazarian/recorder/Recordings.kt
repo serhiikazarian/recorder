@@ -15,6 +15,7 @@ import android.provider.MediaStore
 import android.util.Log
 import java.io.File
 import java.io.FileNotFoundException
+import java.io.IOException
 import java.nio.ByteBuffer
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -40,6 +41,7 @@ object Recordings {
     private const val MIME = "audio/mp4"
     private const val PREFS = "recordings"
     private const val KEY_IN_PROGRESS = "in_progress"
+    private const val KEY_TRIM = "trim"
     private val FOLDER = Environment.DIRECTORY_RECORDINGS + "/Recorder/"
     private val collection: Uri
         get() = MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
@@ -154,34 +156,88 @@ object Recordings {
     /**
      * Keeps only [startMs]..[endMs] of a recording, in place, so it keeps its name, date and spot
      * in the list. The audio is copied frame by frame, never re-encoded, so nothing is lost.
-     * The cut is made in a spare file first: if that fails, the recording is left untouched.
-     * Blocking: call off the main thread.
+     *
+     * The cut is made in a spare file first; if that fails, the recording is untouched. Only then is
+     * the recording overwritten, and a note in [KEY_TRIM] says so until the copy is complete: should
+     * the process die halfway, [finishInterruptedTrim] completes the copy on the next start.
+     * One trim at a time. Blocking: call off the main thread.
      */
     fun trim(context: Context, uri: Uri, startMs: Long, endMs: Long): Boolean {
-        val cut = File(context.cacheDir, "trim$EXTENSION")
-        return try {
-            cutAudio(context, uri, cut, startMs * 1000, endMs * 1000)
-            val out = context.contentResolver.openOutputStream(uri, "wt") ?: return false
-            out.use { output -> cut.inputStream().use { it.copyTo(output) } }
-            true
-        } catch (e: Exception) {
-            Log.w(TAG, "Could not trim $uri", e)
-            false
-        } finally {
+        synchronized(trimLock) {
+            // A trim left unfinished earlier is finished first, so its note is never overwritten.
+            finishInterruptedTrim(context)
+            val prefs = prefs(context)
+            val cut = try {
+                File.createTempFile("trim", EXTENSION, trimDir(context))
+            } catch (e: IOException) {
+                Log.w(TAG, "No room for a spare file to trim into", e)
+                return false
+            }
+            try {
+                cutAudio(context, uri, cut, startMs * 1000, endMs * 1000)
+                prefs.edit().putString(KEY_TRIM, TrimNote(uri.toString(), cut.name).encode()).commit()
+            } catch (e: Exception) {
+                Log.w(TAG, "Could not cut $uri", e)
+                cut.delete()
+                return false
+            }
+            try {
+                copyBack(context, cut, uri)
+            } catch (e: Exception) {
+                // The recording may be half written: the note and the cut stay, so it is finished later.
+                Log.w(TAG, "Could not overwrite $uri with its trimmed copy", e)
+                return false
+            }
+            prefs.edit().remove(KEY_TRIM).commit()
             cut.delete()
+            return true
         }
     }
+
+    /**
+     * Completes a trim cut off by the process dying while it overwrote the recording, and clears
+     * away spare files left by trims that never got that far. Blocking: call off the main thread.
+     */
+    fun finishInterruptedTrim(context: Context) = synchronized(trimLock) {
+        val prefs = prefs(context)
+        val note = prefs.getString(KEY_TRIM, null)?.let(TrimNote::decode)
+        val dir = trimDir(context)
+        if (note != null) {
+            val cut = File(dir, note.cutName)
+            try {
+                if (cut.length() > 0) copyBack(context, cut, Uri.parse(note.uri))
+            } catch (e: FileNotFoundException) {
+                Log.w(TAG, "The recording an interrupted trim was writing is gone: ${note.uri}", e)
+            } catch (e: Exception) {
+                // The cut file is kept with the note, so the next start tries again.
+                Log.w(TAG, "Could not finish an interrupted trim of ${note.uri}", e)
+                return@synchronized
+            }
+        }
+        prefs.edit().remove(KEY_TRIM).commit()
+        dir.listFiles()?.forEach { it.delete() }
+    }
+
+    /** Overwrites [target] with [cut]. The cut is opened first, so a missing one never empties the target. */
+    private fun copyBack(context: Context, cut: File, target: Uri) {
+        cut.inputStream().use { input ->
+            val output = context.contentResolver.openOutputStream(target, "wt")
+                ?: error("Cannot open $target for writing")
+            output.use { input.copyTo(it) }
+        }
+    }
+
+    /** In app storage rather than the cache, which Android may clear while a trim still needs it. */
+    private fun trimDir(context: Context) = File(context.filesDir, "trim").apply { mkdirs() }
+
+    private val trimLock = Any()
 
     private fun cutAudio(context: Context, source: Uri, target: File, startUs: Long, endUs: Long) {
         val extractor = MediaExtractor()
         var muxer: MediaMuxer? = null
         try {
             extractor.setDataSource(context, source, null)
-            val track = (0 until extractor.trackCount).first {
-                extractor.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true
-            }
-            val format = extractor.getTrackFormat(track)
-            extractor.selectTrack(track)
+            val format = extractor.selectAudioTrack()
             extractor.seekTo(startUs, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
 
             val out = MediaMuxer(target.path, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
@@ -193,11 +249,13 @@ object Recordings {
             var kept = 0
             while (true) {
                 val size = extractor.readSampleData(buffer, 0)
+                if (size < 0) break
                 val time = extractor.sampleTime
-                if (size < 0 || time > endUs) break
-                if (time >= startUs) {
-                    // Every AAC frame stands on its own, so the cut can fall on any of them.
-                    info.set(0, size, time - startUs, MediaCodec.BUFFER_FLAG_KEY_FRAME)
+                if (time > endUs) break
+                // Every AAC frame is a sync frame, so the cut can fall on any of them. Frames do overlap
+                // their neighbours, so the first one kept decodes with a fade-in of a few milliseconds.
+                cutTime(time, startUs, endUs)?.let {
+                    info.set(0, size, it, MediaCodec.BUFFER_FLAG_KEY_FRAME)
                     out.writeSampleData(outTrack, buffer, info)
                     kept++
                 }
@@ -264,35 +322,30 @@ object Recordings {
         }
     }
 
-    private fun prefs(context: Context) =
-        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    private fun prefs(context: Context) = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     /** Strips characters that are not allowed in file names. */
-    fun sanitize(name: String): String =
-        name.replace(Regex("""[\\/:*?"<>|\u0000-\u001F]"""), " ")
-            .replace(Regex("""\s+"""), " ")
-            .trim()
-            .trim('.')
-            .take(80)
-            .trim()
+    fun sanitize(name: String): String = name.replace(Regex("""[\\/:*?"<>|\u0000-\u001F]"""), " ")
+        .replace(Regex("""\s+"""), " ")
+        .trim()
+        .trim('.')
+        .take(80)
+        .trim()
 
     /** Reads the name of a file, pending or not. */
-    private fun displayName(context: Context, uri: Uri): String? =
-        context.contentResolver.query(
-            uri,
-            arrayOf(MediaStore.Audio.Media.DISPLAY_NAME),
-            Bundle().apply { putInt(MediaStore.QUERY_ARG_MATCH_PENDING, MediaStore.MATCH_INCLUDE) },
-            null,
-        )?.use { c ->
-            if (c.moveToFirst()) c.getString(0)?.removeSuffix(EXTENSION) else null
-        }
+    private fun displayName(context: Context, uri: Uri): String? = context.contentResolver.query(
+        uri,
+        arrayOf(MediaStore.Audio.Media.DISPLAY_NAME),
+        Bundle().apply { putInt(MediaStore.QUERY_ARG_MATCH_PENDING, MediaStore.MATCH_INCLUDE) },
+        null,
+    )?.use { c ->
+        if (c.moveToFirst()) c.getString(0)?.removeSuffix(EXTENSION) else null
+    }
 
     /** MediaStore fills in the duration a moment after the file is closed; until then, ask the file. */
-    private fun probeDuration(context: Context, uri: Uri): Long =
-        probeDuration { setDataSource(context, uri) }
+    private fun probeDuration(context: Context, uri: Uri): Long = probeDuration { setDataSource(context, uri) }
 
-    private fun probeDuration(fd: java.io.FileDescriptor): Long =
-        probeDuration { setDataSource(fd) }
+    private fun probeDuration(fd: java.io.FileDescriptor): Long = probeDuration { setDataSource(fd) }
 
     private inline fun probeDuration(open: MediaMetadataRetriever.() -> Unit): Long {
         val retriever = MediaMetadataRetriever()
@@ -309,4 +362,33 @@ object Recordings {
             }
         }
     }
+}
+
+/**
+ * Where a frame at [timeUs] lands in a cut that keeps [startUs]..[endUs]: its new time from the
+ * start of the cut, or null when it falls outside and is left out.
+ */
+internal fun cutTime(timeUs: Long, startUs: Long, endUs: Long): Long? =
+    if (timeUs in startUs..endUs) timeUs - startUs else null
+
+/** A trim that is overwriting a recording: the recording's uri and the spare file holding the cut. */
+internal data class TrimNote(val uri: String, val cutName: String) {
+    fun encode() = "$cutName\n$uri"
+
+    companion object {
+        fun decode(text: String): TrimNote? {
+            val cutName = text.substringBefore('\n', missingDelimiterValue = "")
+            val uri = text.substringAfter('\n', missingDelimiterValue = "")
+            return if (cutName.isEmpty() || uri.isEmpty()) null else TrimNote(uri, cutName)
+        }
+    }
+}
+
+/** Selects the first audio track and returns its format. Throws if there is none. */
+internal fun MediaExtractor.selectAudioTrack(): MediaFormat {
+    val track = (0 until trackCount).first {
+        getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true
+    }
+    selectTrack(track)
+    return getTrackFormat(track)
 }
