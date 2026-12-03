@@ -5,7 +5,9 @@ import io.github.serhiikazarian.recorder.ui.MIN_LENGTH_MS
 import io.github.serhiikazarian.recorder.ui.gripAt
 import io.github.serhiikazarian.recorder.ui.moveHandle
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** The lossless cut, the note that makes it crash-safe, and the trim bar's handles. */
@@ -59,5 +61,14 @@ class TrimTest {
         assertEquals(10_000f..60_000f, moveHandle(Grip.End, 70_000f, range, duration = 60_000f))
         assertEquals(50_000f - MIN_LENGTH_MS..50_000f, moveHandle(Grip.Start, 55_000f, range, duration = 60_000f))
         assertEquals(10_000f..10_000f + MIN_LENGTH_MS, moveHandle(Grip.End, 0f, range, duration = 60_000f))
+    }
+
+    @Test
+    fun aTrimmedLengthHoldsUntilMediaStoreCatchesUp() {
+        // MediaStore still has the length from before the trim: the trimmed one is listed.
+        assertTrue(lengthOutdated(storedMs = 120_000, trimmedMs = 45_000))
+        // It has read the trimmed file; a few milliseconds' difference in rounding is the same length.
+        assertFalse(lengthOutdated(storedMs = 45_000, trimmedMs = 45_000))
+        assertFalse(lengthOutdated(storedMs = 45_021, trimmedMs = 45_000))
     }
 }

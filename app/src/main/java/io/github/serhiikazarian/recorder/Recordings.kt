@@ -1,5 +1,6 @@
 package io.github.serhiikazarian.recorder
 
+import android.content.ContentResolver
 import android.content.ContentUris
 import android.content.ContentValues
 import android.content.Context
@@ -20,6 +21,8 @@ import java.nio.ByteBuffer
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
+import kotlin.math.abs
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -66,7 +69,10 @@ object Recordings {
      * Makes a new recording with the same sound as [source], called [name] (or "[name] (1)" and so
      * on when that is taken). It joins the list as the newest. Blocking: call off the main thread.
      */
-    fun copy(context: Context, source: Uri, name: String): Boolean {
+    fun copy(context: Context, source: Uri, name: String): Boolean = copyToNew(context, source, name) != null
+
+    /** [copy], giving the new recording's uri, or null if it could not be made. */
+    private fun copyToNew(context: Context, source: Uri, name: String): Uri? {
         var created: Uri? = null
         return try {
             val uri = insertPending(context, sanitize(name))
@@ -78,11 +84,12 @@ object Recordings {
                     input.copyTo(checkNotNull(output) { "Cannot write $uri" })
                 }
             }
-            publish(context, uri).also { if (!it) delete(context, uri) }
+            check(publish(context, uri)) { "MediaStore did not finish $uri" }
+            uri
         } catch (e: Exception) {
             Log.w(TAG, "Could not copy $source", e)
             created?.let { delete(context, it) }
-            false
+            null
         }
     }
 
@@ -118,7 +125,7 @@ object Recordings {
                 val id = c.getLong(0)
                 if (id == excludeId) continue
                 val uri = ContentUris.withAppendedId(collection, id)
-                var duration = c.getLong(2)
+                var duration = listedLength(id, c.getLong(2))
                 if (duration <= 0) duration = probeDuration(context, uri)
                 result += Recording(
                     id = id,
@@ -194,8 +201,9 @@ object Recordings {
      */
     fun trim(context: Context, uri: Uri, startMs: Long, endMs: Long): Boolean {
         synchronized(trimLock) {
-            // A trim left unfinished earlier is finished first, so its note is never overwritten.
-            finishInterruptedTrim(context)
+            // A trim left unfinished earlier is finished first. If it still cannot be, this one waits,
+            // so the note that lets it finish later is never overwritten.
+            if (!finishInterruptedTrim(context)) return false
             val prefs = prefs(context)
             val cut = try {
                 File.createTempFile("trim", EXTENSION, trimDir(context))
@@ -220,36 +228,42 @@ object Recordings {
             }
             prefs.edit().remove(KEY_TRIM).commit()
             cut.delete()
+            noteTrimmedLength(context, uri)
             return true
         }
     }
 
     /**
      * Completes a trim cut off by the process dying while it overwrote the recording, and clears
-     * away spare files left by trims that never got that far. Blocking: call off the main thread.
+     * away spare files left by trims that never got that far. False if one is still unfinished, its
+     * note and spare file kept for the next try. Blocking: call off the main thread.
      */
-    fun finishInterruptedTrim(context: Context) = synchronized(trimLock) {
+    fun finishInterruptedTrim(context: Context): Boolean = synchronized(trimLock) {
         val prefs = prefs(context)
         val note = prefs.getString(KEY_TRIM, null)?.let(TrimNote::decode)
         val dir = trimDir(context)
         if (note != null) {
             val cut = File(dir, note.cutName)
+            val uri = Uri.parse(note.uri)
             try {
-                if (cut.length() > 0) copyBack(context, cut, Uri.parse(note.uri))
+                if (cut.length() > 0) copyBack(context, cut, uri)
+                // 1.36 to 1.39 hid the recording while trimming and could leave it hidden (see recoverHidden).
+                publish(context, uri)
+                noteTrimmedLength(context, uri)
             } catch (e: FileNotFoundException) {
                 Log.w(TAG, "The recording an interrupted trim was writing is gone: ${note.uri}", e)
             } catch (e: Exception) {
-                // The cut file is kept with the note, so the next start tries again.
                 Log.w(TAG, "Could not finish an interrupted trim of ${note.uri}", e)
-                return@synchronized
+                return@synchronized false
             }
         }
         prefs.edit().remove(KEY_TRIM).commit()
         dir.listFiles()?.forEach { it.delete() }
+        true
     }
 
     /**
-     * Overwrites [target] with [cut], then has MediaStore read it again (see [rescan]).
+     * Overwrites [target] with [cut], and nothing else: the recording stays listed throughout.
      * The cut is opened first, so a missing one never empties the target.
      */
     private fun copyBack(context: Context, cut: File, target: Uri) {
@@ -258,22 +272,63 @@ object Recordings {
                 ?: error("Cannot open $target for writing")
             output.use { input.copyTo(it) }
         }
-        check(rescan(context, target)) { "MediaStore did not take $target back" }
     }
 
     /**
-     * Makes MediaStore read a rewritten file again, so its length in the list is the new one.
-     * MediaStore reads a file when it stops being pending, so it is marked pending and then
-     * finished at once. False if it could not be finished: it then stays hidden until it is.
+     * Brings back recordings left hidden. Recorder 1.36 to 1.39 marked a recording unfinished for a
+     * moment after trimming it, so MediaStore would read its new length; when marking it finished
+     * again failed, the trim reported an error and the recording vanished from every app, though its
+     * sound was all there. Each hidden recording in the folder that plays is made visible again; if
+     * MediaStore still refuses, its sound is copied into a new recording of the same name.
+     * The recording being made now, if any, is left alone. Blocking: call off the main thread.
      */
-    private fun rescan(context: Context, uri: Uri): Boolean {
-        val pending = ContentValues().apply { put(MediaStore.Audio.Media.IS_PENDING, 1) }
-        try {
-            context.contentResolver.update(uri, pending, null, null)
-        } catch (e: RuntimeException) {
-            Log.w(TAG, "Could not mark $uri for a fresh read", e)
+    fun recoverHidden(context: Context) {
+        val args = Bundle().apply {
+            putString(ContentResolver.QUERY_ARG_SQL_SELECTION, "${MediaStore.Audio.Media.RELATIVE_PATH} = ?")
+            putStringArray(ContentResolver.QUERY_ARG_SQL_SELECTION_ARGS, arrayOf(FOLDER))
+            putInt(MediaStore.QUERY_ARG_MATCH_PENDING, MediaStore.MATCH_ONLY)
         }
-        return publish(context, uri)
+        val hidden = try {
+            context.contentResolver.query(collection, arrayOf(MediaStore.Audio.Media._ID), args, null)?.use { c ->
+                buildList<Uri> { while (c.moveToNext()) add(ContentUris.withAppendedId(collection, c.getLong(0))) }
+            }
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "Could not look for hidden recordings", e)
+            null
+        } ?: return
+        for (uri in hidden) {
+            if (uri.toString() == prefs(context).getString(KEY_IN_PROGRESS, null)) continue
+            val playable = try {
+                context.contentResolver.openFileDescriptor(uri, "r")?.use { probeDuration(it.fileDescriptor) > 0 }
+            } catch (e: Exception) {
+                null
+            }
+            if (playable != true) continue // still being written, or never finished: Android clears it
+            Log.w(TAG, "Bringing back a hidden recording: $uri")
+            if (publish(context, uri)) continue
+            val name = displayName(context, uri) ?: continue
+            val copy = copyToNew(context, uri, name) ?: continue
+            delete(context, uri)
+            rename(context, copy, name) // takes back the name, now free, rather than "name (1)"
+        }
+    }
+
+    /**
+     * Lengths of recordings trimmed in this run, by id, until MediaStore has read the trimmed file
+     * (it does so on its own, a moment after the file is written).
+     */
+    private val trimmedLengths = ConcurrentHashMap<Long, Long>()
+
+    private fun noteTrimmedLength(context: Context, uri: Uri) {
+        val length = probeDuration(context, uri)
+        if (length > 0) trimmedLengths[ContentUris.parseId(uri)] = length
+    }
+
+    /** The length to list for recording [id], whose length MediaStore gives as [storedMs]. */
+    private fun listedLength(id: Long, storedMs: Long): Long {
+        val trimmed = trimmedLengths[id] ?: return storedMs
+        if (!lengthOutdated(storedMs, trimmed)) trimmedLengths.remove(id)
+        return trimmed
     }
 
     /** In app storage rather than the cache, which Android may clear while a trim still needs it. */
@@ -439,3 +494,9 @@ internal fun MediaExtractor.selectAudioTrack(): MediaFormat {
     selectTrack(track)
     return getTrackFormat(track)
 }
+
+/**
+ * Whether MediaStore's length for a trimmed recording, [storedMs], is still the one from before the
+ * trim, measured against the trimmed file's own length. Within a twentieth of a second is the same.
+ */
+internal fun lengthOutdated(storedMs: Long, trimmedMs: Long): Boolean = abs(storedMs - trimmedMs) > 50
