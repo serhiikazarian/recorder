@@ -69,6 +69,7 @@ private val noActions = RecorderActions(
     share = {},
     openBackgroundSetup = {},
     checkForUpdates = {},
+    countdownTick = {},
 )
 
 @Composable

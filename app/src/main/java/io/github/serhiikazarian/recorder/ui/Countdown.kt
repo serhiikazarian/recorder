@@ -78,13 +78,17 @@ class Countdown internal constructor(
     }
 }
 
-/** Calls [onFinish] when the count runs out. [recording] cancels it: something else started first. */
+/**
+ * Calls [onTick] as each number appears and [onFinish] when the count runs out. [recording]
+ * cancels it: something else started first.
+ */
 @Composable
-fun rememberCountdown(recording: Boolean, onFinish: () -> Unit): Countdown {
+fun rememberCountdown(recording: Boolean, onTick: () -> Unit, onFinish: () -> Unit): Countdown {
     // Saved, so turning the phone mid-count carries on from the same number, on the same beat.
     val state = rememberSaveable { mutableStateOf<Int?>(null) }
     val nextAt = rememberSaveable { mutableLongStateOf(0L) }
     val countdown = remember(state, nextAt) { Countdown(state, nextAt) }
+    val tick by rememberUpdatedState(onTick)
     val finish by rememberUpdatedState(onFinish)
     val haptics = LocalHapticFeedback.current
     val count = state.value
@@ -95,7 +99,10 @@ fun rememberCountdown(recording: Boolean, onFinish: () -> Unit): Countdown {
             countdown.cancel()
             return@LaunchedEffect
         }
-        delay((countdown.nextAt.longValue - SystemClock.elapsedRealtime()).coerceAtLeast(0))
+        val left = countdown.nextAt.longValue - SystemClock.elapsedRealtime()
+        // Clicks as the number appears, not again when the phone is turned partway through it.
+        if (left > STEP_MS - FRESH_MS) tick()
+        delay(left.coerceAtLeast(0))
         // Each new number buzzes; the long press already did for the first.
         if (countdown.step()) haptics.performHapticFeedback(HapticFeedbackType.SegmentTick) else finish()
     }
@@ -168,3 +175,6 @@ fun CountdownOverlay(countdown: Countdown) {
 
 private const val COUNT_FROM = 3
 private const val STEP_MS = 1_000L
+
+/** How soon after a number appears it still counts as new, and clicks. */
+private const val FRESH_MS = 200L

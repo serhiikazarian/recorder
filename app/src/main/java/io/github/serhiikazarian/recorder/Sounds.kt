@@ -29,11 +29,19 @@ class Sounds(context: Context) {
     /** A soft rush of air, a third of a second long (res/raw/whoosh.ogg, made from filtered noise). */
     private val whoosh = pool.load(context, R.raw.whoosh, 1)
 
+    /** A dry wooden tick, 70 ms long (res/raw/click.ogg, made from a few fast-fading tones). */
+    private val click = pool.load(context, R.raw.click, 1)
+
     /** Played as deleted recordings leave the list. */
-    fun whoosh() {
+    fun whoosh() = play(whoosh)
+
+    /** Played with each number of the 3, 2, 1 countdown; over well before recording starts. */
+    fun click() = play(click)
+
+    private fun play(sound: Int) {
         if (audioManager.ringerMode != AudioManager.RINGER_MODE_NORMAL) return
         if (Recorder.state.value is RecState.Active) return
-        pool.play(whoosh, VOLUME, VOLUME, 1, 0, 1f)
+        pool.play(sound, VOLUME, VOLUME, 1, 0, 1f)
     }
 
     fun release() = pool.release()

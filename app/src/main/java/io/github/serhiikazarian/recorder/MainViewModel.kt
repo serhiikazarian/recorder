@@ -132,6 +132,9 @@ class MainViewModel(private val app: Application) : AndroidViewModel(app) {
         Recorder.overdub(app, recording, loop = recording.id in player.looped)
     }
 
+    /** Each number of the countdown before recording clicks. */
+    fun countdownTick() = sounds.click()
+
     fun delete(recordings: List<Recording>) {
         if (recordings.any { it.id == player.currentId }) player.close()
         viewModelScope.launch {

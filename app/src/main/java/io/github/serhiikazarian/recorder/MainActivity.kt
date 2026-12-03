@@ -105,6 +105,7 @@ class MainActivity : ComponentActivity() {
                         share = ::share,
                         openBackgroundSetup = { showBackgroundSetup = true },
                         checkForUpdates = viewModel::checkForUpdates,
+                        countdownTick = viewModel::countdownTick,
                     )
                 }
 

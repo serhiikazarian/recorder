@@ -134,6 +134,8 @@ class RecorderActions(
     val share: (List<Recording>) -> Unit,
     val openBackgroundSetup: () -> Unit,
     val checkForUpdates: () -> Unit,
+    /** Each number of the 3, 2, 1 countdown, as it appears. */
+    val countdownTick: () -> Unit,
 )
 
 /**
@@ -154,7 +156,11 @@ fun RecorderScreen(
     initialSelection: Set<Long> = emptySet(),
 ) {
     val active = state as? RecState.Active
-    val countdown = rememberCountdown(recording = active != null, onFinish = actions.record)
+    val countdown = rememberCountdown(
+        recording = active != null,
+        onTick = actions.countdownTick,
+        onFinish = actions.record,
+    )
     val panes = @Composable { modifier: Modifier ->
         Panes(
             active = active,
