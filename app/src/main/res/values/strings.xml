@@ -6,6 +6,8 @@
     <string name="state_paused">Paused</string>
 
     <string name="action_record">Start recording</string>
+    <string name="action_record_countdown">Record after 3, 2, 1</string>
+    <string name="countdown_cancel">Tap to cancel</string>
     <string name="action_stop">Stop and save</string>
     <string name="action_pause">Pause</string>
     <string name="action_resume">Resume</string>

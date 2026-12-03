@@ -1,5 +1,6 @@
 package io.github.serhiikazarian.recorder.ui
 
+import android.content.res.Configuration
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -19,6 +20,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -27,6 +29,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -59,6 +62,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -133,46 +137,72 @@ fun RecorderScreen(
     initialSelection: Set<Long> = emptySet(),
 ) {
     val active = state as? RecState.Active
-    Column(
-        Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-            .windowInsetsPadding(WindowInsets.safeDrawing),
-    ) {
-        Box(
-            Modifier
-                .weight(1f)
-                .fillMaxWidth(),
-        ) {
-            AnimatedContent(
-                // An overdub keeps the list on screen, with its backing recording marked.
-                targetState = active.takeIf { playback.overdubId == null },
-                contentKey = { it != null },
-                transitionSpec = {
-                    (
-                        fadeIn(tween(260, delayMillis = 80, easing = EaseOutSoft)) +
-                            scaleIn(spring(dampingRatio = 0.85f, stiffness = 320f), initialScale = 0.95f)
-                        )
-                        .togetherWith(fadeOut(tween(110)) + scaleOut(tween(110), targetScale = 0.98f))
-                },
-                label = "pane",
-            ) { shown ->
-                if (shown != null) {
-                    RecordingPane(shown, levels)
-                } else {
-                    LibraryPane(recordings, playback, background, actions, initialSelection)
-                }
-            }
-            SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter)) { data ->
-                Snackbar(
-                    snackbarData = data,
-                    shape = RoundedCornerShape(18.dp),
-                    containerColor = MaterialTheme.colorScheme.inverseSurface,
-                    contentColor = MaterialTheme.colorScheme.inverseOnSurface,
-                )
+    val countdown = rememberCountdown(recording = active != null, onFinish = actions.record)
+    val panes = @Composable { modifier: Modifier ->
+        Panes(active, levels, recordings, playback, snackbar, actions, background, initialSelection, countdown, modifier)
+    }
+    val screen = Modifier
+        .fillMaxSize()
+        .background(MaterialTheme.colorScheme.background)
+        .windowInsetsPadding(WindowInsets.safeDrawing)
+    // Turned sideways, the controls move to the side like a camera's, so the short screen
+    // is left to the recordings.
+    if (LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE) {
+        Row(screen) {
+            panes(Modifier.weight(1f).fillMaxHeight())
+            ControlBar(active, countdown, actions, vertical = true)
+        }
+    } else {
+        Column(screen) {
+            panes(Modifier.weight(1f).fillMaxWidth())
+            ControlBar(active, countdown, actions, vertical = false)
+        }
+    }
+}
+
+/** The library or the recording in progress, with the countdown and messages on top. */
+@Composable
+private fun Panes(
+    active: RecState.Active?,
+    levels: () -> FloatArray,
+    recordings: List<Recording>?,
+    playback: PlaybackUi,
+    snackbar: SnackbarHostState,
+    actions: RecorderActions,
+    background: BackgroundStatus,
+    initialSelection: Set<Long>,
+    countdown: Countdown,
+    modifier: Modifier = Modifier,
+) {
+    Box(modifier) {
+        AnimatedContent(
+            // An overdub keeps the list on screen, with its backing recording marked.
+            targetState = active.takeIf { playback.overdubId == null },
+            contentKey = { it != null },
+            transitionSpec = {
+                (
+                    fadeIn(tween(260, delayMillis = 80, easing = EaseOutSoft)) +
+                        scaleIn(spring(dampingRatio = 0.85f, stiffness = 320f), initialScale = 0.95f)
+                    )
+                    .togetherWith(fadeOut(tween(110)) + scaleOut(tween(110), targetScale = 0.98f))
+            },
+            label = "pane",
+        ) { shown ->
+            if (shown != null) {
+                RecordingPane(shown, levels)
+            } else {
+                LibraryPane(recordings, playback, background, actions, initialSelection)
             }
         }
-        ControlBar(active, actions)
+        CountdownOverlay(countdown)
+        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter)) { data ->
+            Snackbar(
+                snackbarData = data,
+                shape = RoundedCornerShape(18.dp),
+                containerColor = MaterialTheme.colorScheme.inverseSurface,
+                contentColor = MaterialTheme.colorScheme.inverseOnSurface,
+            )
+        }
     }
 }
 
@@ -299,16 +329,15 @@ private fun BigTimer(active: RecState.Active) {
     }
 }
 
+/**
+ * Discard, record and pause. A row under the screen; [vertical] when the phone is turned,
+ * a column at its side, with a smaller record button.
+ */
 @Composable
-private fun ControlBar(active: RecState.Active?, actions: RecorderActions) {
+private fun ControlBar(active: RecState.Active?, countdown: Countdown, actions: RecorderActions, vertical: Boolean) {
     var confirmDiscard by remember { mutableStateOf(false) }
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(top = 12.dp, bottom = 26.dp),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+    val paused = active?.paused == true
+    val discardSlot = @Composable {
         SideSlot(visible = active != null) {
             RoundAction(
                 icon = R.drawable.ic_delete,
@@ -316,19 +345,53 @@ private fun ControlBar(active: RecState.Active?, actions: RecorderActions) {
                 onClick = { confirmDiscard = true },
             )
         }
-        Spacer(Modifier.width(30.dp))
+    }
+    val shutter = @Composable {
         ShutterButton(
             recording = active != null,
-            onClick = if (active != null) actions.stop else actions.record,
+            onClick = when {
+                active != null -> actions.stop
+                countdown.running -> countdown::cancel
+                else -> actions.record
+            },
+            // A long press records after 3, 2, 1, to put the phone down or get ready first.
+            onLongClick = countdown::start.takeIf { active == null && !countdown.running },
+            size = if (vertical) 80.dp else 96.dp,
         )
-        Spacer(Modifier.width(30.dp))
+    }
+    val pauseSlot = @Composable {
         SideSlot(visible = active != null) {
-            val paused = active?.paused == true
             RoundAction(
                 icon = if (paused) R.drawable.ic_play else R.drawable.ic_pause,
                 label = stringResource(if (paused) R.string.action_resume else R.string.action_pause),
                 onClick = if (paused) actions.resume else actions.pause,
             )
+        }
+    }
+    if (vertical) {
+        // Laid out as the row looks with the phone turned to the left: pause above, discard below.
+        Column(
+            Modifier
+                .fillMaxHeight()
+                .padding(start = 12.dp, end = 26.dp),
+            verticalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterVertically),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            pauseSlot()
+            shutter()
+            discardSlot()
+        }
+    } else {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(top = 12.dp, bottom = 26.dp),
+            horizontalArrangement = Arrangement.spacedBy(30.dp, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            discardSlot()
+            shutter()
+            pauseSlot()
         }
     }
     if (confirmDiscard) {
@@ -345,7 +408,7 @@ private fun ControlBar(active: RecState.Active?, actions: RecorderActions) {
     }
 }
 
-/** Keeps its place in the row whether or not the button inside is showing. */
+/** Keeps its place in the bar whether or not the button inside is showing. */
 @Composable
 private fun SideSlot(visible: Boolean, content: @Composable () -> Unit) {
     Box(Modifier.size(64.dp), contentAlignment = Alignment.Center) {
@@ -408,7 +471,12 @@ private fun RoundAction(icon: Int, label: String, onClick: () -> Unit) {
 
 /** A ring with a red disc that folds into a rounded square while recording. */
 @Composable
-fun ShutterButton(recording: Boolean, onClick: () -> Unit, size: Dp = 96.dp) {
+fun ShutterButton(
+    recording: Boolean,
+    onClick: () -> Unit,
+    onLongClick: (() -> Unit)? = null,
+    size: Dp = 96.dp,
+) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     // A little bounce on release; the disc folds into the square with a soft overshoot.
@@ -433,10 +501,12 @@ fun ShutterButton(recording: Boolean, onClick: () -> Unit, size: Dp = 96.dp) {
             .clip(CircleShape)
             // The ring catches a touch of light at the top.
             .border(3.dp, Brush.verticalGradient(listOf(ring, ring.copy(alpha = 0.72f))), CircleShape)
-            .clickable(
+            .combinedClickable(
                 interactionSource = interaction,
                 indication = ripple(color = Color.White),
                 role = Role.Button,
+                onLongClickLabel = onLongClick?.let { stringResource(R.string.action_record_countdown) },
+                onLongClick = onLongClick,
                 onClick = onClick,
             )
             .semantics { contentDescription = label },
