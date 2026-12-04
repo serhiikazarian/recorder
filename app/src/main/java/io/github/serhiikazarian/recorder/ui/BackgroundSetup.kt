@@ -26,12 +26,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.github.serhiikazarian.recorder.BackgroundStatus
 import io.github.serhiikazarian.recorder.R
+
+/** From this system font size up, a setting's button stands under its words. */
+private const val STACK_FONT_SCALE = 1.5f
 
 /** What the guide's buttons do; kept apart from [RecorderActions] so previews stay simple. */
 class BackgroundActions(
@@ -162,37 +166,57 @@ fun BackgroundSetupDialog(status: BackgroundStatus, actions: BackgroundActions) 
 
 /**
  * One setting, with an optional line of [text] under its [title]. [done] true shows a quiet "On"; false a button to
- * fix it; null (the app cannot tell) a button to go and check.
+ * fix it; null (the app cannot tell) a button to go and check. With a large system font the button goes under the
+ * words, so they are not squeezed into a narrow column.
  */
 @Composable
 private fun SetupRow(title: String, done: Boolean?, onClick: () -> Unit, text: String? = null) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text(title, style = BodyType, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
-            if (text != null) Text(text, style = NoteType, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    if (LocalDensity.current.fontScale >= STACK_FONT_SCALE) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            SetupWords(title, text)
+            SetupState(done, onClick)
         }
-        Spacer(Modifier.width(12.dp))
-        if (done == true) {
+    } else {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            SetupWords(title, text, Modifier.weight(1f))
+            Spacer(Modifier.width(12.dp))
+            SetupState(done, onClick)
+        }
+    }
+}
+
+/** A setting's name and its optional line of explanation. */
+@Composable
+private fun SetupWords(title: String, text: String?, modifier: Modifier = Modifier) {
+    Column(modifier) {
+        Text(title, style = BodyType, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+        if (text != null) Text(text, style = NoteType, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** A setting's quiet "On", or the button that fixes or checks it. */
+@Composable
+private fun SetupState(done: Boolean?, onClick: () -> Unit) {
+    if (done == true) {
+        Text(
+            text = stringResource(R.string.background_on),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = NoteType,
+            fontWeight = FontWeight.SemiBold,
+        )
+    } else {
+        FilledTonalButton(
+            onClick = onClick,
+            colors = ButtonDefaults.filledTonalButtonColors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                contentColor = MaterialTheme.colorScheme.onSurface,
+            ),
+        ) {
             Text(
-                text = stringResource(R.string.background_on),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                stringResource(if (done == false) R.string.background_turn_on else R.string.background_open),
                 style = NoteType,
                 fontWeight = FontWeight.SemiBold,
             )
-        } else {
-            FilledTonalButton(
-                onClick = onClick,
-                colors = ButtonDefaults.filledTonalButtonColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                    contentColor = MaterialTheme.colorScheme.onSurface,
-                ),
-            ) {
-                Text(
-                    stringResource(if (done == false) R.string.background_turn_on else R.string.background_open),
-                    style = NoteType,
-                    fontWeight = FontWeight.SemiBold,
-                )
-            }
         }
     }
 }

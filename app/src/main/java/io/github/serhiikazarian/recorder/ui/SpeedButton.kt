@@ -15,7 +15,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
@@ -50,7 +49,7 @@ private const val SPEED_OUT_MS = 120
 /** Narrowest the pill gets, so "1×" and "1.3×" do not shift the row. */
 private val SpeedMinWidth = 52.dp
 
-/** Height of the pill; the times beside it are centred on it. */
+/** The pill's height, the times centred on it; a large system font makes it taller, never cutting the speed. */
 private val SpeedHeight = 26.dp
 
 /** Room between the speed and the pill's ends. */
@@ -67,8 +66,7 @@ internal fun SpeedButton(speed: Float, onClick: () -> Unit, modifier: Modifier =
     val description = stringResource(R.string.action_speed, formatSpeed(speed))
     Box(
         modifier = modifier
-            .height(SpeedHeight)
-            .defaultMinSize(minWidth = SpeedMinWidth)
+            .defaultMinSize(minWidth = SpeedMinWidth, minHeight = SpeedHeight)
             .clip(CircleShape)
             .border(SpeedOutline, MaterialTheme.colorScheme.outline, CircleShape)
             .clickable(role = Role.Button) {
