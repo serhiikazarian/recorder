@@ -1,10 +1,10 @@
 package io.github.serhiikazarian.recorder
 
+import kotlin.math.abs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import kotlin.math.abs
 
 /** The timed recording dial (1.87): turning, stops, the free timer's minutes, the 5-hour cap, the double tap. */
 class TimedRecordingTest {

@@ -47,12 +47,10 @@ fun presetAngle(angle: Float): Float =
     angle.coerceIn(DIAL_STOPS.first() - STOP_OVERRUN, DIAL_STOPS.last() + STOP_OVERRUN)
 
 /** The free timer turned to [degrees] in all, held between 1 minute and 5 hours. */
-fun freeAngle(degrees: Float): Float =
-    degrees.coerceIn(DEGREES_PER_MINUTE, MAX_TIMED_MINUTES * DEGREES_PER_MINUTE)
+fun freeAngle(degrees: Float): Float = degrees.coerceIn(DEGREES_PER_MINUTE, MAX_TIMED_MINUTES * DEGREES_PER_MINUTE)
 
 /** The whole minutes the free timer shows at [degrees]. */
-fun freeMinutes(degrees: Float): Int =
-    (degrees / DEGREES_PER_MINUTE).roundToInt().coerceIn(1, MAX_TIMED_MINUTES)
+fun freeMinutes(degrees: Float): Int = (degrees / DEGREES_PER_MINUTE).roundToInt().coerceIn(1, MAX_TIMED_MINUTES)
 
 /** How long a recording may still run before [limitMs], having captured [capturedMs]; never below zero. */
 fun timeLeft(limitMs: Long, capturedMs: Long): Long = (limitMs - capturedMs).coerceAtLeast(0)

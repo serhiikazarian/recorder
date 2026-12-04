@@ -69,13 +69,13 @@ import io.github.serhiikazarian.recorder.freeAngle
 import io.github.serhiikazarian.recorder.freeMinutes
 import io.github.serhiikazarian.recorder.nearestStop
 import io.github.serhiikazarian.recorder.presetAngle
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.sin
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 
 /** The dark ring around the knob, lit from above: its top edge. */
 private val BezelTop = Color(0xFF1C1D20)
@@ -120,7 +120,7 @@ private val ReadoutEmboss = Color(0xCCFFFFFF)
 private const val KNOB = 0.62f
 
 /** Where the ring's words sit, as a share of the dial's radius. */
-private const val LABEL_RING = 0.845f
+private const val LABEL_RING = 0.84f
 
 /** Where the ring's inner edge is, as a share of the dial's radius. */
 private const val RING_INNER = 0.7f
@@ -343,7 +343,7 @@ private fun dialWords(): DialWords {
     val other = stringResource(R.string.timer_other)
     return remember(measurer, other) {
         val big = TextStyle(fontSize = 22.sp, fontWeight = FontWeight.Bold)
-        val small = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.6.sp)
+        val small = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.4.sp)
         DialWords(
             stops = PRESET_MINUTES.map { measurer.measure(it.toString(), big) } +
                 measurer.measure(other.uppercase(), small),
@@ -430,9 +430,9 @@ private fun DrawScope.drawStops(words: List<TextLayoutResult>, angle: Float, r: 
             alpha = alpha,
         )
         // A small lamp between the word and the groove, glowing when chosen.
-        val lamp = onDial(at, r * (RING_INNER + 0.035f))
-        drawCircle(Color.Black.copy(alpha = 0.6f * alpha), r * 0.022f, lamp)
-        drawCircle(RecordRed.copy(alpha = lit * alpha), r * 0.016f, lamp)
+        val lamp = onDial(at, r * (RING_INNER + 0.028f))
+        drawCircle(Color.Black.copy(alpha = 0.6f * alpha), r * 0.018f, lamp)
+        drawCircle(RecordRed.copy(alpha = lit * alpha), r * 0.013f, lamp)
     }
 }
 
