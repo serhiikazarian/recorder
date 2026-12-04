@@ -22,7 +22,11 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.abs
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 data class Recording(
@@ -194,6 +198,58 @@ object Recordings {
     }
 
     /**
+     * Recordings being rewritten by a trim, or by finishing one at start, by id, with how many holds
+     * each has. App-wide, so a screen opened while a trim runs knows about it too.
+     */
+    private val trimHolds = MutableStateFlow(emptyMap<Long, Int>())
+
+    /** Whether recording [id] is being rewritten by a trim: nothing may open it until that is done. */
+    fun isTrimming(id: Long): Boolean = id in trimHolds.value
+
+    /** Marks recording [id] as being trimmed until the returned release is called. Any thread. */
+    private fun holdForTrim(id: Long): () -> Unit {
+        trimHolds.update { it + (id to (it[id] ?: 0) + 1) }
+        return {
+            trimHolds.update {
+                val left = (it[id] ?: 1) - 1
+                if (left > 0) it + (id to left) else it - id
+            }
+        }
+    }
+
+    /**
+     * [trim] in the background, marked as trimming from this moment (see [isTrimming]). It runs on
+     * even if the screen that asked for it closes. The answer: whether it was trimmed.
+     */
+    fun trimInBackground(context: Context, recording: Recording, startMs: Long, endMs: Long): Deferred<Boolean> {
+        val app = context.applicationContext
+        val release = holdForTrim(recording.id)
+        return appScope.async {
+            try {
+                // Its sound changes, so its waveform goes, before and after, in case one is being read.
+                Waveforms.forget(app, recording.id)
+                trim(app, recording.uri, startMs, endMs).also { Waveforms.forget(app, recording.id) }
+            } finally {
+                release()
+            }
+        }
+    }
+
+    /**
+     * Marks the recording an interrupted trim was rewriting as being trimmed, until the returned
+     * release is called once [finishInterruptedTrim] is done. Call at start, before the list opens.
+     */
+    fun holdInterruptedTrim(context: Context): () -> Unit {
+        val note = prefs(context).getString(KEY_TRIM, null)?.let(TrimNote::decode) ?: return {}
+        val id = try {
+            ContentUris.parseId(Uri.parse(note.uri))
+        } catch (e: RuntimeException) {
+            return {}
+        }
+        return holdForTrim(id)
+    }
+
+    /**
      * Keeps only [startMs]..[endMs] of a recording, in place, so it keeps its name, date and spot
      * in the list. The audio is copied frame by frame, never re-encoded, so nothing is lost.
      *
@@ -202,7 +258,7 @@ object Recordings {
      * the process die halfway, [finishInterruptedTrim] completes the copy on the next start.
      * One trim at a time. Blocking: call off the main thread.
      */
-    fun trim(context: Context, uri: Uri, startMs: Long, endMs: Long): Boolean {
+    private fun trim(context: Context, uri: Uri, startMs: Long, endMs: Long): Boolean {
         synchronized(trimLock) {
             // A trim left unfinished earlier is finished first. If it still cannot be, this one waits,
             // so the note that lets it finish later is never overwritten.

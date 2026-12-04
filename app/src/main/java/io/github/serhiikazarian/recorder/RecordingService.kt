@@ -184,7 +184,7 @@ class RecordingService : Service() {
                 val candidate = MediaRecorder(this)
                 recorder = candidate
                 candidate.apply {
-                    setAudioSource(AudioInput.source(this@RecordingService))
+                    setAudioSource(MediaRecorder.AudioSource.MIC)
                     setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
                     setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
                     setAudioChannels(channels)
@@ -518,11 +518,11 @@ class RecordingService : Service() {
     /** A recording to play under a new one. */
     private class Overdub(val id: Long, val uri: Uri, val loop: Boolean)
 
-    /** The overdub this start asks for, if any (see [Recorder.overdub]). */
     /** The time a timed recording asked for, never past the cap; the cap itself for a plain one. */
     private fun Intent.limitMs(): Long =
         getLongExtra(Recorder.EXTRA_LIMIT_MS, MAX_RECORDING_MS).coerceIn(1_000, MAX_RECORDING_MS)
 
+    /** The overdub this start asks for, if any (see [Recorder.overdub]). */
     private fun Intent.overdub(): Overdub? {
         val uri = getStringExtra(Recorder.EXTRA_BACKING_URI)?.let(Uri::parse) ?: return null
         val loop = getBooleanExtra(Recorder.EXTRA_BACKING_LOOP, false)

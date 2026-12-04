@@ -253,6 +253,4 @@ fun MicrophoneChoice() {
 private val sampleMicrophones = MicrophoneUi(
     inputs = listOf(AudioInput.Input("usb", "USB Audio Device")),
     chosen = "usb",
-    rawSupported = true,
-    raw = true,
 )

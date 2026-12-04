@@ -153,7 +153,7 @@ class RecorderActions(
     val delete: (List<Recording>) -> Unit,
     val share: (List<Recording>) -> Unit,
     val openBackgroundSetup: () -> Unit,
-    /** ⋮ > Microphone: which microphone, and raw sound. */
+    /** ⋮ > Microphone: which microphone records. */
     val openMicrophone: () -> Unit,
     val checkForUpdates: () -> Unit,
     /** Each number of the 3, 2, 1 countdown, as it appears. */

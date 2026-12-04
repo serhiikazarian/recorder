@@ -40,12 +40,17 @@ class MainActivity : ComponentActivity() {
     private var showMicrophone by mutableStateOf(false)
     private var backgroundStatus by mutableStateOf(BackgroundStatus())
 
+    /** The time a timed recording asked for while the microphone prompt was up; null for a plain one. */
+    private var pendingLimitMs: Long? = null
+
     private val permissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
+            val limitMs = pendingLimitMs
+            pendingLimitMs = null
             when {
                 // Only when this prompt was the one asking for the microphone: one asking only for
                 // notifications comes after recording has already started (see record).
-                result[Manifest.permission.RECORD_AUDIO] == true -> Recorder.start(this)
+                result[Manifest.permission.RECORD_AUDIO] == true -> Recorder.start(this, limitMs)
                 // Refused, and Android will not show its own prompt again: point to settings.
                 result.containsKey(Manifest.permission.RECORD_AUDIO) &&
                     !shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO) ->
@@ -63,6 +68,7 @@ class MainActivity : ComponentActivity() {
             showPermissionDialog = savedInstanceState.getBoolean(KEY_PERMISSION_DIALOG)
             showBackgroundSetup = savedInstanceState.getBoolean(KEY_BACKGROUND_SETUP)
             showMicrophone = savedInstanceState.getBoolean(KEY_MICROPHONE)
+            pendingLimitMs = savedInstanceState.getLong(KEY_PENDING_LIMIT, 0).takeIf { it > 0 }
         }
 
         setContent {
@@ -222,6 +228,7 @@ class MainActivity : ComponentActivity() {
         outState.putBoolean(KEY_PERMISSION_DIALOG, showPermissionDialog)
         outState.putBoolean(KEY_BACKGROUND_SETUP, showBackgroundSetup)
         outState.putBoolean(KEY_MICROPHONE, showMicrophone)
+        pendingLimitMs?.let { outState.putLong(KEY_PENDING_LIMIT, it) }
     }
 
     /** Opens Android's installer on a downloaded update, once Recorder may install apps. */
@@ -244,7 +251,7 @@ class MainActivity : ComponentActivity() {
         val hasMic = hasPermission(Manifest.permission.RECORD_AUDIO)
 
         // Never keep the user waiting on a dialog when the microphone is already allowed.
-        if (hasMic) Recorder.start(this, limitMs)
+        if (hasMic) Recorder.start(this, limitMs) else pendingLimitMs = limitMs
 
         val missing = buildList {
             if (!hasMic) add(Manifest.permission.RECORD_AUDIO)
@@ -292,5 +299,6 @@ class MainActivity : ComponentActivity() {
         const val KEY_PERMISSION_DIALOG = "permission_dialog"
         const val KEY_BACKGROUND_SETUP = "background_setup"
         const val KEY_MICROPHONE = "microphone"
+        const val KEY_PENDING_LIMIT = "pending_limit"
     }
 }

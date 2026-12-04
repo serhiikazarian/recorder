@@ -3,15 +3,10 @@ package io.github.serhiikazarian.recorder
 import android.content.Context
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
-import android.media.MediaRecorder
 
-/**
- * What a recording listens to: which microphone, and whether the phone's own voice processing (automatic volume,
- * noise reduction) stays out of the way. Read when a recording starts, so a change applies to the next one.
- */
+/** Which microphone a recording listens to. Read when a recording starts, so a change applies to the next one. */
 object AudioInput {
     private const val PREFS = "audio_input"
-    private const val KEY_RAW = "raw"
     private const val KEY_DEVICE = "device"
 
     /** External inputs a recorder can be pointed at. Bluetooth is left out: it needs call mode, at call quality. */
@@ -23,20 +18,6 @@ object AudioInput {
         AudioDeviceInfo.TYPE_LINE_ANALOG,
         AudioDeviceInfo.TYPE_LINE_DIGITAL,
     )
-
-    /** Whether this phone offers a microphone path without voice processing. */
-    fun rawSupported(context: Context): Boolean =
-        audio(context).getProperty(AudioManager.PROPERTY_SUPPORT_AUDIO_SOURCE_UNPROCESSED) == "true"
-
-    fun raw(context: Context): Boolean = prefs(context).getBoolean(KEY_RAW, false) && rawSupported(context)
-
-    fun setRaw(context: Context, on: Boolean) {
-        prefs(context).edit().putBoolean(KEY_RAW, on).apply()
-    }
-
-    /** The audio source for [MediaRecorder.setAudioSource]. */
-    fun source(context: Context): Int =
-        if (raw(context)) MediaRecorder.AudioSource.UNPROCESSED else MediaRecorder.AudioSource.MIC
 
     /** External microphones plugged in now, by name. */
     fun inputs(context: Context): List<Input> = audio(context).getDevices(AudioManager.GET_DEVICES_INPUTS)

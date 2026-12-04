@@ -42,8 +42,11 @@ internal enum class FileState {
 internal class Journal(private val load: () -> String?, private val save: (String?) -> Boolean) {
     fun all(): Map<String, Step> = decodeJournal(load())
 
-    /** Notes [step] for [uri]. False when the note did not reach the disk. */
-    fun set(uri: String, step: Step): Boolean = synchronized(this) { write(all() + (uri to step)) }
+    /** Notes [step] for [uri], writing only if it changes. False when the note did not reach the disk. */
+    fun set(uri: String, step: Step): Boolean = synchronized(this) {
+        val now = all()
+        if (now[uri] == step) true else write(now + (uri to step))
+    }
 
     /** Crosses [uri] out. False when that did not reach the disk; the entry is then tried again later. */
     fun clear(uri: String): Boolean = synchronized(this) {

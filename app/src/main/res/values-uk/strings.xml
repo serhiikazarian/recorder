@@ -123,9 +123,6 @@
     <string name="mic_usb">USB-мікрофон</string>
     <string name="mic_none">Під’єднайте дротовий або USB-мікрофон, щоб вибрати його тут.</string>
     <string name="mic_unplugged">Вибраний мікрофон не під’єднано. Поки його немає, запис іде через автоматичний.</string>
-    <string name="mic_raw_title">Чистий звук</string>
-    <string name="mic_raw_text">Вимикає обробку голосу телефоном: без автоматичної гучності й шумозаглушення. Найкраще для музики.</string>
-    <string name="mic_raw_unsupported">Цей телефон не підтримує чистий звук.</string>
     <string name="mic_next_recording">Зміни діють з наступного запису.</string>
     <string name="clip_warning">Занадто гучно: перевантаження</string>
     <string name="action_speed">Швидкість %1$s</string>
@@ -138,6 +135,6 @@
     <string name="timer_hint_presets">Покрутіть диск або торкніться часу</string>
     <string name="timer_hint_other">Крутіть далі: до 5 годин</string>
     <string name="timer_start">Записати</string>
-    <string name="recording_stops_at">Зупиниться на %1$s</string>
+    <string name="recording_stops_at">Зупиниться через %1$s</string>
     <string name="stopped_at_cap">Запис досяг 5 годин: зупинено й збережено</string>
 </resources>

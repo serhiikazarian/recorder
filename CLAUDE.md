@@ -25,10 +25,10 @@ column at the side. Every dialog is an `AppDialog` (rounded, follows the back sw
   stop (disc folds to square) centre, pause/resume right; under the waveform a latched "Too loud" light (tap clears).
   Long-press record: 3-2-1 countdown veil, tap cancels. Double-tap
   record: the first tap records at once, the quick second discards it and opens the timer dial; a timed recording
-  shows "Stops at" under the timer. Every recording stops and saves itself at 5 hours (paused time not counted).
+  shows "Stops after" under the timer. Every recording stops and saves itself at 5 hours (paused time not counted).
   Overdub keeps the library on screen, its backing card locked and marked.
 - Dialogs: Timer (a glossy black ball-like knob, white pointer line, stops 1, 3, 5, 15, 30, 55 min and Other; at Other (from 1 h) a minute scale, a turn an
-  hour, up to 5 h; Record/Cancel), Microphone (Automatic or a wired/USB mic, Raw sound switch), Trim (waveform bar, two handles, red playhead dot, preview, Save/Cancel), Rename, Delete confirm,
+  hour, up to 5 h; Record/Cancel), Microphone (Automatic or a wired/USB mic), Trim (waveform bar, two handles, red playhead dot, preview, Save/Cancel), Rename, Delete confirm,
   Update (notes, download bar, install), screen-off setup guide (a row per setting), microphone permission.
   Snackbars for errors.
 - Outside: notification (Pause/Resume, Stop; static icon), home-screen widget (record/stop), launcher shortcut.
@@ -44,7 +44,7 @@ column at the side. Every dialog is an `AppDialog` (rounded, follows the back sw
   rename, copy, delete, trim; bookmark = `IS_FAVORITE`), `Recovery` (crash rules, pure: per-file `Journal`, `settle`,
   `trimInSteps`; `RecoveryTest` injects failures), `Peaks`/`Waveforms`, `Updater`, `Sounds` (UI sounds;
   `ScrubGrains` paces the scrub), `RecorderWidget`, `Format` (times, names), `BackgroundSetup` (battery and background
-  checks), `AudioInput` (chosen mic, raw sound), `RecorderApp` (startup, jobs that outlive screens), `MainActivity`/`MainViewModel` (wiring, screen state).
+  checks), `AudioInput` (chosen mic), `RecorderApp` (startup, jobs that outlive screens), `MainActivity`/`MainViewModel` (wiring, screen state).
   `ui/`: `RecorderScreen` (panes, recording pane), `Controls` (record, pause, discard), `Library` (list, day labels,
   dialogs, "Bookmarks only" filter), `Arrival` (a new recording's drop and the day label's cover), `SelectionBar`,
   `RecordingCard` (row, seek bar, menu), `SwipeToBookmark` (row swipe), `TrimDialog` (window, preview), `TimerDialog` (double-tap dial dialog), `TimerDial` (knob: state, turning, drawing), `TrimBar`
@@ -89,6 +89,9 @@ column at the side. Every dialog is an `AppDialog` (rounded, follows the back sw
 - Trim is crash-safe: a spare file and a `TrimNote` first, so a crash mid-trim is finished on the next start. Never set
   `IS_PENDING` on a saved recording, only on a new one (`insertPending`). 1.40 lost every trim that way; `LessonsTest`
   guards it.
+- A trim locks its recording app-wide (`Recordings.isTrimming`, held from the tap until done, also while a cut-off trim
+  is finished at start); the trim runs in `appScope`, so it outlives the screen. Check `usable()` before anything opens
+  a recording.
 - Recovery (1.86): every recording file has its own journal entry (RECORDING, PUBLISH, DELETE), written with
   `commit()` and checked before the risky step; a discard is noted before the recorder stops. Delete or forget only
   what is confirmed gone; anything unsure (provider down, null descriptor) stays for the next start. A trim note

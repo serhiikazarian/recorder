@@ -120,9 +120,6 @@
     <string name="mic_usb">USB microphone</string>
     <string name="mic_none">Plug in a wired or USB microphone to choose it here.</string>
     <string name="mic_unplugged">The microphone you chose isn’t plugged in. Until it is, Recorder uses the automatic one.</string>
-    <string name="mic_raw_title">Raw sound</string>
-    <string name="mic_raw_text">Turns off the phone’s voice processing: no automatic volume, no noise reduction. Best for music.</string>
-    <string name="mic_raw_unsupported">This phone doesn’t offer raw sound.</string>
     <string name="mic_next_recording">Changes apply from the next recording.</string>
     <string name="clip_warning">Too loud: clipped</string>
     <string name="action_speed">Speed %1$s</string>
@@ -135,6 +132,6 @@
     <string name="timer_hint_presets">Turn the dial or tap a time</string>
     <string name="timer_hint_other">Keep turning for more, up to 5 hours</string>
     <string name="timer_start">Record</string>
-    <string name="recording_stops_at">Stops at %1$s</string>
+    <string name="recording_stops_at">Stops after %1$s</string>
     <string name="stopped_at_cap">Recording reached 5 hours: stopped and saved</string>
 </resources>

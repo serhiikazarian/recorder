@@ -71,6 +71,15 @@ class RecoveryTest {
         assertEquals(emptyMap<String, Step>(), decodeJournal(null))
     }
 
+    /** A discard is noted before the recorder stops and again by the delete: the second costs no write. */
+    @Test
+    fun aStepNotedTwiceIsWrittenOnce() {
+        var writes = 0
+        val journal = Journal(load = { "DELETE x" }, save = { writes++; true })
+        assertTrue(journal.set("x", Step.DELETE))
+        assertEquals(0, writes)
+    }
+
     /** Process killed between Stop on a discard and the delete: the file must not come back. */
     @Test
     fun aDiscardedRecordingIsRemovedNotPublished() {
@@ -215,17 +224,17 @@ class RecoveryTest {
 
     @Test
     fun quickBookmarkTapsEndAsTheLastOne() {
-        val marks = MarkWrites()
-        assertTrue("first tap starts a writer", marks.want(1, true))
-        val first = marks.next(1)
+        val writes = BookmarkWrites()
+        assertTrue("first tap starts a writer", writes.want(1, true))
+        val first = writes.next(1)
         assertEquals(true, first)
         // Tapped again while the first write is under way.
-        assertFalse("no second writer", marks.want(1, false))
-        marks.written(1, first!!)
-        assertEquals("the writer goes round for the newest wish", false, marks.next(1))
-        marks.written(1, false)
-        assertNull(marks.next(1))
-        assertNull(marks.wish(1))
-        assertTrue("a later tap starts a new writer", marks.want(1, true))
+        assertFalse("no second writer", writes.want(1, false))
+        writes.written(1, first!!)
+        assertEquals("the writer goes round for the newest wish", false, writes.next(1))
+        writes.written(1, false)
+        assertNull(writes.next(1))
+        assertNull(writes.wish(1))
+        assertTrue("a later tap starts a new writer", writes.want(1, true))
     }
 }

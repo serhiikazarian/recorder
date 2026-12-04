@@ -27,13 +27,6 @@ class MainViewModel(private val app: Application) : AndroidViewModel(app) {
     var recordings by mutableStateOf<List<Recording>?>(null)
         private set
 
-    /**
-     * Recordings being rewritten by Trim, by id. Until it is done, nothing else may open them: playing,
-     * copying, sharing, deleting or overdubbing would read a half-written file.
-     */
-    var busy by mutableStateOf(emptySet<Long>())
-        private set
-
     val player = Player(app)
     private val sounds = Sounds(app)
 
@@ -100,6 +93,7 @@ class MainViewModel(private val app: Application) : AndroidViewModel(app) {
     }
 
     fun rename(recording: Recording, name: String) {
+        if (!usable(recording)) return
         viewModelScope.launch {
             val ok = withContext(Dispatchers.IO) { Recordings.rename(app, recording.uri, name) }
             if (!ok) Recorder.notify(app, R.string.error_rename)
@@ -107,7 +101,7 @@ class MainViewModel(private val app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private val marks = MarkWrites()
+    private val bookmarkWrites = BookmarkWrites()
 
     /**
      * Bookmarks a recording or takes the bookmark off; the list shows it at once, before the file is
@@ -116,17 +110,17 @@ class MainViewModel(private val app: Application) : AndroidViewModel(app) {
      */
     fun toggleBookmark(recording: Recording) {
         val on = !recording.bookmarked
-        val startWriter = marks.want(recording.id, on)
+        val startWriter = bookmarkWrites.want(recording.id, on)
         recordings = recordings?.withWishes()
         if (on) sounds.ding()
         if (!startWriter) return // the write under way picks up the new wish when it ends
         viewModelScope.launch {
             var failed = false
             while (true) {
-                val wanted = marks.next(recording.id) ?: break
+                val wanted = bookmarkWrites.next(recording.id) ?: break
                 val ok = withContext(Dispatchers.IO) { Recordings.bookmark(app, recording.uri, wanted) }
                 if (!ok) failed = true
-                marks.written(recording.id, wanted)
+                bookmarkWrites.written(recording.id, wanted)
             }
             if (failed) Recorder.notify(app, R.string.error_bookmark)
             refresh()
@@ -134,11 +128,15 @@ class MainViewModel(private val app: Application) : AndroidViewModel(app) {
     }
 
     /** This list as the user asked it to be, bookmarks not yet written included. */
-    private fun List<Recording>.withWishes() = map { r -> marks.wish(r.id)?.let { r.copy(bookmarked = it) } ?: r }
+    private fun List<Recording>.withWishes() =
+        map { r -> bookmarkWrites.wish(r.id)?.let { r.copy(bookmarked = it) } ?: r }
 
-    /** False, with a word to the user, while [recording] is being trimmed. */
+    /**
+     * False, with a word to the user, while [recording] is being trimmed: playing, copying, sharing,
+     * renaming, deleting or overdubbing it would read a half-written file.
+     */
     fun usable(recording: Recording): Boolean {
-        if (recording.id !in busy) return true
+        if (!Recordings.isTrimming(recording.id)) return true
         Recorder.notify(app, R.string.busy_trimming)
         return false
     }
@@ -157,14 +155,10 @@ class MainViewModel(private val app: Application) : AndroidViewModel(app) {
         if (!usable(recording)) return
         // The file is about to be rewritten under the player.
         if (recording.id == player.currentId) player.close()
-        busy = busy + recording.id
+        // Runs on, and keeps the recording shut, even if this screen closes before it is done.
+        val trimmed = Recordings.trimInBackground(app, recording, startMs, endMs)
         viewModelScope.launch {
-            val ok = withContext(Dispatchers.IO) {
-                // Its sound changes, so its waveform goes, before and after, in case one is being read.
-                Waveforms.forget(app, recording.id)
-                Recordings.trim(app, recording.uri, startMs, endMs).also { Waveforms.forget(app, recording.id) }
-            }
-            busy = busy - recording.id
+            val ok = trimmed.await()
             if (!ok) Recorder.notify(app, R.string.error_trim)
             refresh()
         }
@@ -195,7 +189,7 @@ class MainViewModel(private val app: Application) : AndroidViewModel(app) {
 
     fun delete(chosen: List<Recording>) {
         // One being trimmed stays; the rest go.
-        val recordings = chosen.filter { it.id !in busy }
+        val recordings = chosen.filterNot { Recordings.isTrimming(it.id) }
         if (recordings.size < chosen.size) Recorder.notify(app, R.string.busy_trimming)
         if (recordings.isEmpty()) return
         if (recordings.any { it.id == player.currentId }) player.close()
@@ -298,7 +292,7 @@ class MainViewModel(private val app: Application) : AndroidViewModel(app) {
  * Bookmark writes, one at a time per recording: taps while one is being written only change the
  * wish, and the writer goes round again until the file holds the newest one. Main thread only.
  */
-internal class MarkWrites {
+internal class BookmarkWrites {
     /** The newest wish for each recording not yet written, by id. */
     private val wanted = HashMap<Long, Boolean>()
 

@@ -13,13 +13,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -42,19 +39,16 @@ import io.github.serhiikazarian.recorder.R
 /** Space between the dialog's rows. */
 private val MicRowGap = 4.dp
 
-/** What the Microphone dialog shows: plugged-in microphones, the choice, and the raw-sound switch. */
+/** What the Microphone dialog shows: plugged-in microphones and the choice. */
 class MicrophoneUi(
     val inputs: List<AudioInput.Input>,
     /** Key of the chosen microphone, null for automatic. */
     val chosen: String?,
-    val rawSupported: Boolean,
-    val raw: Boolean,
 )
 
 /** The dialog's taps, kept apart from [RecorderActions] so pictures stay simple. */
 class MicrophoneActions(
     val choose: (String?) -> Unit = {},
-    val setRaw: (Boolean) -> Unit = {},
     val dismiss: () -> Unit = {},
 )
 
@@ -85,10 +79,6 @@ fun MicrophoneSettings(onDismiss: () -> Unit) {
                     AudioInput.choose(context, key)
                     ui = micUi(context)
                 },
-                setRaw = { on ->
-                    AudioInput.setRaw(context, on)
-                    ui = micUi(context)
-                },
                 dismiss = onDismiss,
             )
         },
@@ -98,11 +88,9 @@ fun MicrophoneSettings(onDismiss: () -> Unit) {
 private fun micUi(context: Context) = MicrophoneUi(
     inputs = AudioInput.inputs(context),
     chosen = AudioInput.chosenKey(context),
-    rawSupported = AudioInput.rawSupported(context),
-    raw = AudioInput.raw(context),
 )
 
-/** ⋮ > Microphone: which microphone records, and whether the phone's voice processing is off. */
+/** ⋮ > Microphone: which microphone records. */
 @Composable
 fun MicrophoneDialog(ui: MicrophoneUi, actions: MicrophoneActions) {
     AppDialog(
@@ -124,7 +112,6 @@ fun MicrophoneDialog(ui: MicrophoneUi, actions: MicrophoneActions) {
                     Hint(stringResource(R.string.mic_none))
                 }
                 Spacer(Modifier.height(8.dp))
-                RawSwitch(ui, actions.setRaw)
                 Hint(stringResource(R.string.mic_next_recording))
             }
         },
@@ -151,38 +138,6 @@ private fun MicChoice(label: String, selected: Boolean, onClick: () -> Unit) {
         )
         Spacer(Modifier.width(12.dp))
         Text(label, fontSize = 16.sp, color = MaterialTheme.colorScheme.onSurface)
-    }
-}
-
-/** On a phone without a raw path the switch is greyed out and says so, rather than pretending. */
-@Composable
-private fun RawSwitch(ui: MicrophoneUi, setRaw: (Boolean) -> Unit) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .toggleable(value = ui.raw, enabled = ui.rawSupported, role = Role.Switch, onValueChange = setRaw),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(
-                stringResource(R.string.mic_raw_title),
-                fontSize = 16.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            Text(
-                stringResource(if (ui.rawSupported) R.string.mic_raw_text else R.string.mic_raw_unsupported),
-                fontSize = 14.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        Spacer(Modifier.width(12.dp))
-        Switch(
-            checked = ui.raw,
-            onCheckedChange = null,
-            enabled = ui.rawSupported,
-            colors = SwitchDefaults.colors(checkedTrackColor = RecordRed),
-        )
     }
 }
 

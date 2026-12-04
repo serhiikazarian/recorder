@@ -193,7 +193,8 @@ internal fun ControlBar(active: RecState.Active?, countdown: Countdown, actions:
 
 /**
  * The record button's tap. The first tap records at once, never waiting to see whether a second follows;
- * a quick second tap (a double tap) throws that split second away and calls [openTimer] instead.
+ * a quick second tap (a double tap) throws that split second away and calls [openTimer] instead, always,
+ * even if the first tap's recording has not started yet.
  */
 @Composable
 private fun rememberShutterTap(
