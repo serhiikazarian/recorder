@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -73,6 +74,9 @@ private const val HEADER_FADE_MS = 180
 
 /** The space between rows. */
 internal val RowGap = 10.dp
+
+/** How far the title's ⋮ sits below the title's middle, to look level with its letters (Serj, 2.10). */
+private val HeaderMoreDrop = 4.dp
 
 /** Day labels are drawn above the rows, so a dropping card passes behind the label's cover. */
 private const val DAY_LABEL_Z = 1f
@@ -465,9 +469,11 @@ private fun formatDay(context: Context, day: Long, today: Long): String {
 @Composable
 private fun MusicModeItem() {
     val context = LocalContext.current
+    val haptics = LocalHapticFeedback.current
     var on by remember { mutableStateOf(AudioInput.music(context)) }
     MenuItem(R.string.music_mode, R.drawable.ic_music, lit = on) {
         on = !on
+        haptics.performHapticFeedback(if (on) HapticFeedbackType.ToggleOn else HapticFeedbackType.ToggleOff)
         AudioInput.setMusic(context, on)
     }
 }
@@ -497,7 +503,7 @@ private fun Header(
         // The screen-off setup lives here, so it stays reachable after the banner has gone.
         var menuOpen by remember { mutableStateOf(false) }
         Box {
-            IconButton(onClick = { menuOpen = true }) {
+            IconButton(onClick = { menuOpen = true }, Modifier.offset(y = HeaderMoreDrop)) {
                 Icon(
                     painter = painterResource(R.drawable.ic_more),
                     contentDescription = stringResource(R.string.action_more),
