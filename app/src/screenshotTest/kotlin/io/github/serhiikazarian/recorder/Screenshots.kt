@@ -12,7 +12,6 @@ import com.android.tools.screenshot.PreviewTest
 import io.github.serhiikazarian.recorder.ui.BackgroundActions
 import io.github.serhiikazarian.recorder.ui.BackgroundSetupDialog
 import io.github.serhiikazarian.recorder.ui.LocalClock
-import io.github.serhiikazarian.recorder.ui.LocalDropFrame
 import io.github.serhiikazarian.recorder.ui.PlaybackUi
 import io.github.serhiikazarian.recorder.ui.RecorderActions
 import io.github.serhiikazarian.recorder.ui.RecorderScreen
@@ -208,60 +207,4 @@ fun SetupGuide() {
 fun SetupGuideLight() {
     Screen(background = unsetPhone)
     RecorderTheme { BackgroundSetupDialog(unsetPhone, BackgroundActions()) }
-}
-
-@Preview(locale = "uk", uiMode = UI_MODE_NIGHT_YES, widthDp = 412, heightDp = 500)
-@PreviewTest
-@Composable
-fun TempDropFrame0() {
-    CompositionLocalProvider(LocalDropFrame provides (0.0f to -2.0f)) { Screen() }
-}
-
-@Preview(locale = "uk", uiMode = UI_MODE_NIGHT_YES, widthDp = 412, heightDp = 500)
-@PreviewTest
-@Composable
-fun TempDropFrame1() {
-    CompositionLocalProvider(LocalDropFrame provides (0.15f to -1.8f)) { Screen() }
-}
-
-@Preview(locale = "uk", uiMode = UI_MODE_NIGHT_YES, widthDp = 412, heightDp = 500)
-@PreviewTest
-@Composable
-fun TempDropFrame2() {
-    CompositionLocalProvider(LocalDropFrame provides (0.3f to -1.5f)) { Screen() }
-}
-
-@Preview(locale = "uk", uiMode = UI_MODE_NIGHT_YES, widthDp = 412, heightDp = 500)
-@PreviewTest
-@Composable
-fun TempDropFrame3() {
-    CompositionLocalProvider(LocalDropFrame provides (0.45f to -1.2f)) { Screen() }
-}
-
-@Preview(locale = "uk", uiMode = UI_MODE_NIGHT_YES, widthDp = 412, heightDp = 500)
-@PreviewTest
-@Composable
-fun TempDropFrame4() {
-    CompositionLocalProvider(LocalDropFrame provides (0.6f to -0.8f)) { Screen() }
-}
-
-@Preview(locale = "uk", uiMode = UI_MODE_NIGHT_YES, widthDp = 412, heightDp = 500)
-@PreviewTest
-@Composable
-fun TempDropFrame5() {
-    CompositionLocalProvider(LocalDropFrame provides (0.8f to 1.2f)) { Screen() }
-}
-
-@Preview(locale = "uk", uiMode = UI_MODE_NIGHT_YES, widthDp = 412, heightDp = 500)
-@PreviewTest
-@Composable
-fun TempDropFrame6() {
-    CompositionLocalProvider(LocalDropFrame provides (0.9f to 0.6f)) { Screen() }
-}
-
-@Preview(locale = "uk", uiMode = UI_MODE_NIGHT_YES, widthDp = 412, heightDp = 500)
-@PreviewTest
-@Composable
-fun TempDropFrame7() {
-    CompositionLocalProvider(LocalDropFrame provides (0.95f to -0.5f)) { Screen() }
 }

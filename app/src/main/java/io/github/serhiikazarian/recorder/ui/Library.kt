@@ -357,8 +357,7 @@ private fun LazyItemScope.ListedRecording(
     val selecting = selected.isNotEmpty()
     val locked = playback.overdubId != null
     val haptics = LocalHapticFeedback.current
-    val frame = LocalDropFrame.current?.takeIf { recording.id == 1L }
-    val drop = if (frame != null) remember { DropIn(frame.first, frame.second) } else rememberDropIn(recording.id == arrival.id) { arrival.id = null }
+    val drop = rememberDropIn(recording.id == arrival.id) { arrival.id = null }
     SwipeToBookmark(
         bookmarked = recording.bookmarked,
         enabled = !locked,
@@ -524,14 +523,10 @@ private fun LazyItemScope.listItem(): Modifier = Modifier.animateItem(
 )
 
 /** A card's drop into the list: how far it has come (0 to 1, dipping under 1 as it bounces), and its tilt. */
-private class DropIn(p0: Float, t0: Float) {
-    constructor(arriving: Boolean) : this(if (arriving) 0f else 1f, if (arriving) -ARRIVE_TILT_DEG else 0f)
-    val progress = Animatable(p0)
-    val tilt = Animatable(t0)
+private class DropIn(arriving: Boolean) {
+    val progress = Animatable(if (arriving) 0f else 1f)
+    val tilt = Animatable(if (arriving) -ARRIVE_TILT_DEG else 0f)
 }
-
-/** TEMP: freezes recording 1 at a point of its drop, for frame pictures. */
-internal val LocalDropFrame = staticCompositionLocalOf<Pair<Float, Float>?> { null }
 
 /**
  * The just-saved recording falls into place, bounces twice unevenly and rocks a little as it lands;
