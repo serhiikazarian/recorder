@@ -6,9 +6,9 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.VisibilityThreshold
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.spring
@@ -64,6 +64,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
@@ -86,6 +87,7 @@ import io.github.serhiikazarian.recorder.Recording
 import io.github.serhiikazarian.recorder.epochDay
 import java.time.LocalDate
 import java.time.ZoneId
+import kotlin.math.roundToInt
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -530,6 +532,9 @@ private fun LazyItemScope.listItem(): Modifier = Modifier.animateItem(
 private class DropIn(arriving: Boolean) {
     val progress = Animatable(if (arriving) 0f else 1f)
     val tilt = Animatable(if (arriving) -ARRIVE_TILT_DEG else 0f)
+
+    /** Set once it first reaches its place; from then on its row keeps its full height through the bounces. */
+    var landed = !arriving
 }
 
 /**
@@ -593,8 +598,17 @@ private fun rock() = keyframes {
 /**
  * Draws the card where its [drop] has reached: above its place, tilted, fading in on the way down.
  * It passes behind the day label's cover above it, which hides it until it comes out from under it.
+ * Until it lands, its row is only as tall as the part of the card below its place's top, so the rows
+ * under it are pushed down by the falling card instead of leaving an empty space for it.
  */
-private fun Modifier.dropIn(drop: DropIn): Modifier = graphicsLayer {
+private fun Modifier.dropIn(drop: DropIn): Modifier = layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints)
+    val p = drop.progress.value
+    if (p >= 1f) drop.landed = true
+    val above = if (drop.landed) 0f else (1f - p) * ARRIVE_DROP.toPx()
+    val height = (placeable.height - above).roundToInt().coerceAtLeast(0)
+    layout(placeable.width, height) { placeable.place(0, 0) }
+}.graphicsLayer {
     val p = drop.progress.value
     translationY = -(1f - p) * ARRIVE_DROP.toPx()
     rotationZ = drop.tilt.value
