@@ -294,4 +294,22 @@ class RecoveryTest {
         assertNull(writes.wish(1))
         assertTrue("a later tap starts a new writer", writes.want(1, true))
     }
+
+    @Test
+    fun aDeletedRecordingLeavesAtOnceAndReturnsOnlyIfItsFileStayed() {
+        val list = listOf(3L, 2L, 1L)
+        val deletes = Deletes()
+        assertEquals("nothing is being deleted", list, list.filterNot(deletes::hides))
+
+        deletes.begin(setOf(2, 3))
+        assertEquals("gone from the tap", listOf(1L), list.filterNot(deletes::hides))
+        // A read of the list that began while the files were still going may list them: they stay hidden.
+        deletes.settled(deletes.over())
+        assertEquals(listOf(1L), list.filterNot(deletes::hides))
+
+        deletes.end(setOf(2, 3))
+        // 2 went, 3 could not be deleted: a read begun after the delete ended lists 3, and it is back.
+        deletes.settled(deletes.over())
+        assertEquals(listOf(3L, 1L), listOf(3L, 1L).filterNot(deletes::hides))
+    }
 }

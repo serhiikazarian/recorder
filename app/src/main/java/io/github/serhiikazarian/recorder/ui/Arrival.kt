@@ -16,6 +16,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
@@ -158,8 +159,7 @@ internal class DropIn(arriving: Boolean) {
      * Falls faster and faster under the [arrival]'s cover, lands, bounces twice and rocks. A long take that is
      * still being saved comes down slowly first, for as long as that lasts, so the wait is part of the drop.
      */
-    suspend fun fall(arrival: Arrival) {
-        val id = arrival.id
+    suspend fun fall(id: Long, arrival: Arrival) {
         progress.snapTo(0f)
         tilt.snapTo(-ARRIVE_TILT_DEG)
         started = false
@@ -168,7 +168,7 @@ internal class DropIn(arriving: Boolean) {
         // The card is still invisible here, so the cover can appear at once.
         arrival.cover = 1f
         started = true
-        sink { id?.let(arrival.saving) }
+        sink { arrival.saving(id) }
         coroutineScope {
             launch { progress.animateTo(1f, fallAndBounce(from = progress.value)) }
             launch { tilt.animateTo(0f, rock()) }
@@ -207,18 +207,25 @@ internal fun dropRowHeight(cardHeight: Int, progress: Float, dropPx: Float, star
         else -> (cardHeight - (1f - progress) * dropPx).roundToInt().coerceAtLeast(0)
     }
 
-/** Drops the just-saved recording into place once; every other card stays put. */
+/**
+ * Drops the just-saved recording into place once; every other card stays put. A card first shown while its
+ * file is still being written, a big copy, drops in too: it comes down as the copying goes.
+ */
 @Composable
-internal fun rememberDropIn(arriving: Boolean, arrival: Arrival): DropIn {
+internal fun rememberDropIn(id: Long, arrival: Arrival): DropIn {
+    // Looked at once, unwatched: how far the writing has got is the dropping card's business alone.
+    val beingWritten = remember { Snapshot.withoutReadObservation { arrival.saving(id) != null } }
+    val arriving = id == arrival.id || beingWritten
     val drop = remember { DropIn(arriving) }
     val still = reduceMotion()
     LaunchedEffect(arriving) {
         if (!arriving) return@LaunchedEffect
         try {
-            if (still) drop.settle() else drop.fall(arrival)
+            if (still) drop.settle() else drop.fall(id, arrival)
         } finally {
             arrival.cover = 0f
-            arrival.id = null
+            // Another card's arrival is not this one's to end: its drop would stop half-way.
+            if (arrival.id == id) arrival.id = null
         }
     }
     return drop

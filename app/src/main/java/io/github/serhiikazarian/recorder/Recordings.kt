@@ -40,6 +40,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 
 /** How a stopped recording ended up ([Recordings.finishRecording]). */
 enum class Saved {
@@ -138,28 +139,40 @@ object Recordings {
         LocalDateTime.ofInstant(Instant.ofEpochMilli(atMs), ZoneId.systemDefault()).format(NAME_FORMAT)
 
     /**
-     * Makes a new recording with the same sound as [source], called [name] (or "[name] (1)" and so
-     * on when that is taken), a .wav like it if [wav]. It joins the list as the newest. Blocking: call off the main
-     * thread.
+     * Makes a new recording with the same sound as [source], called [name] (or "[name] (1)" and so on when that
+     * is taken). It joins the list as the newest. A big one takes a while: past [SAVING_CARD_AFTER_MS] its card
+     * is listed already and comes down as the copying goes, like a long take being saved ([saving]). Blocking:
+     * call off the main thread.
      */
-    fun copy(context: Context, source: Uri, name: String, wav: Boolean): Boolean {
+    fun copy(context: Context, source: Recording, name: String): Boolean {
         var created: Uri? = null
         return try {
-            val uri = insertPending(context, sanitize(name), wav)
+            val uri = insertPending(context, sanitize(name), source.wav)
             created = uri
-            val resolver = context.contentResolver
-            resolver.openInputStream(source).use { input ->
-                checkNotNull(input) { "Cannot read $source" }
-                resolver.openOutputStream(uri, "w").use { output ->
-                    input.copyTo(checkNotNull(output) { "Cannot write $uri" })
-                }
+            val card = appScope.launch { listAsSaving(context.applicationContext, uri, source.durationMs) }
+            try {
+                copyWhole(context, source.uri, uri) { done -> noteSaving(uri, done) }
+                check(publish(context, uri)) { "MediaStore did not finish $uri" }
+            } finally {
+                // Waited for, so the card is never listed after it has been taken off the list here.
+                runBlocking { card.cancelAndJoin() }
+                doneSaving(uri)
             }
-            check(publish(context, uri)) { "MediaStore did not finish $uri" }
             true
         } catch (e: Exception) {
-            Log.w(TAG, "Could not copy $source", e)
+            Log.w(TAG, "Could not copy ${source.uri}", e)
             created?.let { delete(context, it) }
             false
+        }
+    }
+
+    /** Copies every byte of [source] into [target]; [onProgress] hears how far it has got, 0 to 1. */
+    private fun copyWhole(context: Context, source: Uri, target: Uri, onProgress: (Float) -> Unit) {
+        val resolver = context.contentResolver
+        val fd = resolver.openFileDescriptor(source, "r") ?: error("Cannot read $source")
+        ParcelFileDescriptor.AutoCloseInputStream(fd).channel.use { from ->
+            val output = resolver.openOutputStream(target, "w") ?: error("Cannot write $target")
+            output.use { copyRange(from, 0, from.size(), it, onProgress) }
         }
     }
 
@@ -576,7 +589,7 @@ object Recordings {
             }
             // Published by now, if it could be: whoever shows its card reads the list again and finds it there.
             card.cancelAndJoin()
-            mutableSaving.update { now -> now.filterKeys { it.toString() != uri.lastPathSegment } }
+            doneSaving(uri)
             if (settled) journal.clear(uri.toString())
             onDone(
                 when {
@@ -591,9 +604,9 @@ object Recordings {
     private val mutableSaving = MutableStateFlow(emptyMap<Long, Saving>())
 
     /**
-     * Stopped takes that are taking a while to be written out ([SAVING_CARD_AFTER_MS] or more), by id. The list
-     * shows their cards meanwhile, coming down as the writing goes, so a long take's wait is a slow drop and
-     * not a gap. One leaves only after its file is published, or could not be for now.
+     * Stopped takes, and copies, that are taking a while to be written out ([SAVING_CARD_AFTER_MS] or more), by
+     * id. The list shows their cards meanwhile, coming down as the writing goes, so a long take's wait is a
+     * slow drop and not a gap. One leaves only after its file is published, or could not be for now.
      */
     val saving: StateFlow<Map<Long, Saving>> = mutableSaving.asStateFlow()
 
@@ -624,6 +637,10 @@ object Recordings {
         val saving = now[id] ?: return@update now
         if (done <= saving.progress) now else now + (saving.recording.id to saving.copy(progress = done))
     }
+
+    /** The writing of [uri] is over, done or not: it is no longer listed as being saved. */
+    private fun doneSaving(uri: Uri) =
+        mutableSaving.update { now -> now.filterKeys { it.toString() != uri.lastPathSegment } }
 
     /**
      * Removes a recording that was discarded or captured nothing. Noted first, so a process that

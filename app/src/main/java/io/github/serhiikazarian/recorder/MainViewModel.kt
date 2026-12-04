@@ -37,6 +37,9 @@ class MainViewModel(private val app: Application) : AndroidViewModel(app) {
      */
     private var beingSaved = emptyMap<Long, Recording>()
 
+    /** Recordings being deleted leave the list at once, before their files have gone. */
+    private val deletes = Deletes()
+
     val player = Player(app)
     private val sounds = Sounds(app)
 
@@ -45,9 +48,9 @@ class MainViewModel(private val app: Application) : AndroidViewModel(app) {
 
     /**
      * Whether the screen is in view. Out of view, other apps' audio files coming and going are not followed:
-     * the list is read afresh when the screen comes back ([MainActivity.onStart]).
+     * the list is read afresh when the screen comes back ([cameIntoView]).
      */
-    var inView = false
+    private var inView = false
 
     private val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
         override fun onChange(selfChange: Boolean) {
@@ -82,9 +85,23 @@ class MainViewModel(private val app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** The screen is in view: the list is read afresh, since changes were not followed while it was not. */
+    fun cameIntoView() {
+        inView = true
+        // At a fresh start the first read is already under way (see init): a second one beside it would only
+        // keep the list waiting.
+        if (saved != null) refresh()
+    }
+
+    fun wentOutOfView() {
+        inView = false
+    }
+
     /** Puts the list on screen: a bookmark still being written shows as asked, not as the file still has it. */
     private fun show() {
-        recordings = saved?.let { withSaving(it, beingSaved.values).withWishes() }
+        recordings = saved?.let { all ->
+            withSaving(all.filterNot { deletes.hides(it.id) }, beingSaved.values).withWishes()
+        }
     }
 
     fun refresh(debounce: Boolean = false) {
@@ -97,6 +114,8 @@ class MainViewModel(private val app: Application) : AndroidViewModel(app) {
                 val writing = (Recorder.state.value as? RecState.Active)?.uri
                 // Takes whose saving ended before this read: published by now, if they could be, so it finds them.
                 val over = beingSaved.keys.filterNot(Recordings::isSaving)
+                // Deletes that ended before this read: it tells which of them worked.
+                val deleted = deletes.over()
                 val loaded = withContext(Dispatchers.IO) {
                     try {
                         Recordings.list(app, exclude = writing)
@@ -108,6 +127,7 @@ class MainViewModel(private val app: Application) : AndroidViewModel(app) {
                 if (loaded != null) {
                     saved = loaded
                     beingSaved = beingSaved - over
+                    deletes.settled(deleted)
                     show()
                     preloadWaveforms()
                     break
@@ -190,7 +210,7 @@ class MainViewModel(private val app: Application) : AndroidViewModel(app) {
         if (!usable(recording)) return
         viewModelScope.launch {
             val name = app.getString(R.string.copy_name, recording.name)
-            val ok = withContext(Dispatchers.IO) { Recordings.copy(app, recording.uri, name, recording.wav) }
+            val ok = withContext(Dispatchers.IO) { Recordings.copy(app, recording, name) }
             if (!ok) Recorder.notify(app, R.string.error_copy)
             refresh()
         }
@@ -241,14 +261,19 @@ class MainViewModel(private val app: Application) : AndroidViewModel(app) {
         }
         if (recordings.isEmpty()) return
         if (recordings.any { it.id == player.currentId }) player.close()
+        // The rows go at once, with their sound: many files take a while to delete. One that could not be
+        // deleted comes back with the read below.
+        val ids = recordings.mapTo(HashSet()) { it.id }
+        deletes.begin(ids)
+        show()
+        sounds.whoosh()
         viewModelScope.launch {
             // Each file is tried even if an earlier one fails; one message covers them all.
             val failed = withContext(Dispatchers.IO) {
                 recordings.count { !Recordings.delete(app, it.uri) }
             }
             if (failed > 0) Recorder.notify(app, R.string.error_delete)
-            // In time with the rows leaving, which they do on the refresh below.
-            if (failed < recordings.size) sounds.whoosh()
+            deletes.end(ids)
             refresh()
         }
     }
@@ -344,6 +369,42 @@ internal fun withSaving(saved: List<Recording>, beingSaved: Collection<Recording
     if (beingSaved.isEmpty()) return saved
     val listed = saved.mapTo(HashSet()) { it.id }
     return beingSaved.filter { it.id !in listed }.sortedByDescending { it.addedAtMs } + saved
+}
+
+/**
+ * Recordings being deleted, by id: hidden from the list from the tap, so the rows leave at once however long
+ * the files take to go. One is shown again only by a read of the list begun after its delete ended: such a
+ * read tells whether the file went, while an earlier one may still list a file that is about to go. Main
+ * thread only.
+ */
+internal class Deletes {
+    /** Hidden from the list. */
+    private var hidden = emptySet<Long>()
+
+    /** Of those, the ones whose delete has ended, worked or not. */
+    private var ended = emptySet<Long>()
+
+    /** The delete of [ids] starts. */
+    fun begin(ids: Set<Long>) {
+        hidden = hidden + ids
+    }
+
+    /** The delete of [ids] is over, worked or not. */
+    fun end(ids: Set<Long>) {
+        ended = ended + ids
+    }
+
+    /** The deletes over by now: ask before reading the list, and hand to [settled] once it is read. */
+    fun over(): Set<Long> = ended
+
+    /** A list read after the deletes [over] ended is in: those are no longer hidden. */
+    fun settled(over: Set<Long>) {
+        hidden = hidden - over
+        ended = ended - over
+    }
+
+    /** Whether recording [id] is kept out of the list. */
+    fun hides(id: Long): Boolean = id in hidden
 }
 
 /**

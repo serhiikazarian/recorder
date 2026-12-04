@@ -131,6 +131,14 @@ column at the side. Every dialog is an `AppDialog` (rounded, follows the back sw
   cleanly. A 5-hour stereo take (3.5 GB) still fits the 4 GB WAV header.
 - Out of view (`MainViewModel.inView`) the list ignores MediaStore changes and the player's position is not
   polled; `onStart` reads the list afresh (2.02). Nothing may loop per frame or per second while hidden.
+- Waits are kept off the main thread and behind motion (2.20; Serj: "masks this occurrences with a tad slower but
+  still smooth animation", "quietly preload whatever is sensible"). `Player` opens a file and closes a player on one
+  background thread, in the order asked (`files`), so the card unfolds at once; until the file is open (`prepared`)
+  nothing else may touch the `MediaPlayer`. A deleted recording leaves the list at the tap (`Deletes`) and comes
+  back only if its file stayed. A copy that takes 400 ms or more comes down like a long take (`Recordings.saving`,
+  `rememberDropIn`). `Waveforms.preload` passes over what it has seen to (`ready`), so a long list costs it nothing
+  twice. Recording start and stop still do their work on the main thread, on purpose: the order of the safety steps
+  stays simple. Not tried on a phone before release.
 - The waveform reader steps through audio with `MediaExtractor.advance()`, never seeks (1.38: the waveform never
   finished). Trim's cut may seek once, to where the cut starts.
 - Hidden overlays leave composition (`AnimatedVisibility`): an invisible clickable one swallows touches (1.31).

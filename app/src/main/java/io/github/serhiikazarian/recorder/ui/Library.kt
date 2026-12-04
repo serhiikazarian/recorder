@@ -86,6 +86,12 @@ private const val ITEM_DAMPING = 0.85f
 /** How fast a removed recording fades out of the list. */
 private const val ITEM_FADE_OUT_MS = 180
 
+/** What kind of row a day label is: the list keeps rows scrolled out of view to use again for the same kind. */
+private const val DAY_ROW = "day"
+
+/** What kind of row a recording's card is, so a card scrolling in takes over one that scrolled out. */
+private const val CARD_ROW = "card"
+
 /** A set of recordings by id, kept across turning the phone and the app going to the background. */
 private val IdsSaver = Saver<Set<Long>, LongArray>(
     save = { it.toLongArray() },
@@ -233,11 +239,11 @@ private fun RecordingList(
         }
         if (filter.on && list.isEmpty()) item(key = "no bookmarks") { NoBookmarks(listItem()) }
         days.entries.forEachIndexed { index, (day, group) ->
-            item(key = "day $day") {
+            item(key = "day $day", contentType = DAY_ROW) {
                 val cover = if (index == 0) ({ arrival.cover }) else ({ 0f })
                 DayHeader(day, today, first = index == 0, cover = cover, modifier = listItem())
             }
-            items(group, key = { it.id }) { recording ->
+            items(group, key = { it.id }, contentType = { CARD_ROW }) { recording ->
                 ListedRecording(recording, playback, leaving, selected, actions, arrival, onToggle, onDialog)
             }
         }
@@ -259,7 +265,7 @@ private fun LazyItemScope.ListedRecording(
     val selecting = selected.isNotEmpty()
     val locked = playback.overdubId != null
     val haptics = LocalHapticFeedback.current
-    val drop = rememberDropIn(recording.id == arrival.id, arrival)
+    val drop = rememberDropIn(recording.id, arrival)
     SwipeToBookmark(
         bookmarked = recording.bookmarked,
         enabled = !locked,

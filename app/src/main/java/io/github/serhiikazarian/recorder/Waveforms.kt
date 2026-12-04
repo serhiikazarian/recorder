@@ -36,6 +36,9 @@ object Waveforms {
     /** Recordings that could not be decoded in this run, so the background never retries them. */
     private val failed = Collections.synchronizedSet(HashSet<String>())
 
+    /** Waveforms [preload] has seen to in this run, by key: on disk, the newest in memory too. */
+    private val ready = Collections.synchronizedSet(HashSet<String>())
+
     /** Gentle on the phone: one recording at a time, on a thread that gives way to everything else. */
     private val quiet = Executors.newSingleThreadExecutor { task ->
         Thread(task, "waveforms").apply {
@@ -73,22 +76,31 @@ object Waveforms {
      * disk when kept there, which is quick, otherwise by reading the recording. Older ones are only
      * read onto disk, so a long list never pushes the newest out of memory. Stops the moment a recording starts, so it
      * never competes with the microphone. [recordings] is asked again after each one, so recordings
-     * that arrive meanwhile are included. Waveforms of recordings no longer listed are removed.
+     * that arrive meanwhile come first. Waveforms of recordings no longer listed are removed.
+     *
+     * Light however long the list: what a pass has seen to stays in [ready], so the next pass, after any change
+     * to the list, only looks at what is new and opens no file for the rest.
      */
     suspend fun preload(context: Context, recordings: () -> List<Recording>) = withContext(quiet) {
-        val listed = recordings().mapTo(HashSet()) { waveformKey(it.id, it.durationMs) }
-        dir(context).listFiles()?.forEach { if (it.name !in listed) it.delete() }
-        val seen = HashSet<String>()
+        val first = recordings().mapTo(HashSet()) { waveformKey(it.id, it.durationMs) }
+        dir(context).listFiles()?.forEach { if (it.name !in first) it.delete() }
+        ready.retainAll(first)
+        var listed = recordings()
+        var at = 0
         while (Recorder.state.value !is RecState.Active) {
-            val listed = recordings()
-            val at = listed.indexOfFirst { waveformKey(it.id, it.durationMs) !in seen }
-            if (at < 0) break
-            val next = listed[at]
+            // A changed list is gone through from its top again; what is ready is passed over at once.
+            val now = recordings()
+            if (now !== listed) {
+                listed = now
+                at = 0
+            }
+            val next = listed.getOrNull(at) ?: break
+            val toMemory = at++ < PRELOAD_TO_MEMORY
             val key = waveformKey(next.id, next.durationMs)
-            seen += key
-            if (key in failed) continue
+            if (key in failed || (key in ready && (!toMemory || memory[key] != null))) continue
             try {
-                load(context, next, toMemory = at < PRELOAD_TO_MEMORY)
+                load(context, next, toMemory)
+                ready += key
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -103,6 +115,7 @@ object Waveforms {
         val prefix = "$id-"
         memory.snapshot().keys.filter { it.startsWith(prefix) }.forEach { memory.remove(it) }
         failed.removeAll { it.startsWith(prefix) }
+        ready.removeAll { it.startsWith(prefix) }
         dir(context).listFiles()?.forEach { if (it.name.startsWith(prefix)) it.delete() }
     }
 

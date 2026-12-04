@@ -219,12 +219,11 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        viewModel.inView = true
-        viewModel.refresh()
+        viewModel.cameIntoView()
     }
 
     override fun onStop() {
-        viewModel.inView = false
+        viewModel.wentOutOfView()
         super.onStop()
     }
 

@@ -10,11 +10,12 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import java.util.concurrent.Executors
 
 /**
  * Plays one recording at a time for listening; an overdub's backing is [BackingTrack], in the
- * recording service. All calls on the main thread. Holds only the application context, so it can
- * safely outlive any screen.
+ * recording service. All calls on the main thread; only opening a file and closing a player happen off it
+ * ([files]). Holds only the application context, so it can safely outlive any screen.
  */
 class Player(context: Context) {
 
@@ -65,7 +66,12 @@ class Player(context: Context) {
     fun toggleLoop(recording: Recording) {
         val on = recording.id !in looped
         looped = if (on) looped + recording.id else looped - recording.id
-        if (currentId == recording.id) media?.isLooping = loops()
+        if (currentId == recording.id) applyLoop()
+    }
+
+    /** Once the file has opened: while it is still opening the player is left alone, and gets this as it opens. */
+    private fun applyLoop() {
+        if (prepared) media?.isLooping = loops()
     }
 
     /**
@@ -115,7 +121,7 @@ class Player(context: Context) {
     /** Playback pauses by itself on reaching [ms], to the millisecond; null plays on to the end. */
     fun stopAt(ms: Long?) {
         stopAtMs = ms
-        media?.isLooping = loops()
+        applyLoop()
         scheduleStop()
     }
 
@@ -183,6 +189,10 @@ class Player(context: Context) {
         if (left <= 0) pause() else handler.postDelayed(stopCheck, (left / speed).toLong().coerceAtLeast(1))
     }
 
+    /**
+     * The card opens at once; the file itself is opened on [files], since that can hold a slow or busy phone
+     * for a moment. Until it is ready ([prepared]) a seek is only kept, and play waits.
+     */
     private fun open(recording: Recording) {
         release()
         currentId = recording.id
@@ -190,34 +200,38 @@ class Player(context: Context) {
         positionMs = 0
         val player = MediaPlayer()
         media = player
-        try {
-            player.setAudioAttributes(AudioFocus.ATTRIBUTES)
-            player.isLooping = loops()
-            player.setDataSource(context, recording.uri)
-            player.setOnPreparedListener {
-                if (media !== it) return@setOnPreparedListener
-                prepared = true
-                durationMs = it.duration.toLong().coerceAtLeast(0) // -1 when the file does not say
-                // The slider may have been dragged while the file was still opening.
-                if (positionMs > 0) {
-                    positionMs = positionMs.coerceAtMost(durationMs)
-                    it.seekTo(positionMs, MediaPlayer.SEEK_CLOSEST)
-                }
-                play()
+        player.setOnPreparedListener {
+            if (media !== it) return@setOnPreparedListener
+            prepared = true
+            durationMs = it.duration.toLong().coerceAtLeast(0) // -1 when the file does not say
+            // Loop may have been switched, or the trim preview begun, while the file was still opening.
+            it.isLooping = loops()
+            // The slider may have been dragged while the file was still opening.
+            if (positionMs > 0) {
+                positionMs = positionMs.coerceAtMost(durationMs)
+                it.seekTo(positionMs, MediaPlayer.SEEK_CLOSEST)
             }
-            // Not called while looping. Otherwise the row lets go of the finished recording,
-            // and the next play starts at normal speed; a looped one (ending only in a trim preview) keeps it.
-            player.setOnCompletionListener {
-                if (currentId !in looped) speed = 1f
-                close()
-            }
-            player.setOnErrorListener { _, _, _ ->
-                fail()
-                true
-            }
-            player.prepareAsync()
-        } catch (e: Exception) {
+            play()
+        }
+        // Not called while looping. Otherwise the row lets go of the finished recording,
+        // and the next play starts at normal speed; a looped one (ending only in a trim preview) keeps it.
+        player.setOnCompletionListener {
+            if (currentId !in looped) speed = 1f
+            close()
+        }
+        player.setOnErrorListener { _, _, _ ->
             fail()
+            true
+        }
+        files.execute {
+            try {
+                player.setAudioAttributes(AudioFocus.ATTRIBUTES)
+                player.setDataSource(context, recording.uri)
+                player.prepareAsync()
+            } catch (e: Exception) {
+                // Unless it has been closed or another opened meanwhile.
+                handler.post { if (media === player) fail() }
+            }
         }
     }
 
@@ -226,12 +240,23 @@ class Player(context: Context) {
         Recorder.notify(context, R.string.error_play)
     }
 
+    /**
+     * Lets go of the player: quiet at once, then closed on [files], after anything still opening there, since
+     * closing one can hold a slow or busy phone for a moment too.
+     */
     private fun release() {
         media?.let {
             it.setOnPreparedListener(null)
             it.setOnCompletionListener(null)
             it.setOnErrorListener(null)
-            it.release()
+            if (playing) {
+                try {
+                    it.pause()
+                } catch (e: IllegalStateException) {
+                    // already stopped
+                }
+            }
+            files.execute(it::release)
         }
         media = null
         prepared = false
@@ -241,5 +266,11 @@ class Player(context: Context) {
         focus.release()
     }
 }
+
+/**
+ * Where recordings are opened and their players closed, one at a time and in the order asked, off the main
+ * thread: a player is always closed before the next one opens, so two are never heard together.
+ */
+private val files = Executors.newSingleThreadExecutor { task -> Thread(task, "player").apply { isDaemon = true } }
 
 private const val TAG = "Player"
