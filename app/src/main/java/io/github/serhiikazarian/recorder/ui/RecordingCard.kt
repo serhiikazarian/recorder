@@ -82,7 +82,7 @@ private const val SEEK_ROW_FADE_DELAY_MS = 60
 private const val SEEK_ROW_FADE_OUT_MS = 120
 
 /** The space on each side of a card. */
-internal val CARD_INSET = 16.dp
+private val CARD_INSET = 16.dp
 
 /** How fast a card changes shade as it is selected. */
 private const val CARD_SHADE_MS = 200
