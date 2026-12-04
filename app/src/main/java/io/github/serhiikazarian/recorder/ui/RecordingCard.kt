@@ -21,6 +21,9 @@ import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.InteractionSource
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -141,6 +144,12 @@ private val TitleFade = 32.dp
 /** How fast the play disc turns red and back. */
 private const val DISC_LIGHT_MS = 280
 
+/** How far the play disc shrinks in the middle of its change between play and pause (0.08 = by 8%). */
+private const val DISC_DIP = 0.08f
+
+/** How far from the play disc's middle a press's shade reaches: just past its edge, short of the card's. */
+private val PressReach = 36.dp
+
 /** How fast the card's menu button fades. */
 private const val MENU_FADE_MS = 160
 
@@ -169,6 +178,8 @@ internal fun RecordingCard(
     val selecting = selection != null
     val checked = selection == true
     val playing = playback?.playing == true
+    // The card takes the press; the play disc shows it.
+    val presses = remember { MutableInteractionSource() }
 
     CardSurface(
         checked = checked,
@@ -176,8 +187,8 @@ internal fun RecordingCard(
         interaction = Modifier
             .semantics { if (selecting) selected = checked }
             .combinedClickable(
-                interactionSource = null,
-                indication = PlainRipple(MaterialTheme.colorScheme.onSurface),
+                interactionSource = presses,
+                indication = null,
                 enabled = !locked,
                 onClickLabel = when {
                     selecting -> null
@@ -200,6 +211,7 @@ internal fun RecordingCard(
             overdubbing = overdubbing,
             locked = locked,
             selection = selection,
+            presses = presses,
             actions = actions,
             onRename = onRename,
             onTrim = onTrim,
@@ -274,6 +286,7 @@ private fun CardHeader(
     overdubbing: Boolean,
     locked: Boolean,
     selection: Boolean?,
+    presses: InteractionSource,
     actions: RecorderActions,
     onRename: () -> Unit,
     onTrim: () -> Unit,
@@ -293,10 +306,11 @@ private fun CardHeader(
                 selecting && checked -> Disc.Checked
                 selecting -> Disc.Unchecked
                 overdubbing -> Disc.Overdub
-                playing -> Disc.Pause
-                else -> Disc.Play
+                else -> Disc.PlayPause
             },
+            playing = playing,
             lit = if (selecting) checked else current || overdubbing,
+            presses = presses,
         )
         Spacer(Modifier.width(14.dp))
         CardTitle(
@@ -444,14 +458,17 @@ private fun iconPopIn(delayMs: Int = 0) =
 /** A small icon fading and shrinking away in place. */
 private fun iconPopOut() = fadeOut(tween(ICON_OUT_MS)) + scaleOut(tween(ICON_OUT_MS), targetScale = ICON_POP_SCALE)
 
-private enum class Disc { Play, Pause, Overdub, Unchecked, Checked }
+private enum class Disc { PlayPause, Overdub, Unchecked, Checked }
 
 /**
  * The round disc at the start of a card. It turns glossy red when [lit]: its recording is the
  * current one, or, in selection mode, it is checked (a check box that turns red with a white tick).
+ * Its play sign turns into the pause sign and back with [playing], the disc dipping in a touch on the way.
+ * A press on the card ([presses]) shows as a shade round the disc.
  */
 @Composable
-private fun PlayDisc(disc: Disc, lit: Boolean) {
+private fun PlayDisc(disc: Disc, playing: Boolean, lit: Boolean, presses: InteractionSource) {
+    val toPause by animateFloatAsState(if (playing) 1f else 0f, spring(ICON_DAMPING, ICON_STIFFNESS), label = "toPause")
     val red by animateFloatAsState(if (lit) 1f else 0f, tween(DISC_LIGHT_MS, easing = EaseOutSoft), label = "red")
     val plain = MaterialTheme.colorScheme.surfaceContainerHighest
     val tint by animateColorAsState(
@@ -462,6 +479,13 @@ private fun PlayDisc(disc: Disc, lit: Boolean) {
     Box(
         Modifier
             .size(52.dp)
+            .indication(presses, PlainRipple(MaterialTheme.colorScheme.onSurface, PressReach))
+            .graphicsLayer {
+                // Smallest half-way through the change; the spring's overshoot swells it a touch after.
+                val scale = 1f - DISC_DIP * 4f * toPause * (1f - toPause)
+                scaleX = scale
+                scaleY = scale
+            }
             .clip(CircleShape)
             .drawBehind {
                 drawRect(plain)
@@ -477,22 +501,17 @@ private fun PlayDisc(disc: Disc, lit: Boolean) {
             transitionSpec = { iconPopIn(ICON_IN_DELAY_MS).togetherWith(iconPopOut()) },
             label = "discIcon",
         ) { shown ->
-            if (shown == Disc.Unchecked) {
-                Box(
+            when (shown) {
+                Disc.Unchecked -> Box(
                     Modifier
                         .size(24.dp)
                         .border(2.dp, MaterialTheme.colorScheme.onSurfaceVariant, CircleShape),
                 )
-            } else {
-                Icon(
-                    painter = painterResource(
-                        when (shown) {
-                            Disc.Checked -> R.drawable.ic_check
-                            Disc.Overdub -> R.drawable.ic_mic
-                            Disc.Pause -> R.drawable.ic_pause
-                            else -> R.drawable.ic_play
-                        },
-                    ),
+
+                Disc.PlayPause -> PlayPauseGlyph(toPause.coerceIn(0f, 1f), tint, Modifier.size(26.dp))
+
+                else -> Icon(
+                    painter = painterResource(if (shown == Disc.Checked) R.drawable.ic_check else R.drawable.ic_mic),
                     contentDescription = null,
                     tint = tint,
                     modifier = Modifier.size(26.dp),

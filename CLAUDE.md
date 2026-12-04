@@ -20,7 +20,8 @@ column at the side. Every dialog is an `AppDialog` (rounded, follows the back sw
   last; in any ⋮ menu the item under a finger is shaded, the shade moves with a tick on each item as the finger drags, and
   letting go chooses it, off the menu nothing);
   background banner while setup is needed; day labels (Today, Yesterday, 2 December) over cards. Card: play disc
-  (red when current), name (+ yellow bookmark, loop sign), length, ⋮ (Loop, Overdub, Trim, Rename, Copy, Share,
+  (red when current; its play sign turns into the pause sign and back, the disc dipping a touch; a press anywhere on a
+  card shows only as a shade round the disc, never across the card), name (+ yellow bookmark, loop sign), length, ⋮ (Loop, Overdub, Trim, Rename, Copy, Share,
   Delete). Current card unfolds a seek bar with scrub sound, times and a speed pill (outlined, centred on the times' line)
   (1×, 1.3×, 1.5×, 2×, each springing in). Swipe right: bookmark (tick, ding). Long-press:
   selection mode, the bar slides over the title (count, select all, share, delete; back leaves). Tap empty space:
@@ -57,7 +58,8 @@ column at the side. Every dialog is an `AppDialog` (rounded, follows the back sw
   `RecordingCard` (row, seek bar, menu), `SwipeToBookmark` (row swipe), `TrimDialog` (window, preview), `TimerDialog` (the timer's sheet and panel), `TimerDial` (half-dome knob: state, click-stops, drawing; its maths in `TimedRecording`), `TrimBar`
   (handles, dot, `DotTicks`, `PlayheadGlide`, drawing), `Dialogs`, `UpdateDialog`, `BackgroundSetup`, `Countdown`,
   `BackPreview`, `Waveform` (live waveform; its heights and colour steps in `WaveShape`), `MicrophoneDialog`, `SpeedButton`, `Menu` (`AppMenu`, `MenuItem`, `MenuTicks`),
-  `PlainRipple` (a card's press shade; the system ripple draws a sparkle of noise, grainy on a held card),
+  `PlainRipple` (a card's press shade, a ring round its play disc; the system ripple draws a sparkle of noise, grainy
+  on a held card), `PlayPauseGlyph` (the play sign turning into the pause sign),
   `Theme` (colours), `Motion` (easing, `reduceMotion()`, red gloss).
   Release key: `SIGNING.md`.
 - Tuning numbers are named constants at the top of their file, with a one-line comment: `SCREAMING_CASE` for a
