@@ -95,10 +95,14 @@ class MainActivity : ComponentActivity() {
                 Recorder.messages.collect { snackbar.showSnackbar(getString(it)) }
             }
         }
+        // The position is for the seek bar, so it is read only while playing and in view.
         LaunchedEffect(player.playing) {
-            while (player.playing) {
-                player.tick()
-                delay(50)
+            if (!player.playing) return@LaunchedEffect
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                while (true) {
+                    player.tick()
+                    delay(50)
+                }
             }
         }
 
@@ -212,7 +216,13 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        viewModel.inView = true
         viewModel.refresh()
+    }
+
+    override fun onStop() {
+        viewModel.inView = false
+        super.onStop()
     }
 
     override fun onResume() {

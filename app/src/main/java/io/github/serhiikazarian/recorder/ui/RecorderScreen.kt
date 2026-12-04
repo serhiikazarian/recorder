@@ -39,7 +39,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
-import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
@@ -55,6 +54,7 @@ import io.github.serhiikazarian.recorder.R
 import io.github.serhiikazarian.recorder.RecState
 import io.github.serhiikazarian.recorder.Recording
 import io.github.serhiikazarian.recorder.formatClock
+import kotlinx.coroutines.delay
 
 /** How fast the recording screen and the list fade in as they swap. */
 private const val PANE_IN_MS = 260
@@ -343,11 +343,12 @@ private fun StatusLabel(paused: Boolean) {
 
 @Composable
 private fun BigTimer(active: RecState.Active) {
-    // Counted in whole seconds, so the text recomposes once a second, not every frame.
+    // Counted in whole seconds and looked at once a second, as each one turns: nothing runs in between.
     val seconds by produceState(active.elapsedMs() / 1000, active) {
         value = active.elapsedMs() / 1000
         while (!active.paused) {
-            withFrameMillis { value = active.elapsedMs() / 1000 }
+            delay(1000 - active.elapsedMs() % 1000)
+            value = active.elapsedMs() / 1000
         }
     }
     val clock = formatClock(seconds * 1000)

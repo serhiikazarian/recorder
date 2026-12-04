@@ -32,8 +32,16 @@ class MainViewModel(private val app: Application) : AndroidViewModel(app) {
 
     private var refreshJob: Job? = null
     private var preloadJob: Job? = null
+    /**
+     * Whether the screen is in view. Out of view, other apps' audio files coming and going are not followed:
+     * the list is read afresh when the screen comes back ([MainActivity.onStart]).
+     */
+    var inView = false
+
     private val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
-        override fun onChange(selfChange: Boolean) = refresh(debounce = true)
+        override fun onChange(selfChange: Boolean) {
+            if (inView) refresh(debounce = true)
+        }
     }
 
     init {
