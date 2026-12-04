@@ -293,7 +293,7 @@ private fun FadingHeader(hidden: Boolean, actions: RecorderActions, filter: Book
     )
 }
 
-/** "Bookmarked only" from the ⋮ menu: while [on], the list shows just the bookmarked recordings. */
+/** "Bookmarks only" from the ⋮ menu: while [on], the list shows just the bookmarked recordings. */
 @Stable
 private class BookmarkFilter(on: Boolean) {
     var on by mutableStateOf(on)

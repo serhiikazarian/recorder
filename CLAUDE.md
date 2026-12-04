@@ -20,7 +20,7 @@ Version: `versionName` in `app/build.gradle.kts`.
   `ScrubGrains` paces the scrub), `RecorderWidget`, `Format` (times, names), `BackgroundSetup` (battery and background
   checks), `RecorderApp` (startup, jobs that outlive screens), `MainActivity`/`MainViewModel` (wiring, screen state).
   `ui/`: `RecorderScreen` (panes, recording pane), `Controls` (record, pause, discard), `Library` (list, day labels,
-  dialogs, "Bookmarked only" filter), `Arrival` (a new recording's drop and the day label's cover), `SelectionBar`,
+  dialogs, "Bookmarks only" filter), `Arrival` (a new recording's drop and the day label's cover), `SelectionBar`,
   `RecordingCard` (row, seek bar, menu), `SwipeToBookmark` (row swipe), `TrimDialog` (window, preview), `TrimBar`
   (handles, dot, `DotTicks`, `PlayheadGlide`, drawing), `Dialogs`, `UpdateDialog`, `BackgroundSetup`, `Countdown`,
   `BackPreview`, `Waveform` (live waveform), `Theme` (colours), `Motion` (easing, `reduceMotion()`, red gloss).

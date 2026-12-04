@@ -11,22 +11,22 @@
     <string name="action_stop">Зупинити і зберегти</string>
     <string name="action_pause">Пауза</string>
     <string name="action_resume">Продовжити</string>
-    <string name="action_discard">Не зберігати</string>
+    <string name="action_discard">Відхилити</string>
     <string name="action_stop_short">Стоп</string>
     <string name="action_play">Відтворити</string>
     <string name="action_more">Більше</string>
-    <string name="action_updates">Перевірити оновлення</string>
+    <string name="action_updates">Шукати оновлення</string>
     <string name="action_loop">Повторювати</string>
     <string name="action_loop_off">Вимкнути повтор</string>
     <string name="action_bookmark">Додати закладку</string>
     <string name="action_unbookmark">Прибрати закладку</string>
-    <string name="action_bookmarked_only">Лише із закладками</string>
-    <string name="bookmarks_empty">Закладок ще немає. Проведіть запис праворуч, щоб додати закладку.</string>
+    <string name="action_bookmarked_only">Лише закладки</string>
+    <string name="bookmarks_empty">Закладок ще немає. Смахніть праворуч, аби додати закладку.</string>
     <string name="bookmarked">У закладках</string>
-    <string name="action_overdub">Оверлап</string>
+    <string name="action_overdub">Овердаб</string>
     <string name="action_trim">Обрізати</string>
     <string name="action_rename">Перейменувати</string>
-    <string name="action_share">Поділитися</string>
+    <string name="action_share">Поширити</string>
     <string name="action_copy">Копіювати</string>
     <string name="copy_name">%1$s (копія)</string>
     <string name="action_delete">Видалити</string>
@@ -41,7 +41,7 @@
     <string name="day_today">Сьогодні</string>
     <string name="day_yesterday">Вчора</string>
 
-    <string name="discard_title">Не зберігати цей запис?</string>
+    <string name="discard_title">Відхилити цей запис?</string>
     <string name="discard_text">Його буде видалено назавжди.</string>
     <string name="delete_title">Видалити запис?</string>
     <string name="delete_text">«%1$s» буде видалено назавжди.</string>
@@ -61,7 +61,7 @@
     <string name="rename_title">Перейменувати</string>
     <string name="rename_hint">Назва</string>
 
-    <string name="mic_permission_title">Потрібен доступ до мікрофона</string>
+    <string name="mic_permission_title">Надайте доступ до мікрофона</string>
     <string name="mic_permission_text">Щоб записувати, дозвольте доступ до мікрофона в налаштуваннях.</string>
 
     <string name="error_start">Не вдалося почати запис</string>
@@ -75,7 +75,7 @@
     <string name="error_trim">Не вдалося обрізати</string>
     <string name="error_copy">Не вдалося скопіювати</string>
     <string name="error_play">Не вдалося відтворити цей запис</string>
-    <string name="error_overdub">Не вдалося почати оверлап</string>
+    <string name="error_overdub">Не вдалося почати овердаб</string>
     <string name="overdub_interrupted">Запис на паузі: фонова доріжка зупинилася</string>
 
     <string name="notification_channel">Запис</string>
@@ -87,11 +87,11 @@
     <string name="background_banner_check">Перевірте одне налаштування батареї</string>
     <string name="background_set_up">Налаштувати</string>
     <string name="background_title">Запис із вимкненим екраном</string>
-    <string name="background_intro">Диктофон продовжує писати, коли екран гасне. Але деякі телефони, зокрема з ColorOS, усе одно закривають застосунки, щоб заощадити батарею. Ці налаштування цьому запобігають.</string>
+    <string name="background_intro">Запис триває, коли екран гасне. Ці налаштування забезпечують безперебійну роботу.</string>
     <string name="background_battery_title">Без обмежень батареї</string>
     <string name="background_battery_text">Коли телефон запитає, виберіть «Дозволити».</string>
     <string name="background_activity_title">Дозволити роботу у фоні</string>
-    <string name="background_activity_text">У «Про застосунок» відкрийте «Використання батареї» й увімкніть «Дозволити роботу у фоновому режимі».</string>
+    <string name="background_activity_text">Увімкніть «Дозволити роботу у фоновому режимі».</string>
     <string name="background_notifications_title">Сповіщення</string>
     <string name="background_notifications_text">Для кнопок «Пауза» і «Стоп», коли ви в інших застосунках.</string>
     <string name="background_pill_title">Живі оновлення</string>
@@ -112,7 +112,7 @@
     <string name="update_ok">Гаразд</string>
     <string name="update_downloading">Завантажуємо Диктофон %1$s…</string>
     <string name="update_permission_title">Дозвольте Диктофону встановити оновлення</string>
-    <string name="update_permission_text">Android питає про це один раз. Увімкніть «Дозволити з цього джерела» і поверніться. Оновлення встановиться одразу.</string>
+    <string name="update_permission_text">Один раз увімкніть «Дозволити з цього джерела» і поверніться. Оновлення встановиться одразу.</string>
     <string name="update_check_failed">Не вдалося перевірити оновлення</string>
     <string name="update_download_failed">Не вдалося завантажити оновлення</string>
     <string name="update_install_failed">Не вдалося відкрити інсталятор</string>

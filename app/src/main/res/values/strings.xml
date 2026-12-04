@@ -20,8 +20,8 @@
     <string name="action_loop_off">Turn off loop</string>
     <string name="action_bookmark">Bookmark</string>
     <string name="action_unbookmark">Remove bookmark</string>
-    <string name="action_bookmarked_only">Bookmarked only</string>
-    <string name="bookmarks_empty">No bookmarks yet. Swipe a recording to the right to bookmark it.</string>
+    <string name="action_bookmarked_only">Bookmarks only</string>
+    <string name="bookmarks_empty">No bookmarks yet. Swipe right to add a bookmark.</string>
     <string name="bookmarked">Bookmarked</string>
     <string name="action_overdub">Overdub</string>
     <string name="action_trim">Trim</string>
@@ -58,7 +58,7 @@
     <string name="rename_title">Rename</string>
     <string name="rename_hint">Name</string>
 
-    <string name="mic_permission_title">Microphone access needed</string>
+    <string name="mic_permission_title">Allow microphone access</string>
     <string name="mic_permission_text">Allow microphone access in settings to record.</string>
 
     <string name="error_start">Couldn’t start recording</string>
@@ -84,11 +84,11 @@
     <string name="background_banner_check">Check one battery setting on your phone</string>
     <string name="background_set_up">Set up</string>
     <string name="background_title">Record with the screen off</string>
-    <string name="background_intro">Recorder keeps recording when the screen turns off. Some phones, ColorOS among them, still close apps to save battery. These settings stop that.</string>
+    <string name="background_intro">Recording continues when the screen turns off. These settings keep it running without interruption.</string>
     <string name="background_battery_title">No battery limits</string>
     <string name="background_battery_text">Choose “Allow” when your phone asks.</string>
     <string name="background_activity_title">Allow background activity</string>
-    <string name="background_activity_text">In App info, open Battery usage and turn on Allow background activity.</string>
+    <string name="background_activity_text">Turn on Allow background activity.</string>
     <string name="background_notifications_title">Notifications</string>
     <string name="background_notifications_text">For Pause and Stop while you’re in other apps.</string>
     <string name="background_pill_title">Live updates</string>
@@ -109,7 +109,7 @@
     <string name="update_ok">OK</string>
     <string name="update_downloading">Downloading Recorder %1$s…</string>
     <string name="update_permission_title">Allow Recorder to install the update</string>
-    <string name="update_permission_text">Android asks this once. Turn on Allow from this source, then come back. The update installs right away.</string>
+    <string name="update_permission_text">Turn on Allow from this source once, then come back. The update installs right away.</string>
     <string name="update_check_failed">Couldn’t check for updates</string>
     <string name="update_download_failed">Couldn’t download the update</string>
     <string name="update_install_failed">Couldn’t open the installer</string>
