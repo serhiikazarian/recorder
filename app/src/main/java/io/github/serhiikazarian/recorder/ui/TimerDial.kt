@@ -67,6 +67,7 @@ import io.github.serhiikazarian.recorder.OTHER_START_MINUTES
 import io.github.serhiikazarian.recorder.OTHER_STOP
 import io.github.serhiikazarian.recorder.PRESET_MINUTES
 import io.github.serhiikazarian.recorder.R
+import io.github.serhiikazarian.recorder.atFreeLimit
 import io.github.serhiikazarian.recorder.calmTurn
 import io.github.serhiikazarian.recorder.dialAngle
 import io.github.serhiikazarian.recorder.dialTurn
