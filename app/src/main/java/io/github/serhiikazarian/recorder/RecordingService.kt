@@ -52,7 +52,6 @@ import kotlinx.coroutines.launch
 class RecordingService : Service() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private var recorder: MediaRecorder? = null
 
     /** What an overdub plays underneath; null for a plain recording, or once it has gone. */
     private var backing: BackingTrack? = null
@@ -284,19 +283,15 @@ class RecordingService : Service() {
         Recorder.notify(this, R.string.overdub_interrupted)
     }
 
-    /** The recorder gave up on its own; tell the user whether anything could be saved. */
-    private fun stopUnexpectedly() {
-        if (state.value !is RecState.Active) return
-        val saved = finish(keep = true)
-        Recorder.notify(this, if (saved) R.string.error_interrupted else R.string.error_lost)
-    }
+    /** The recorder gave up on its own; the user is told whether anything could be saved. */
+    private fun stopUnexpectedly() = finish(keep = true, tell = true)
 
     /**
-     * Ends the recording. With [keep] false, or if nothing usable was captured, the file is removed.
-     * @return true if a file was kept
+     * Ends the recording. With [keep] false, or if nothing playable was captured, the file is removed.
+     * With [tell], the user hears whether it could be saved.
      */
-    private fun finish(keep: Boolean): Boolean {
-        val active = state.value as? RecState.Active ?: return false
+    private fun finish(keep: Boolean, tell: Boolean = false) {
+        val active = state.value as? RecState.Active ?: return
         // Flip the state first so a re-entrant call (error listener, onDestroy) is a no-op.
         mutableState.value = RecState.Idle
         // The widget goes back to 00:00 first, before the file is finished, so it never
@@ -309,24 +304,15 @@ class RecordingService : Service() {
         // removes it on the next start instead of bringing it back.
         if (!keep) Recordings.noteDiscard(this, active.uri)
 
-        var valid = true
-        try {
+        val stopped = try {
             recorder?.stop()
+            true
         } catch (e: RuntimeException) {
-            // Thrown when stop() comes before any audio reached the file, or after a recorder
-            // error. Either way the file was never finished and cannot be played.
-            valid = false
+            // Thrown when stop() comes before any audio reached the file, or after a recorder error.
+            false
         }
         releaseRecorder()
-        val saved = keep && valid
-        if (saved) {
-            // Makes the finished file visible to other apps and to the list. Quick, so it
-            // happens here, before the service lets go; retried later should MediaStore refuse.
-            Recordings.finishRecording(this, active.uri)
-        } else {
-            // Discarded, or nothing playable was captured. Deleting can take a moment; nothing waits for it.
-            Recordings.discard(this, active.uri)
-        }
+        settleFile(active.uri, keep, stopped, tell)
 
         mutableLevels.value = FloatArray(0)
         if (shutdownRegistered) {
@@ -337,7 +323,25 @@ class RecordingService : Service() {
         vibrate()
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf(lastStartId)
-        return saved
+    }
+
+    /** What becomes of the file once the recorder has let go of it; [stopped] is whether it stopped properly. */
+    private fun settleFile(uri: Uri, keep: Boolean, stopped: Boolean, tell: Boolean) {
+        val app = applicationContext
+        when {
+            // Deleting can take a moment; nothing waits for it.
+            !keep -> Recordings.discard(this, uri)
+            // Makes the finished file visible to other apps and to the list. Quick, so it
+            // happens here, before the service lets go; retried later should MediaStore refuse.
+            stopped -> {
+                Recordings.finishRecording(this, uri)
+                if (tell) Recorder.notify(this, R.string.error_interrupted)
+            }
+            // Most likely nothing playable was captured, but that is a guess: the file is looked at first.
+            else -> Recordings.salvage(this, uri) { kept ->
+                if (tell) Recorder.notify(app, if (kept) R.string.error_interrupted else R.string.error_lost)
+            }
+        }
     }
 
     /**
@@ -558,6 +562,27 @@ class RecordingService : Service() {
 
     companion object {
         const val CHANNEL_ID = "recording"
+
+        /**
+         * The recorder at work. Here rather than in the service, and volatile, so [saveOnCrash] reaches
+         * it from whichever thread the app is dying on.
+         */
+        @Volatile
+        private var recorder: MediaRecorder? = null
+
+        /**
+         * The app is about to die of an uncaught error: closes the recording's file while that can still be
+         * done. Closed, it plays, and the next start lists it ([Recordings.settleUnfinished]); left open
+         * it has no index, and the whole take is lost. Any thread.
+         */
+        fun saveOnCrash() {
+            if (state.value !is RecState.Active) return
+            try {
+                recorder?.stop()
+            } catch (e: RuntimeException) {
+                // Nothing reached the file, or the recorder had failed already: nothing more can be done.
+            }
+        }
 
         // Only this service changes the recording state; everyone else reads it through Recorder.
         private val mutableState = MutableStateFlow<RecState>(RecState.Idle)

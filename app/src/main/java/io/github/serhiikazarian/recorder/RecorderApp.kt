@@ -3,6 +3,8 @@ package io.github.serhiikazarian.recorder
 import android.app.Application
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.util.Log
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -13,11 +15,15 @@ import kotlinx.coroutines.launch
  * or deleting a recording, cleaning up at startup. Lives as long as the process; one failing job
  * never cancels the others.
  */
-internal val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+internal val appScope = CoroutineScope(
+    // A file job that fails is logged, never fatal: what it left undone is noted and tried again at the next start.
+    SupervisorJob() + Dispatchers.IO + CoroutineExceptionHandler { _, e -> Log.e("Recorder", "A file job failed", e) },
+)
 
 class RecorderApp : Application() {
     override fun onCreate() {
         super.onCreate()
+        saveRecordingOnCrash()
         val channel = NotificationChannel(
             RecordingService.CHANNEL_ID,
             getString(R.string.notification_channel),
@@ -46,6 +52,21 @@ class RecorderApp : Application() {
                 trimDone()
             }
             Updater.clearDownloads(this@RecorderApp)
+        }
+    }
+
+    /**
+     * An uncaught error anywhere in the app ends the process, the recording service with it. The take being
+     * recorded must not go with it: its file is closed first, then the error goes on to Android as before.
+     */
+    private fun saveRecordingOnCrash() {
+        val onward = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, error ->
+            try {
+                RecordingService.saveOnCrash()
+            } finally {
+                onward?.uncaughtException(thread, error)
+            }
         }
     }
 }

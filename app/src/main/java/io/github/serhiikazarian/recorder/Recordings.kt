@@ -469,6 +469,20 @@ object Recordings {
         }
     }
 
+    /**
+     * A recording whose recorder would not stop properly. Usually nothing was captured, but nothing is
+     * deleted on a guess: the file is looked at, published if it plays after all and removed only if it
+     * does not ([settle]). [onDone] hears whether it plays. Its note from the start stands until then.
+     */
+    fun salvage(context: Context, uri: Uri, onDone: (kept: Boolean) -> Unit) {
+        val app = context.applicationContext
+        appScope.launch {
+            val plays = look(app, uri) == FileState.PLAYABLE
+            settleUnfinished(app, uri, Step.RECORDING)
+            onDone(plays)
+        }
+    }
+
     /** The first half of [discard], for a file still being written: it is removed later, whatever happens. */
     fun noteDiscard(context: Context, uri: Uri) {
         if (!journal(context).set(uri.toString(), Step.DELETE)) Log.w(TAG, "Could not note $uri as discarded")
