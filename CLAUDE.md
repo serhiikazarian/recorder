@@ -22,9 +22,12 @@ column at the side. Every dialog is an `AppDialog` (rounded, follows the back sw
   player closes. Bottom fade above the button.
 - Recording pane: pulsing RECORDING/PAUSED label, big timer, edge-to-edge live waveform; discard (asks) left,
   stop (disc folds to square) centre, pause/resume right; under the waveform a latched "Too loud" light (tap clears)
-  and Mark (counts, also in the notification). Long-press record: 3-2-1 countdown veil, tap cancels.
+  and Mark (counts, also in the notification). Long-press record: 3-2-1 countdown veil, tap cancels. Double-tap
+  record: the first tap records at once, the quick second discards it and opens the timer dial; a timed recording
+  shows "Stops at" under the timer. Every recording stops and saves itself at 5 hours (paused time not counted).
   Overdub keeps the library on screen, its backing card locked and marked.
-- Dialogs: Microphone (Automatic or a wired/USB mic, Raw sound switch), Trim (waveform bar, two handles, red playhead dot, preview, Save/Cancel), Rename, Delete confirm,
+- Dialogs: Timer (an aluminium knob in a dark ring, stops 1, 2, 5 min and Other; at Other a minute scale, a turn an
+  hour, up to 5 h; Record/Cancel), Microphone (Automatic or a wired/USB mic, Raw sound switch), Trim (waveform bar, two handles, red playhead dot, preview, Save/Cancel), Rename, Delete confirm,
   Update (notes, download bar, install), screen-off setup guide (a row per setting), microphone permission.
   Snackbars for errors.
 - Outside: notification (Pause/Resume, Stop; static icon), home-screen widget (record/stop), launcher shortcut.
@@ -43,7 +46,7 @@ column at the side. Every dialog is an `AppDialog` (rounded, follows the back sw
   checks), `AudioInput` (chosen mic, raw sound), `Markers` (marked moments, app-private, by recording id), `RecorderApp` (startup, jobs that outlive screens), `MainActivity`/`MainViewModel` (wiring, screen state).
   `ui/`: `RecorderScreen` (panes, recording pane), `Controls` (record, pause, discard), `Library` (list, day labels,
   dialogs, "Bookmarks only" filter), `Arrival` (a new recording's drop and the day label's cover), `SelectionBar`,
-  `RecordingCard` (row, seek bar, menu), `SwipeToBookmark` (row swipe), `TrimDialog` (window, preview), `TrimBar`
+  `RecordingCard` (row, seek bar, menu), `SwipeToBookmark` (row swipe), `TrimDialog` (window, preview), `TimerDialog` (double-tap dial dialog), `TimerDial` (knob: state, turning, drawing), `TrimBar`
   (handles, dot, `DotTicks`, `PlayheadGlide`, drawing), `Dialogs`, `UpdateDialog`, `BackgroundSetup`, `Countdown`,
   `BackPreview`, `Waveform` (live waveform, clip light), `MicrophoneDialog`, `Transport` (skips, speed),
   `MarkButton`, `Theme` (colours), `Motion` (easing, `reduceMotion()`, red gloss).

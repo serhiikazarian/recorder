@@ -133,4 +133,15 @@
     <string name="action_speed">Швидкість %1$s</string>
     <string name="action_mark">Позначити</string>
     <string name="action_mark_count">Позначити · %1$d</string>
+
+    <string name="timer_title">Записати на</string>
+    <string name="timer_dial">Диск часу запису</string>
+    <string name="timer_unit_minutes">хв</string>
+    <string name="timer_unit_hours">год  хв</string>
+    <string name="timer_other">Інше</string>
+    <string name="timer_hint_presets">Покрутіть диск або торкніться часу</string>
+    <string name="timer_hint_other">Крутіть далі: до 5 годин</string>
+    <string name="timer_start">Записати</string>
+    <string name="recording_stops_at">Зупиниться на %1$s</string>
+    <string name="stopped_at_cap">Запис досяг 5 годин: зупинено й збережено</string>
 </resources>
