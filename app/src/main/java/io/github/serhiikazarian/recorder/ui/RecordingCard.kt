@@ -70,6 +70,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -207,25 +208,7 @@ internal fun RecordingCard(
     CardSurface(
         checked = checked,
         modifier = modifier,
-        interaction = Modifier
-            .semantics { if (selecting) selected = checked }
-            .combinedClickable(
-                interactionSource = presses,
-                indication = null,
-                enabled = !locked,
-                onClickLabel = when {
-                    selecting -> null
-                    playing -> stringResource(R.string.action_pause)
-                    else -> stringResource(R.string.action_play)
-                },
-                onLongClickLabel = stringResource(R.string.action_select),
-                role = if (selecting) Role.Checkbox else null,
-                onLongClick = {
-                    // Long-press on a card that is already selected leaves it selected.
-                    if (!checked) onToggleSelect()
-                },
-                onClick = { if (selecting) onToggleSelect() else actions.togglePlay(recording) },
-            ),
+        interaction = cardTaps(selection, playing, locked, presses, { actions.togglePlay(recording) }, onToggleSelect),
     ) {
         CardHeader(
             recording = recording,
@@ -242,6 +225,42 @@ internal fun RecordingCard(
         )
         PlaybackRow(recording, playback, visible = playback != null && !selecting, locked, actions)
     }
+}
+
+/**
+ * A card's taps: in selection mode a tap ticks it, otherwise it plays or pauses with a toggle's tick. A long press
+ * selects it; on a card already selected it leaves it selected.
+ */
+@Composable
+private fun cardTaps(
+    selection: Boolean?,
+    playing: Boolean,
+    locked: Boolean,
+    presses: MutableInteractionSource,
+    onPlay: () -> Unit,
+    onToggleSelect: () -> Unit,
+): Modifier {
+    val haptics = LocalHapticFeedback.current
+    val selecting = selection != null
+    return Modifier
+        .semantics { if (selecting) selected = selection == true }
+        .combinedClickable(
+            interactionSource = presses,
+            indication = null,
+            enabled = !locked,
+            onClickLabel = when {
+                selecting -> null
+                playing -> stringResource(R.string.action_pause)
+                else -> stringResource(R.string.action_play)
+            },
+            onLongClickLabel = stringResource(R.string.action_select),
+            role = if (selecting) Role.Checkbox else null,
+            onLongClick = { if (selection != true) onToggleSelect() },
+            onClick = {
+                if (!selecting) haptics.toggle(on = !playing)
+                if (selecting) onToggleSelect() else onPlay()
+            },
+        )
 }
 
 /** The seek bar for [playback], unfolding under the card while [visible] and folding away after. */

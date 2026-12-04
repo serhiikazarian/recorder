@@ -93,4 +93,13 @@ class TimedRecordingTest {
         assertEquals(1_000L, timeLeft(MAX_RECORDING_MS, MAX_RECORDING_MS - 1_000))
         assertEquals(0L, timeLeft(60_000, 61_000))
     }
+
+    @Test
+    fun theFiveHourLimitKnocksOnceUntilTheKnobIsTurnedBack() {
+        val limit = MAX_TIMED_MINUTES * DEGREES_PER_MINUTE
+        assertFalse(atFreeLimit(was = false, wanted = limit)) // reaching 5 hours is a minute's click
+        assertTrue(atFreeLimit(was = false, wanted = limit + 1f)) // pushing past it knocks
+        assertTrue(atFreeLimit(was = true, wanted = limit - 1f)) // a shaky finger stays on it
+        assertFalse(atFreeLimit(was = true, wanted = limit - DEGREES_PER_MINUTE - 0.1f)) // turned back: ready again
+    }
 }

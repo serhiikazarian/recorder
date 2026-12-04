@@ -50,7 +50,9 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -323,6 +325,7 @@ fun ShutterButton(
     val timedLabel = stringResource(R.string.action_record_timed)
     // Read when the swipe ends, so the gesture never restarts as the screen changes.
     val swipe = rememberUpdatedState(onSwipeUp)
+    val haptics = LocalHapticFeedback.current
     val ring = MaterialTheme.colorScheme.onSurface
     Box(
         Modifier
@@ -342,7 +345,10 @@ fun ShutterButton(
                 onLongClick = onLongClick,
                 onClick = onClick,
             )
-            .swipeUp(onSwipeUp != null, timedLabel) { swipe.value?.invoke() }
+            .swipeUp(onSwipeUp != null, timedLabel) {
+                haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
+                swipe.value?.invoke()
+            }
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
