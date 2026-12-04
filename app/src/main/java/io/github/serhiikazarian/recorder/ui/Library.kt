@@ -110,10 +110,13 @@ private val ROW_GAP = 10.dp
  * Extra space under each day label. With the row gap it is the label's safe zone: a dropping card
  * fades out across it on the way up, so it is gone before it reaches the label.
  */
-private val DAY_LABEL_GAP = 6.dp
+private val DAY_LABEL_GAP = 14.dp
+
+/** The top of the safe zone, right under the day label: solid background, where the mist below begins. */
+private val SAFE_ZONE_SOLID = 8.dp
 
 /**
- * How thick the mist over the safe zone is, from just under the day label (0) to the card's place (1):
+ * How thick the mist under the solid band is, from where the band ends (0) to the card's place (1):
  * solid at the top, clear at the bottom, on a smooth S-curve so there is no visible edge at either end.
  */
 private val SAFE_ZONE_MIST = listOf(
@@ -558,8 +561,8 @@ private fun rock() = keyframes {
 
 /**
  * Draws the card where its [drop] has reached: above its place, tilted, fading in on the way down.
- * While it moves, the safe zone above its row is a soft mist of the [background]: clear at the card's
- * place, thickening smoothly to solid just under the day label, where the card is cut off unseen. So
+ * While it moves, the safe zone above its row is a solid band of the [background] under the day label,
+ * then a soft mist: clear at the card's place, thickening smoothly into the band, where the card is cut off unseen. So
  * the card melts away as it rises toward the label and never covers it.
  */
 private fun Modifier.dropIn(drop: DropIn, background: Color): Modifier = drawWithContent {
@@ -572,9 +575,12 @@ private fun Modifier.dropIn(drop: DropIn, background: Color): Modifier = drawWit
     clipRect(-spill, -zone, size.width + spill, size.height + spill) {
         this@drawWithContent.drawContent()
     }
-    val mist = SAFE_ZONE_MIST.map { (at, thickness) -> at to background.copy(alpha = thickness) }.toTypedArray()
+    val solid = SAFE_ZONE_SOLID.toPx() / zone
+    val mist = SAFE_ZONE_MIST.map { (at, thickness) ->
+        solid + at * (1f - solid) to background.copy(alpha = thickness)
+    }
     drawRect(
-        brush = Brush.verticalGradient(*mist, startY = -zone, endY = 0f),
+        brush = Brush.verticalGradient(*mist.toTypedArray(), startY = -zone, endY = 0f),
         topLeft = Offset(-spill, -zone),
         size = Size(size.width + 2 * spill, zone),
     )
