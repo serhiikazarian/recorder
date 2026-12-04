@@ -30,6 +30,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
@@ -157,11 +158,15 @@ private fun MicChoice(label: String, selected: Boolean, onClick: () -> Unit) {
 
 @Composable
 private fun WavSwitch(on: Boolean, onChange: (Boolean) -> Unit) {
+    val haptics = LocalHapticFeedback.current
     Row(
         Modifier
             .fillMaxWidth()
             .padding(vertical = WavRowPadding)
-            .toggleable(value = on, onValueChange = onChange, role = Role.Switch),
+            .toggleable(value = on, role = Role.Switch) {
+                haptics.toggle(on = it)
+                onChange(it)
+            },
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(

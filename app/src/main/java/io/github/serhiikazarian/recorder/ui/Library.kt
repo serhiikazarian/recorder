@@ -473,7 +473,7 @@ private fun MusicModeItem() {
     var on by remember { mutableStateOf(AudioInput.music(context)) }
     MenuItem(R.string.music_mode, R.drawable.ic_music, lit = on) {
         on = !on
-        haptics.performHapticFeedback(if (on) HapticFeedbackType.ToggleOn else HapticFeedbackType.ToggleOff)
+        haptics.toggle(on)
         AudioInput.setMusic(context, on)
     }
 }

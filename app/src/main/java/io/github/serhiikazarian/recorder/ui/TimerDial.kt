@@ -142,6 +142,15 @@ private const val WIND_DAMPING = 0.6f
 /** How briskly the opening swing goes. */
 private const val WIND_STIFFNESS = 110f
 
+/** How fast the knob is knocked on past 5 hours when a finger pushes it there, in degrees a second: a tiny bounce. */
+private const val LIMIT_KICK = 70f
+
+/** How springy the knob comes back from that knock (1 = no bounce). */
+private const val LIMIT_DAMPING = 0.45f
+
+/** How briskly it comes back. */
+private const val LIMIT_STIFFNESS = 700f
+
 /** How fast the ring's words change between the quick choices and the minute scale. */
 private const val SCALE_SWAP_MS = 320
 
@@ -179,6 +188,9 @@ class TimerDialState(
     /** Where a finger has turned the knob to; the knob follows. */
     private var target = angle.value
 
+    /** The finger is pushing the free timer on its 5-hour limit. */
+    private var atLimit = false
+
     /** The chosen time, in minutes; null while the pointer is at Other and not yet let go. */
     val minutes: Int? get() = when {
         free -> otherMinutes
@@ -195,21 +207,30 @@ class TimerDialState(
     }
 
     /**
-     * A finger turned the knob by [degrees]; one [tick] for each stop or minute it clicks to. Among the quick
-     * choices the knob sits in its stop, only leans after the finger, and clicks over to the next; the free timer
-     * follows the finger.
+     * A finger turned the knob by [degrees]; one tick for each stop or minute it clicks to. Among the quick choices
+     * the knob sits in its stop, only leans after the finger, and clicks over to the next; the free timer follows the
+     * finger, and pushed on 5 hours it knocks once, a touch past and back.
      */
-    suspend fun turn(degrees: Float, tick: () -> Unit) {
+    suspend fun turn(degrees: Float, feel: DialFeel) {
         if (free) {
+            val pushed = atFreeLimit(atLimit, target + degrees)
+            val knock = pushed && !atLimit
+            atLimit = pushed
             target = freeAngle(target + degrees)
             val now = heldMinute(otherMinutes, target)
-            if (now != otherMinutes) tick()
+            if (now != otherMinutes) feel.tick()
             otherMinutes = now
-            angle.snapTo(target)
+            if (knock) feel.limit()
+            when {
+                knock && feel.bounce ->
+                    angle.animateTo(target, spring(LIMIT_DAMPING, LIMIT_STIFFNESS), initialVelocity = LIMIT_KICK)
+                // Pushing on, the knob stays put and the knock plays out.
+                !pushed || knock -> angle.snapTo(target)
+            }
         } else {
             target = presetAngle(target + degrees)
             val now = heldStop(stop, target)
-            if (now != stop) tick()
+            if (now != stop) feel.tick()
             stop = now
             val leaning = DIAL_STOPS[stop] + (target - DIAL_STOPS[stop]) * LEAN
             angle.animateTo(leaning, spring(SETTLE_DAMPING, SETTLE_STIFFNESS))
@@ -234,10 +255,14 @@ class TimerDialState(
 
     /** The finger came down: the turn counts from the knob's stop, or, as a free timer, from where it is caught. */
     suspend fun hold() {
+        atLimit = false
         if (free) angle.stop()
         target = if (free) angle.value else restingAngle()
     }
 }
+
+/** What a turn of the dial feels like: a [tick] per stop or minute, a firmer [limit] at 5 hours, and its [bounce]. */
+class DialFeel(val tick: () -> Unit, val limit: () -> Unit, val bounce: Boolean)
 
 /** A dial at 5 minutes, or, given [otherMinutes], already turned to Other and set to that. */
 @Composable
@@ -262,11 +287,16 @@ fun TimerDial(dial: TimerDialState, width: Dp, clear: Dp, modifier: Modifier = M
     val still = reduceMotion() || LocalInspectionMode.current
     LaunchedEffect(dial) { if (!still) dial.windIn() }
     val ticks = remember { DialTicks() }
-    val tick = remember(haptics, dial) {
-        {
-            val type = if (dial.free) HapticFeedbackType.SegmentFrequentTick else HapticFeedbackType.SegmentTick
-            if (ticks.due(SystemClock.uptimeMillis())) haptics.performHapticFeedback(type)
-        }
+    val feel = remember(haptics, dial, still) {
+        DialFeel(
+            tick = {
+                val type = if (dial.free) HapticFeedbackType.SegmentFrequentTick else HapticFeedbackType.SegmentTick
+                if (ticks.due(SystemClock.uptimeMillis())) haptics.performHapticFeedback(type)
+            },
+            // Firmer than a minute's click: the dial gives no further.
+            limit = { haptics.performHapticFeedback(HapticFeedbackType.Reject) },
+            bounce = !still,
+        )
     }
     val scale by animateFloatAsState(
         if (dial.free) 1f else 0f,
@@ -285,7 +315,7 @@ fun TimerDial(dial: TimerDialState, width: Dp, clear: Dp, modifier: Modifier = M
                 contentDescription = label
                 stateDescription = "${readout.big} ${readout.unit}"
             }
-            .dialGestures(dial, scope, tick),
+            .dialGestures(dial, scope, feel),
         contentAlignment = Alignment.BottomCenter,
     ) {
         val ink = DialInk(MaterialTheme.colorScheme.onSurface, MaterialTheme.colorScheme.outline)
@@ -298,7 +328,7 @@ fun TimerDial(dial: TimerDialState, width: Dp, clear: Dp, modifier: Modifier = M
 }
 
 /** Turning with a finger anywhere on the dial; a tap on the ring turns it to the choice there. */
-private fun Modifier.dialGestures(dial: TimerDialState, scope: CoroutineScope, tick: () -> Unit): Modifier = this
+private fun Modifier.dialGestures(dial: TimerDialState, scope: CoroutineScope, feel: DialFeel): Modifier = this
     .pointerInput(dial) {
         val hub = Offset(size.width / 2f, size.height.toFloat())
         val knob = size.height * KNOB
@@ -316,7 +346,7 @@ private fun Modifier.dialGestures(dial: TimerDialState, scope: CoroutineScope, t
             val now = dialAngle(d.x, d.y)
             val degrees = calmTurn(dialTurn(last, now), hypot(d.x, d.y) / knob)
             last = now
-            scope.launch { dial.turn(degrees, tick) }
+            scope.launch { dial.turn(degrees, feel) }
         }
     }
     .pointerInput(dial) {
@@ -325,7 +355,7 @@ private fun Modifier.dialGestures(dial: TimerDialState, scope: CoroutineScope, t
             val d = at - hub
             if (dial.free || hypot(d.x, d.y) < size.height * KNOB) return@detectTapGestures
             val index = nearestStop(dialAngle(d.x, d.y))
-            if (index != dial.stop) tick()
+            if (index != dial.stop) feel.tick()
             scope.launch { dial.settle(index) }
         }
     }

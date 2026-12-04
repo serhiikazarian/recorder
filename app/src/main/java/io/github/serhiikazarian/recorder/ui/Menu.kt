@@ -25,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.changedToUp
@@ -119,6 +120,10 @@ private fun Modifier.menuTouch(touch: MenuTouch, scroll: ScrollState): Modifier 
         }
     }
 }
+
+/** A switch's tick: [on] for the firmer turning-on feel, off for the softer one. */
+internal fun HapticFeedback.toggle(on: Boolean) =
+    performHapticFeedback(if (on) HapticFeedbackType.ToggleOn else HapticFeedbackType.ToggleOff)
 
 /**
  * A menu item with its icon. [checked] makes it an on/off switch with a tick while on; [lit] makes it one that

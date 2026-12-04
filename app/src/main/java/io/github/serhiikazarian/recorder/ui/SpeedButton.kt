@@ -24,6 +24,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -63,6 +65,7 @@ private val SpeedOutline = 1.dp
 @Composable
 internal fun SpeedButton(speed: Float, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val still = reduceMotion()
+    val haptics = LocalHapticFeedback.current
     val description = stringResource(R.string.action_speed, formatSpeed(speed))
     Box(
         modifier = modifier
@@ -70,7 +73,10 @@ internal fun SpeedButton(speed: Float, onClick: () -> Unit, modifier: Modifier =
             .defaultMinSize(minWidth = SpeedMinWidth)
             .clip(CircleShape)
             .border(SpeedOutline, MaterialTheme.colorScheme.outline, CircleShape)
-            .clickable(role = Role.Button, onClick = onClick)
+            .clickable(role = Role.Button) {
+                haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                onClick()
+            }
             .semantics { contentDescription = description }
             .padding(horizontal = SpeedPadding),
         contentAlignment = Alignment.Center,
