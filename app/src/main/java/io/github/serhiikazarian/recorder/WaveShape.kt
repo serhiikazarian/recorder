@@ -13,7 +13,7 @@ import kotlin.math.pow
 /** How much a bar's height leans on its neighbours: 0 is the plain level, 0.25 was still too smooth (1.98). */
 private const val LEGATO = 0.1f
 
-/** How much deeper than measured a dip below the loudest bar nearby counts; the phone leaves only shallow ones. */
+/** How much deeper than measured a dip below the loudest bar nearby counts as a pause; the phone's are shallow. */
 private const val DIP_DEPTH = 3f
 
 /** How many bars each way count as nearby for that loudest bar (about half a second). */
@@ -64,12 +64,14 @@ fun waveShape(levels: FloatArray): WaveShape {
 }
 
 /**
- * How hot each bar is: its loudness, with dips deepened, times how unbroken the sound around it is. Ordinary talk,
- * with its pauses, stays plain; the colour climbs only while loud sound holds, and falls away to both sides.
+ * How hot each bar is: the loudest level near it, times how unbroken the sound around it is. Both change gently
+ * from bar to bar, so a single quieter bar among hot ones only cools the colour around it and never stands plain
+ * between them (2.00 judged each bar by its own level too, and left white ones between red). Ordinary talk, with
+ * its pauses, stays plain; the colour climbs only while loud sound holds, and falls away to both sides.
  */
 private fun heats(levels: FloatArray): FloatArray {
     val last = levels.size - 1
-    val own = FloatArray(levels.size)
+    val loud = FloatArray(levels.size)
     val hold = FloatArray(levels.size)
     for (i in levels.indices) {
         var near = 0f
@@ -77,13 +79,12 @@ private fun heats(levels: FloatArray): FloatArray {
             near = max(near, levels[j])
         }
         val deepened = (near - DIP_DEPTH * (near - levels[i])).coerceIn(0f, 1f)
-        own[i] = deepened.pow(LOUD_CURVE)
+        loud[i] = near.pow(LOUD_CURVE)
         hold[i] = if (near > 0f) (deepened / near).pow(LOUD_CURVE) else 0f
     }
-    soften(own, LEGATO, LEGATO)
     soften(hold, HOLD_PAST, HOLD_AHEAD)
     return FloatArray(levels.size) {
-        val held = own[it] * (SHORT_SHARE + (1 - SHORT_SHARE) * hold[it].pow(HOLD_CURVE))
+        val held = loud[it] * (SHORT_SHARE + (1 - SHORT_SHARE) * hold[it].pow(HOLD_CURVE))
         FULL_HEAT * ((held - WARM_HOLD) / (RED_HOLD - WARM_HOLD)).coerceIn(0f, 1f)
     }
 }

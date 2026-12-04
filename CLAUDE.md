@@ -132,8 +132,9 @@ column at the side. Every dialog is an `AppDialog` (rounded, follows the back sw
   test dependencies after.
 - The phone pins ordinary close speech at the ceiling: `maxAmplitude` reads full scale for most levels (1.94 drew a
   red wall). The live waveform must not colour a bar by its peak alone; `WaveShape` weighs how long loud sound
-  holds, and `WaveShapeTest` keeps Serj's own talk almost white. Heights stay the plain level: he wants that range
-  (1.97-1.98 smoothed them into hills, which he took back).
+  holds, and `WaveShapeTest` keeps Serj's own talk almost white. The colour changes gently from bar to bar: judged
+  by each bar's own level it left white bars between red ones (2.00). Heights stay the plain level: he wants that
+  range (1.97-1.98 smoothed them into hills, which he took back).
 - Online only for the update check, and only when tapped.
 - Outside the app, nothing animates: the notification has a static icon (ColorOS ignores timers and animation; paused
   shows the time), and the widget records via `PendingIntent.getForegroundService`, so the launcher plays none. The

@@ -65,6 +65,21 @@ class WaveShapeTest {
     }
 
     @Test
+    fun aQuieterBarBetweenHotOnesIsNeverLeftPlain() {
+        val at = quiet.size + 30
+        for (dip in listOf(0.95f, 0.9f, 0.8f, 0.5f)) {
+            val heats = waveShape(quiet + FloatArray(30) { 1f } + dip + FloatArray(30) { 1f } + quiet).heats
+            assertTrue(heats[at] > 0.5f)
+            // No bar is more than one colour step cooler than the cooler of its two neighbours.
+            for (i in 1 until heats.size - 1) {
+                assertTrue(heats[i] >= minOf(heats[i - 1], heats[i + 1]) - 1f)
+            }
+            // Between red bars, a bar a little quieter is still orange at least.
+            if (dip == 0.9f) assertTrue(heats[at] > 2f)
+        }
+    }
+
+    @Test
     fun aBarIsHottestAtItsTipsAndOneStepCoolerAtItsHeart() {
         assertEquals(1f, heatAt(1f, 1f), 0f) // yellow tips
         assertEquals(0f, heatAt(1f, 0f), 0f) // over a plain heart
