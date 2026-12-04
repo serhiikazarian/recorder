@@ -55,6 +55,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -147,6 +148,9 @@ private val TitleFade = 32.dp
  * The room around a menu item's text. A one-line item keeps its 48 dp height; one that wraps to two
  * lines gets the same space above and below, instead of touching its neighbours.
  */
+/** How big a marker's dot is on the seek bar. */
+private val MarkerTick = 8.dp
+
 private val MenuItemPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp)
 
 /** How fast the play disc turns red and back. */
@@ -592,7 +596,9 @@ private fun SeekRow(playback: PlaybackUi, enabled: Boolean, actions: RecorderAct
             track = { state ->
                 SliderDefaults.Track(
                     sliderState = state,
-                    modifier = Modifier.height(6.dp),
+                    modifier = Modifier
+                        .height(6.dp)
+                        .markerTicks(playback.markers, duration),
                     colors = colors,
                     drawStopIndicator = null,
                     thumbTrackGapSize = 0.dp,
@@ -608,6 +614,16 @@ private fun SeekRow(playback: PlaybackUi, enabled: Boolean, actions: RecorderAct
             if (enabled) Transport(playback.speed, actions)
             TimeLabel(playback.durationMs)
         }
+    }
+}
+
+/** The recording's markers as yellow dots on the seek bar's track, so a marked moment is easy to drag to. */
+private fun Modifier.markerTicks(markers: List<Long>, durationMs: Float): Modifier = drawWithContent {
+    drawContent()
+    val radius = MarkerTick.toPx() / 2
+    markers.forEach { ms ->
+        val x = (ms / durationMs).coerceIn(0f, 1f) * size.width
+        drawCircle(BookmarkYellow, radius, Offset(x, size.height / 2))
     }
 }
 

@@ -130,7 +130,7 @@ class MainViewModel(private val app: Application) : AndroidViewModel(app) {
                 Waveforms.forget(app, recording.id)
                 Recordings.trim(app, recording.uri, startMs, endMs).also { Waveforms.forget(app, recording.id) }
             }
-            if (!ok) Recorder.notify(app, R.string.error_trim)
+            if (ok) Markers.trimmed(app, recording.id, startMs, endMs) else Recorder.notify(app, R.string.error_trim)
             refresh()
         }
     }

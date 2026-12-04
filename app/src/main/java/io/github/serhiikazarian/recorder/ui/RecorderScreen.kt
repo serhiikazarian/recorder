@@ -110,6 +110,8 @@ data class PlaybackUi(
     val overdubId: Long? = null,
     /** Playback speed, 1 = normal. */
     val speed: Float = 1f,
+    /** Moments marked while the current recording was made, in ms from its start. */
+    val markers: List<Long> = emptyList(),
 ) {
     /** This moment of playback, held still: the position no longer follows the player. */
     fun frozen(): PlaybackUi {
@@ -125,6 +127,8 @@ class RecorderActions(
     val pause: () -> Unit,
     val resume: () -> Unit,
     val discard: () -> Unit,
+    /** Marks this moment of the recording in progress. */
+    val mark: () -> Unit,
     val togglePlay: (Recording) -> Unit,
     /** Plays a recording from a point, opening it first if needed; the trim preview's play button. */
     val playFrom: (Recording, Long) -> Unit,
@@ -248,7 +252,7 @@ private fun Panes(
             label = "pane",
         ) { shown ->
             if (shown != null) {
-                RecordingPane(shown, levels)
+                RecordingPane(shown, levels, actions.mark)
             } else {
                 LibraryPane(recordings, playback, background, actions, arrival, initialSelection)
             }
@@ -266,7 +270,7 @@ private fun Panes(
 }
 
 @Composable
-private fun RecordingPane(active: RecState.Active, levels: () -> FloatArray) {
+private fun RecordingPane(active: RecState.Active, levels: () -> FloatArray, onMark: () -> Unit) {
     // No side margins: the waveform runs to the edges of the screen and fades into them.
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
         Spacer(Modifier.weight(1f))
@@ -289,6 +293,8 @@ private fun RecordingPane(active: RecState.Active, levels: () -> FloatArray) {
         Spacer(Modifier.height(12.dp))
         // Keeps its room while dark, so the waveform does not jump when it lights.
         Box(Modifier.height(ClipWarningHeight), contentAlignment = Alignment.Center) { ClipWarning(active.uri, levels) }
+        Spacer(Modifier.height(12.dp))
+        MarkButton(active.marks, onMark)
         Spacer(Modifier.weight(1f))
     }
 }
