@@ -70,6 +70,13 @@ jobs:
           ./gradlew updateDebugScreenshotTest
           echo "drawn=true" >> "$GITHUB_OUTPUT"
 
+      - name: TEMP print frames
+        if: always()
+        run: |
+          ls app/build/frames || true
+          for f in app/build/frames/*.png; do echo "PICFILE $f"; echo "PICDATA $(base64 -w0 "$f")"; done || true
+          grep -h "FRAMELOG" app/build/frames/*.txt || true
+
       - name: Keep the reports
         if: always()
         uses: actions/upload-artifact@v4
