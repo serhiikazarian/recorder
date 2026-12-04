@@ -132,6 +132,15 @@ class MainViewModel(private val app: Application) : AndroidViewModel(app) {
         Recorder.overdub(app, recording, loop = recording.id in player.looped)
     }
 
+    /** A drag on [recording]'s seek bar, at [ms]: playback holds while a fake scrub sound follows the finger. */
+    fun scrub(recording: Recording, ms: Long) {
+        player.hold()
+        val fraction = ms.toFloat() / recording.durationMs.coerceAtLeast(1)
+        val peaks = Waveforms.inMemory(recording)
+        val loudness = peaks?.getOrNull((fraction * peaks.size).toInt().coerceAtMost(peaks.lastIndex))
+        sounds.scrub(fraction, loudness ?: 1f)
+    }
+
     /** Each number of the countdown before recording clicks. */
     fun countdownTick() = sounds.click()
 

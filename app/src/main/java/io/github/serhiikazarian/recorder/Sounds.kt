@@ -4,9 +4,23 @@ import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioManager
 import android.media.SoundPool
+import android.os.SystemClock
+import kotlin.math.abs
 
 /** How loud the interface sounds play, against the phone's system volume. */
 private const val VOLUME = 0.3f
+
+/** The least time between two scrub grains, about their length, so a fast drag does not pile them up. */
+private const val SCRUB_GAP_MS = 35L
+
+/** How much a scrub grain's pitch rises per whole seek bar dragged across in a second: half an octave. */
+private const val SCRUB_PITCH_RISE = 0.5f
+
+/** The highest a scrub grain goes, an octave up; also the most SoundPool allows. */
+private const val SCRUB_PITCH_MAX = 2f
+
+/** How loud a scrub grain over silence is, against one over the loudest part. */
+private const val SCRUB_QUIET_LEVEL = 0.35f
 
 /**
  * The app's few interface sounds: short, quiet, and kept in memory so they play at once.
@@ -32,16 +46,37 @@ class Sounds(context: Context) {
     /** A dry wooden tick, 70 ms long (res/raw/click.ogg, made from a few fast-fading tones). */
     private val click = pool.load(context, R.raw.click, 1)
 
+    /** A grain of tape noise, 40 ms long (res/raw/scrub.ogg, made from band-passed pink noise). */
+    private val scrub = pool.load(context, R.raw.scrub, 1)
+    private var scrubbedAt = 0L
+    private var scrubbedTo = 0f
+
     /** Played as deleted recordings leave the list. */
     fun whoosh() = play(whoosh)
 
     /** Played with each number of the 3, 2, 1 countdown; over well before recording starts. */
     fun click() = play(click)
 
-    private fun play(sound: Int) {
+    /**
+     * A fake tape scrub while the seek bar is dragged to [fraction] of a recording: a grain of noise,
+     * louder where the recording is ([loudness] 0 to 1) and higher the faster the finger moves.
+     * Cheap enough to keep the drag smooth, unlike moving the real player.
+     */
+    fun scrub(fraction: Float, loudness: Float) {
+        val now = SystemClock.uptimeMillis()
+        val since = now - scrubbedAt
+        if (since < SCRUB_GAP_MS) return
+        val barsPerSecond = abs(fraction - scrubbedTo) * 1000f / since
+        scrubbedAt = now
+        scrubbedTo = fraction
+        val level = SCRUB_QUIET_LEVEL + (1 - SCRUB_QUIET_LEVEL) * loudness.coerceIn(0f, 1f)
+        play(scrub, VOLUME * level, (1 + barsPerSecond * SCRUB_PITCH_RISE).coerceAtMost(SCRUB_PITCH_MAX))
+    }
+
+    private fun play(sound: Int, volume: Float = VOLUME, rate: Float = 1f) {
         if (audioManager.ringerMode != AudioManager.RINGER_MODE_NORMAL) return
         if (Recorder.state.value is RecState.Active) return
-        pool.play(sound, VOLUME, VOLUME, 1, 0, 1f)
+        pool.play(sound, volume, volume, 1, 0, rate)
     }
 
     fun release() = pool.release()

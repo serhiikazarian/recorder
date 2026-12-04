@@ -122,7 +122,7 @@ class MainActivity : ComponentActivity() {
             togglePlay = player::toggle,
             playFrom = player::playFrom,
             seek = player::seekTo,
-            scrub = player::scrub,
+            scrub = viewModel::scrub,
             stopAt = player::stopAt,
             toggleLoop = player::toggleLoop,
             overdub = ::overdub,

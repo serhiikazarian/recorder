@@ -176,7 +176,9 @@ internal fun RecordingCard(
                 fadeIn(tween(SEEK_ROW_MS, delayMillis = SEEK_ROW_FADE_DELAY_MS)),
             exit = shrinkVertically(tween(SEEK_ROW_MS, easing = EaseOutSoft)) + fadeOut(tween(SEEK_ROW_FADE_OUT_MS)),
         ) {
-            SeekRow(playback ?: PlaybackUi(), enabled = !locked, onSeek = actions.seek, onScrub = actions.scrub)
+            SeekRow(playback ?: PlaybackUi(), enabled = !locked, onSeek = actions.seek) {
+                actions.scrub(recording, it)
+            }
         }
     }
 }
@@ -446,7 +448,7 @@ private fun CardMenu(
     }
 }
 
-/** The seek bar and times under the current recording; dragging it sounds the recording under the finger. */
+/** The seek bar and times under the current recording; dragging it plays a scrub sound. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SeekRow(playback: PlaybackUi, enabled: Boolean, onSeek: (Long) -> Unit, onScrub: (Long) -> Unit) {

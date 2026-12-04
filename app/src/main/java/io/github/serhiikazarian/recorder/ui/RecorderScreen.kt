@@ -216,8 +216,8 @@ class RecorderActions(
     /** Plays a recording from a point, opening it first if needed; the trim preview's play button. */
     val playFrom: (Recording, Long) -> Unit,
     val seek: (Long) -> Unit,
-    /** Sounds the recording at a point while its seek bar is dragged; [seek] on letting go ends it. */
-    val scrub: (Long) -> Unit,
+    /** A drag on a recording's seek bar, at a point; [seek] on letting go ends it. */
+    val scrub: (Recording, Long) -> Unit,
     /** Makes playback pause by itself at a point (the trim's end handle); null plays on. */
     val stopAt: (Long?) -> Unit,
     val toggleLoop: (Recording) -> Unit,
