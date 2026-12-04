@@ -27,7 +27,7 @@ column at the side. Every dialog is an `AppDialog` (rounded, follows the back sw
   record: the first tap records at once, the quick second discards it and opens the timer dial; a timed recording
   shows "Stops at" under the timer. Every recording stops and saves itself at 5 hours (paused time not counted).
   Overdub keeps the library on screen, its backing card locked and marked.
-- Dialogs: Timer (an aluminium knob in a dark ring, stops 1, 2, 5 min and Other; at Other a minute scale, a turn an
+- Dialogs: Timer (a plain black knob, white pointer line, stops 1, 3, 5, 15, 30, 55 min and Other; at Other (from 1 h) a minute scale, a turn an
   hour, up to 5 h; Record/Cancel), Microphone (Automatic or a wired/USB mic, Raw sound switch), Trim (waveform bar, two handles, red playhead dot, preview, Save/Cancel), Rename, Delete confirm,
   Update (notes, download bar, install), screen-off setup guide (a row per setting), microphone permission.
   Snackbars for errors.

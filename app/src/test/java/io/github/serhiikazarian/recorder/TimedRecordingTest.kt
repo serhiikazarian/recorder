@@ -25,9 +25,10 @@ class TimedRecordingTest {
 
     @Test
     fun theKnobRestsOnTheNearestStop() {
-        assertEquals(0, nearestStop(-150f))
-        assertEquals(1, nearestStop(-50f))
-        assertEquals(2, nearestStop(10f))
+        assertEquals(0, nearestStop(-170f))
+        assertEquals(1, nearestStop(-110f))
+        assertEquals(3, nearestStop(10f))
+        assertEquals(5, nearestStop(90f))
         assertEquals(OTHER_STOP, nearestStop(140f))
     }
 
@@ -39,8 +40,14 @@ class TimedRecordingTest {
     }
 
     @Test
-    fun theFreeTimerStartsAtTheOtherStopWithoutMoving() {
-        assertEquals(DIAL_STOPS[OTHER_STOP], OTHER_START_MINUTES * DEGREES_PER_MINUTE, 0f)
+    fun everyQuickChoiceHasItsStopAndOtherComesLast() {
+        assertEquals(PRESET_MINUTES.size + 1, DIAL_STOPS.size)
+        assertEquals(PRESET_MINUTES.size, OTHER_STOP)
+    }
+
+    @Test
+    fun theFreeTimerStartsAtAnHourWithThePointerAtTwelve() {
+        assertEquals(360f, OTHER_START_MINUTES * DEGREES_PER_MINUTE, 0f)
     }
 
     @Test

@@ -11,10 +11,10 @@ const val MAX_RECORDING_MS = 5 * 60 * 60 * 1000L
 const val MAX_TIMED_MINUTES = (MAX_RECORDING_MS / 60_000).toInt()
 
 /** The dial's quick choices, in minutes; "Other" follows them. */
-val PRESET_MINUTES = intArrayOf(1, 2, 5)
+val PRESET_MINUTES = intArrayOf(1, 3, 5, 15, 30, 55)
 
-/** Where the dial stops for 1, 2, 5 minutes and Other, in degrees clockwise from 12 o'clock. */
-val DIAL_STOPS = floatArrayOf(-120f, -40f, 40f, 120f)
+/** Where the dial stops for 1, 3, 5, 15, 30, 55 minutes and Other, in degrees clockwise from 12 o'clock. */
+val DIAL_STOPS = floatArrayOf(-150f, -100f, -50f, 0f, 50f, 100f, 150f)
 
 /** The stop that turns the dial into a free timer. */
 val OTHER_STOP = DIAL_STOPS.lastIndex
@@ -22,8 +22,8 @@ val OTHER_STOP = DIAL_STOPS.lastIndex
 /** Turning the free timer one full round adds an hour: six degrees a minute, like a clock's minute hand. */
 const val DEGREES_PER_MINUTE = 6f
 
-/** Where the free timer starts, in minutes: 20, which sits right at the Other stop, so the knob need not move. */
-const val OTHER_START_MINUTES = 20
+/** Where the free timer starts, in minutes: an hour, the first round time past 55; the knob swings on to 12. */
+const val OTHER_START_MINUTES = 60
 
 /** How far the preset dial gives past its first and last stop before it holds. */
 private const val STOP_OVERRUN = 24f
