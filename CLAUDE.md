@@ -64,7 +64,9 @@ column at the side. Every dialog is an `AppDialog` (rounded, follows the back sw
   main, the release link. Never poll, dump a log or build output, re-run a passed Check or re-read a file just edited;
   if the error lines are not enough, `grep -m20` the job log (`gh api .../actions/jobs/{id}/logs`).
 - `--take` applies a style failure's ktlint fix. A changed screen fails the pictures check: a refactor must leave the
-  pictures unchanged; for a meant change, `--take` saves the fresh ones after Serj's yes. View one only if he needs to.
+  pictures unchanged. A meant screen change ships in one run: put `[new pictures]` in the pushed commit's message, the
+  Check draws them afresh instead of comparing; after the release, `--take` saves them, look them over, commit them
+  (not a new version). An unexpected screen among them is a bug: fix it in the next version.
 - No pull requests, no force-push: push straight to `main` (a failed Check publishes nothing); a work branch's Check
   first only for a refactor or a build/CI change. Never push the same commit to a branch and main.
   Every change Serj should get, a follow-up fix or a `git revert` included, is a new version (a docs or CI-only change
