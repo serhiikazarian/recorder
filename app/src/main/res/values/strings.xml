@@ -118,6 +118,8 @@
     <string name="mic_automatic">Automatic</string>
     <string name="mic_wired">Wired microphone</string>
     <string name="mic_usb">USB microphone</string>
+    <string name="music_mode">Music mode</string>
+    <string name="music_refused">This phone didn’t allow music mode just now, so this take records as usual.</string>
     <string name="mic_none">Plug in a wired or USB microphone.</string>
     <string name="mic_unplugged">The microphone you chose isn’t plugged in. Until it is, Recorder uses the automatic one.</string>
     <string name="mic_next_recording">Changes apply from the next recording.</string>

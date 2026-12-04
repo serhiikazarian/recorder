@@ -6,18 +6,27 @@ import android.net.Uri
 import android.os.SystemClock
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
 import com.android.tools.screenshot.PreviewTest
 import io.github.serhiikazarian.recorder.ui.BackgroundActions
 import io.github.serhiikazarian.recorder.ui.BackgroundSetupDialog
 import io.github.serhiikazarian.recorder.ui.LocalClock
+import io.github.serhiikazarian.recorder.ui.MenuItem
 import io.github.serhiikazarian.recorder.ui.MicrophoneActions
 import io.github.serhiikazarian.recorder.ui.MicrophoneDialog
 import io.github.serhiikazarian.recorder.ui.MicrophoneUi
@@ -259,6 +268,27 @@ fun TimerDialOtherLight() {
 @PhoneDark
 @Composable
 fun RecordingTimed() = Screen(state = active(42_300, paused = false).copy(limitMs = 120_000))
+
+/** ⋮ with Music mode on, glowing; the items drawn as the menu draws them, without the popup. */
+@PreviewTest
+@PhoneDark
+@Composable
+fun MenuMusicOn() {
+    Screen()
+    RecorderTheme {
+        Box(Modifier.fillMaxSize().padding(top = 72.dp, end = 12.dp), contentAlignment = Alignment.TopEnd) {
+            Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                Column(Modifier.width(IntrinsicSize.Max).padding(vertical = 8.dp)) {
+                    MenuItem(R.string.background_title, R.drawable.ic_battery) {}
+                    MenuItem(R.string.mic_title, R.drawable.ic_mic) {}
+                    MenuItem(R.string.music_mode, R.drawable.ic_music, lit = true) {}
+                    MenuItem(R.string.action_bookmarked_only, R.drawable.ic_bookmark_menu, checked = false) {}
+                    MenuItem(R.string.action_updates, R.drawable.ic_update) {}
+                }
+            }
+        }
+    }
+}
 
 /** ⋮ > Microphone with a USB microphone plugged in and chosen. */
 @PreviewTest

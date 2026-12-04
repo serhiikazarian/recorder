@@ -14,7 +14,8 @@ Version: `versionName` in `app/build.gradle.kts`.
 ## Screens and journey
 One screen (`RecorderScreen`), the round record button fixed at the bottom; turned sideways the controls stand in a
 column at the side. Every dialog is an `AppDialog` (rounded, follows the back swipe); the timer alone is a bottom sheet.
-- Library pane: title "Recorder" + ⋮ (Record with the screen off, Microphone, Bookmarks only, Check for updates: always last);
+- Library pane: title "Recorder" + ⋮ (Record with the screen off, Microphone, Music mode (glows red while on), Bookmarks only, Check for updates: always
+  last; a finger dragged through any ⋮ menu ticks on each item);
   background banner while setup is needed; day labels (Today, Yesterday, 2 December) over cards. Card: play disc
   (red when current), name (+ yellow bookmark, loop sign), length, ⋮ (Loop, Overdub, Trim, Rename, Copy, Share,
   Delete). Current card unfolds a seek bar with scrub sound, times and a speed pill (outlined, no lower than the times)
@@ -45,12 +46,12 @@ column at the side. Every dialog is an `AppDialog` (rounded, follows the back sw
   rename, copy, delete, trim; bookmark = `IS_FAVORITE`), `Recovery` (crash rules, pure: per-file `Journal`, `settle`,
   `trimInSteps`; `RecoveryTest` injects failures), `Peaks`/`Waveforms`, `Updater`, `Sounds` (UI sounds;
   `ScrubGrains` paces the scrub), `RecorderWidget`, `Format` (times, names), `BackgroundSetup` (battery and background
-  checks), `AudioInput` (chosen mic), `RecorderApp` (startup, jobs that outlive screens), `MainActivity`/`MainViewModel` (wiring, screen state).
+  checks), `AudioInput` (chosen mic, music mode), `RecorderApp` (startup, jobs that outlive screens), `MainActivity`/`MainViewModel` (wiring, screen state).
   `ui/`: `RecorderScreen` (panes, recording pane), `Controls` (record, pause, discard; swipe up for the timer), `Library` (list, day labels,
   dialogs, "Bookmarks only" filter), `Arrival` (a new recording's drop and the day label's cover), `SelectionBar`,
   `RecordingCard` (row, seek bar, menu), `SwipeToBookmark` (row swipe), `TrimDialog` (window, preview), `TimerDialog` (the timer's sheet and panel), `TimerDial` (half-dome knob: state, click-stops, drawing; its maths in `TimedRecording`), `TrimBar`
   (handles, dot, `DotTicks`, `PlayheadGlide`, drawing), `Dialogs`, `UpdateDialog`, `BackgroundSetup`, `Countdown`,
-  `BackPreview`, `Waveform` (live waveform; its heights and colour steps in `WaveShape`), `MicrophoneDialog`, `SpeedButton`,
+  `BackPreview`, `Waveform` (live waveform; its heights and colour steps in `WaveShape`), `MicrophoneDialog`, `SpeedButton`, `Menu` (`AppMenu`, `MenuItem`, `MenuTicks`),
   `PlainRipple` (a card's press shade; the system ripple draws a sparkle of noise, grainy on a held card),
   `Theme` (colours), `Motion` (easing, `reduceMotion()`, red gloss).
   Release key: `SIGNING.md`.
@@ -94,6 +95,8 @@ column at the side. Every dialog is an `AppDialog` (rounded, follows the back sw
 - A trim locks its recording app-wide (`Recordings.isTrimming`, held from the tap until done, also while a cut-off trim
   is finished at start); the trim runs in `appScope`, so it outlives the screen. Check `usable()` before anything opens
   a recording.
+- Music mode (raw or speech-recognition source, 256 kbps a channel, no start buzz) must never stop a recording: if the
+  phone refuses it, `startRecorder` records as usual and says so. Raw sound as a switch of its own was removed (1.90).
 - Recovery (1.86): every recording file has its own journal entry (RECORDING, PUBLISH, DELETE), written with
   `commit()` and checked before the risky step; a discard is noted before the recorder stops. Delete or forget only
   what is confirmed gone; anything unsure (provider down, null descriptor) stays for the next start. A trim note

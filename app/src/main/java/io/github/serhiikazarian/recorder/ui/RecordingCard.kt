@@ -25,7 +25,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -35,8 +34,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -66,8 +63,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.toggleableState
-import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -142,12 +137,6 @@ private const val BOOKMARK_GHOST_ALPHA = 0.3f
 
 /** How wide the soft fade is at the end of a sliding name too long to fit. */
 private val TitleFade = 32.dp
-
-/**
- * The room around a menu item's text. A one-line item keeps its 48 dp height; one that wraps to two
- * lines gets the same space above and below, instead of touching its neighbours.
- */
-private val MenuItemPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp)
 
 /** How fast the play disc turns red and back. */
 private const val DISC_LIGHT_MS = 280
@@ -541,13 +530,9 @@ private fun CardMenu(
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        DropdownMenu(
-            expanded = open && enabled,
-            onDismissRequest = { open = false },
-            shape = RoundedCornerShape(20.dp),
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        ) {
-            MenuItem(R.string.action_loop, R.drawable.ic_repeat, looping, closing { actions.toggleLoop(recording) })
+        AppMenu(expanded = open && enabled, onDismissRequest = { open = false }) {
+            val loop = closing { actions.toggleLoop(recording) }
+            MenuItem(R.string.action_loop, R.drawable.ic_repeat, checked = looping, onClick = loop)
             MenuItem(R.string.action_overdub, R.drawable.ic_mic, onClick = closing { actions.overdub(recording) })
             // Without a known length the handles would have nothing to measure against.
             if (recording.durationMs > 0) MenuItem(R.string.action_trim, R.drawable.ic_cut, onClick = closing(onTrim))
@@ -622,32 +607,5 @@ internal fun TimeLabel(ms: Long, modifier: Modifier = Modifier) {
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         fontSize = 13.sp,
         style = TextStyle(fontFeatureSettings = "tnum"),
-    )
-}
-
-/** A menu item with its icon; [checked] makes it an on/off switch with a tick while on. */
-@Composable
-internal fun MenuItem(label: Int, icon: Int, checked: Boolean? = null, onClick: () -> Unit) {
-    DropdownMenuItem(
-        text = { Text(stringResource(label), fontSize = 16.sp) },
-        leadingIcon = {
-            Icon(painterResource(icon), contentDescription = null, modifier = Modifier.size(22.dp))
-        },
-        trailingIcon = if (checked == true) {
-            { Icon(painterResource(R.drawable.ic_check), contentDescription = null, modifier = Modifier.size(20.dp)) }
-        } else {
-            null
-        },
-        onClick = onClick,
-        contentPadding = MenuItemPadding,
-        // Read out as a switch, so "on" and "off" are announced.
-        modifier = if (checked != null) {
-            Modifier.semantics {
-                role = Role.Switch
-                toggleableState = ToggleableState(checked)
-            }
-        } else {
-            Modifier
-        },
     )
 }

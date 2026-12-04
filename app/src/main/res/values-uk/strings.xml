@@ -121,6 +121,8 @@
     <string name="mic_automatic">Автоматично</string>
     <string name="mic_wired">Дротовий мікрофон</string>
     <string name="mic_usb">USB-мікрофон</string>
+    <string name="music_mode">Музичний режим</string>
+    <string name="music_refused">Телефон зараз не дозволив музичний режим, тож цей запис іде як звичайно.</string>
     <string name="mic_none">Під’єднайте дротовий або USB-мікрофон.</string>
     <string name="mic_unplugged">Вибраний мікрофон не під’єднано. Поки його немає, запис іде через автоматичний.</string>
     <string name="mic_next_recording">Зміни діють з наступного запису.</string>
