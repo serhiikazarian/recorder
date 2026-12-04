@@ -44,6 +44,7 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -51,6 +52,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -116,6 +122,9 @@ private const val BOOKMARK_STIFFNESS = 500f
 
 /** How small a new bookmark starts, before it grows to full size. */
 private const val BOOKMARK_START_SCALE = 0.4f
+
+/** How wide the soft fade is at the end of a sliding name too long to fit. */
+private val TITLE_FADE = 32.dp
 
 /** How fast the play disc turns red and back. */
 private const val DISC_LIGHT_MS = 280
@@ -303,6 +312,8 @@ private fun CardTitle(
     onLoopOff: () -> Unit,
     modifier: Modifier,
 ) {
+    // The name's whole width, which the sliding name may be wider than its room.
+    var fullWidth by remember { mutableIntStateOf(0) }
     Column(modifier) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
@@ -312,10 +323,11 @@ private fun CardTitle(
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                onTextLayout = { fullWidth = it.size.width },
                 // A name too long to fit slides past once when its recording starts playing.
                 modifier = Modifier
                     .weight(1f, fill = false)
-                    .then(if (marquee) Modifier.basicMarquee(iterations = 1) else Modifier),
+                    .then(if (marquee) Modifier.fadeWhenCut { fullWidth }.basicMarquee(iterations = 1) else Modifier),
             )
             BookmarkMark(recording.bookmarked)
             // Stays beside the name while the recording repeats; tapping it turns that off.
@@ -373,6 +385,24 @@ private fun BookmarkMark(bookmarked: Boolean) {
         )
     }
 }
+
+/**
+ * Fades the end of a sliding name softly into the card when it is wider ([fullWidth]) than its room,
+ * instead of cutting it off.
+ */
+private fun Modifier.fadeWhenCut(fullWidth: () -> Int): Modifier = this
+    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+    .drawWithContent {
+        drawContent()
+        if (fullWidth() <= size.width) return@drawWithContent
+        // A mask, not a colour on screen: it keeps the name as it is, then thins it out to nothing.
+        val fade = Brush.horizontalGradient(
+            listOf(Color.Black, Color.Transparent),
+            startX = size.width - TITLE_FADE.toPx(),
+            endX = size.width,
+        )
+        drawRect(fade, blendMode = BlendMode.DstIn)
+    }
 
 private enum class Disc { Play, Pause, Overdub, Unchecked, Checked }
 
