@@ -55,9 +55,12 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -101,7 +104,10 @@ private const val BAR_FADE_MS = 160
 /** How fast the selection bar slides away. */
 private const val BAR_SLIDE_OUT_MS = 200
 
-/** The space between rows, and how far above its place a dropping card may show, so it never covers the day label. */
+/**
+ * The space between rows. Above a dropping card it is a safe zone for the day label: the card fades
+ * out across it on the way up, so it is gone before it reaches the label.
+ */
 private val ROW_GAP = 10.dp
 
 /** How far a dropping card may show past its sides and bottom, so its tilted corners are not cut. */
@@ -131,8 +137,8 @@ private const val ARRIVE_BOUNCE_MS = 220
 /** How long its second bounce lasts: quicker than the first, so the rhythm is uneven like a real drop. */
 private const val ARRIVE_REBOUND_MS = 110
 
-/** How high the first bounce goes, as a share of the drop (0.17 of 56 dp is about 9.5 dp, inside [ROW_GAP]). */
-private const val ARRIVE_BOUNCE_HEIGHT = 0.17f
+/** How high the first bounce goes, as a share of the drop (0.2 of 56 dp is about 11 dp). */
+private const val ARRIVE_BOUNCE_HEIGHT = 0.2f
 
 /** How high the second bounce goes, as a share of the drop. */
 private const val ARRIVE_REBOUND_HEIGHT = 0.05f
@@ -536,17 +542,27 @@ private fun rock() = keyframes {
 
 /**
  * Draws the card where its [drop] has reached: above its place, tilted, fading in on the way down.
- * While it drops it is hidden above its own row's gap, so it slides out from under the day label
- * instead of passing over it.
+ * While it moves, whatever rises into the gap above its row fades out softly toward the day label,
+ * so the label is never covered.
  */
 private fun Modifier.dropIn(drop: DropIn): Modifier = drawWithContent {
-    if (drop.progress.isRunning || drop.progress.value < 1f) {
-        val spill = ARRIVE_SPILL.toPx()
-        clipRect(-spill, -ROW_GAP.toPx(), size.width + spill, size.height + spill) {
-            this@drawWithContent.drawContent()
-        }
-    } else {
+    if (!drop.progress.isRunning && drop.progress.value >= 1f) {
         drawContent()
+        return@drawWithContent
+    }
+    val spill = ARRIVE_SPILL.toPx()
+    val zone = ROW_GAP.toPx()
+    val area = Rect(-spill, -zone, size.width + spill, size.height + spill)
+    drawIntoCanvas { canvas ->
+        canvas.saveLayer(area, Paint())
+        drawContent()
+        drawRect(
+            brush = Brush.verticalGradient(listOf(Color.Transparent, Color.Black), startY = -zone, endY = 0f),
+            topLeft = area.topLeft,
+            size = area.size,
+            blendMode = BlendMode.DstIn,
+        )
+        canvas.restore()
     }
 }.graphicsLayer {
     val p = drop.progress.value
