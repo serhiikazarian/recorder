@@ -26,10 +26,25 @@ class RecoveryTest {
         )
     }
 
-    private class FakeFile(val state: FileState, val deletable: Boolean = true, val publishable: Boolean = true) :
-        FileOps {
+    private class FakeFile(
+        val state: FileState,
+        val deletable: Boolean = true,
+        val publishable: Boolean = true,
+        var raw: RawState = RawState.NONE,
+        val buildable: Boolean = true,
+    ) : FileOps {
         val did = mutableListOf<String>()
         var listed: Boolean? = state != FileState.MISSING
+
+        override fun raw() = raw
+
+        override fun build() = buildable.also { did += "build" }
+
+        override fun dropRaw(): Boolean {
+            did += "drop raw"
+            raw = RawState.NONE
+            return true
+        }
 
         override fun look() = state
 
@@ -88,7 +103,7 @@ class RecoveryTest {
     fun aDiscardedRecordingIsRemovedNotPublished() {
         val file = FakeFile(FileState.PLAYABLE)
         assertTrue(settle(Step.DELETE, file))
-        assertEquals(listOf("delete"), file.did)
+        assertEquals(listOf("delete", "drop raw"), file.did)
     }
 
     @Test
@@ -123,6 +138,45 @@ class RecoveryTest {
         val broken = FakeFile(FileState.BROKEN)
         assertTrue(settle(Step.RECORDING, broken))
         assertEquals(listOf("delete"), broken.did)
+    }
+
+    /** Killed mid-recording, stopped properly, or stopped badly: a raw take with sound always becomes the file. */
+    @Test
+    fun aRawTakeWithSoundBecomesTheRecordingHoweverItEnded() {
+        for (step in listOf(Step.RECORDING, Step.PUBLISH)) {
+            // The file itself is still empty, which would otherwise read as broken.
+            val file = FakeFile(FileState.BROKEN, raw = RawState.SOUND)
+            assertTrue(settle(step, file))
+            assertEquals(listOf("build", "publish", "drop raw"), file.did)
+        }
+    }
+
+    @Test
+    fun theRawTakeStaysUntilTheFileIsPublished() {
+        val unbuilt = FakeFile(FileState.BROKEN, raw = RawState.SOUND, buildable = false)
+        assertFalse(settle(Step.RECORDING, unbuilt))
+        assertEquals(listOf("build"), unbuilt.did)
+        val unpublished = FakeFile(FileState.PLAYABLE, raw = RawState.SOUND, publishable = false)
+        assertFalse(settle(Step.PUBLISH, unpublished))
+        assertEquals(listOf("build", "publish"), unpublished.did)
+        assertEquals(RawState.SOUND, unpublished.raw)
+    }
+
+    @Test
+    fun anEmptyRawTakeIsRemovedWithItsFile() {
+        val file = FakeFile(FileState.BROKEN, raw = RawState.EMPTY)
+        assertTrue(settle(Step.PUBLISH, file))
+        assertEquals(listOf("delete", "drop raw"), file.did)
+        val stuck = FakeFile(FileState.BROKEN, raw = RawState.EMPTY, deletable = false)
+        assertFalse(settle(Step.RECORDING, stuck))
+        assertEquals(RawState.EMPTY, stuck.raw)
+    }
+
+    @Test
+    fun aDiscardTakesTheRawTakeToo() {
+        val file = FakeFile(FileState.BROKEN, raw = RawState.SOUND)
+        assertTrue(settle(Step.DELETE, file))
+        assertEquals(listOf("delete", "drop raw"), file.did)
     }
 
     @Test

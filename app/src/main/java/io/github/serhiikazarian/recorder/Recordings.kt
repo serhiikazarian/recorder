@@ -14,20 +14,36 @@ import android.os.Environment
 import android.provider.MediaStore
 import android.util.Log
 import java.io.File
+import java.io.FileDescriptor
 import java.io.FileNotFoundException
 import java.io.IOException
 import java.nio.ByteBuffer
+import java.time.Instant
 import java.time.LocalDateTime
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.abs
 import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+
+/** How a stopped recording ended up ([Recordings.finishRecording]). */
+enum class Saved {
+    /** Written out and in the list. */
+    YES,
+
+    /** No sound was captured, so nothing was kept. */
+    NOTHING,
+
+    /** Could not be finished now; its sound is kept, and the next start finishes it. */
+    LATER,
+}
 
 data class Recording(
     val id: Long,
@@ -55,6 +71,24 @@ object Recordings {
     private const val KEY_OPS = "ops"
     private const val KEY_TRIM = "trim"
     private val FOLDER = Environment.DIRECTORY_RECORDINGS + "/Recorder/"
+
+    /** A raw take is AAC frames with a header each (ADTS). */
+    private const val RAW_EXTENSION = ".aac"
+
+    /** How much of a raw take is read from storage at a time. */
+    private const val RAW_READ_BYTES = 256 * 1024
+
+    /** How far a file written from a raw take may differ in length from what its frames add up to: this... */
+    private const val LENGTH_SLACK_MS = 1_000L
+
+    /** ...plus this share of the length: one fiftieth. */
+    private const val LENGTH_SLACK_SHARE = 50
+
+    /** How often finishing a stopped recording is tried again before it is left for the next start. */
+    private const val FINISH_RETRIES = 3
+
+    /** How long between those tries. */
+    private const val FINISH_RETRY_MS = 2_000L
     private val NAME_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH.mm", Locale.US)
 
     /** Every audio file on the phone; the list watches it for changes. */
@@ -67,11 +101,15 @@ object Recordings {
      * says it is finished. A pending file nobody publishes is removed by Android after a week.
      */
     fun create(context: Context): Pair<Uri, String> {
-        val name = LocalDateTime.now().format(NAME_FORMAT)
+        val name = takeName(System.currentTimeMillis())
         val uri = insertPending(context, name)
         // MediaStore appends " (1)" and so on when the name is taken, so read it back.
         return uri to (displayName(context, uri) ?: name)
     }
+
+    /** The name a recording made at [atMs] gets: its date and time. */
+    private fun takeName(atMs: Long): String =
+        LocalDateTime.ofInstant(Instant.ofEpochMilli(atMs), ZoneId.systemDefault()).format(NAME_FORMAT)
 
     /**
      * Makes a new recording with the same sound as [source], called [name] (or "[name] (1)" and so
@@ -432,26 +470,35 @@ object Recordings {
     fun rememberInProgress(context: Context, uri: Uri): Boolean = journal(context).set(uri.toString(), Step.RECORDING)
 
     /**
-     * A recording stopped properly: marks it finished, so it shows up everywhere. Should MediaStore
-     * refuse, it is tried again a few times in the background, and failing that on the next start.
+     * A recording that has stopped: its file is written out from its raw take and marked finished, so it shows
+     * up everywhere. In the background, as a long take needs a while; [onDone] hears how it ended. Should it not
+     * work out, it is tried again a few times, and failing that on the next start: the sound stays in the raw
+     * take until its file is published. [stopped], whether the recorder stopped properly, matters only to a
+     * recording without a raw take ([settle]).
      */
-    fun finishRecording(context: Context, uri: Uri) {
-        val journal = journal(context)
-        // Should this not stick, the RECORDING entry still gets the file published on the next start.
-        if (!journal.set(uri.toString(), Step.PUBLISH)) Log.w(TAG, "Could not note $uri as stopped")
-        if (publish(context, uri)) {
-            journal.clear(uri.toString())
-            return
-        }
+    fun finishRecording(context: Context, uri: Uri, stopped: Boolean, onDone: (Saved) -> Unit): Job {
         val app = context.applicationContext
-        appScope.launch {
-            repeat(5) {
-                delay(2_000)
-                if (publish(app, uri)) {
-                    journal.clear(uri.toString())
-                    return@launch
+        val journal = journal(app)
+        // Should this not stick, the RECORDING entry still gets the file finished on the next start.
+        if (stopped && !journal.set(uri.toString(), Step.PUBLISH)) Log.w(TAG, "Could not note $uri as stopped")
+        val step = if (stopped) Step.PUBLISH else Step.RECORDING
+        return appScope.launch {
+            val file = fileOps(app, uri)
+            var settled = settle(step, file)
+            repeat(FINISH_RETRIES) {
+                if (!settled) {
+                    delay(FINISH_RETRY_MS)
+                    settled = settle(step, file)
                 }
             }
+            if (settled) journal.clear(uri.toString())
+            onDone(
+                when {
+                    !settled -> Saved.LATER
+                    isPending(app, file.target) == false -> Saved.YES
+                    else -> Saved.NOTHING
+                },
+            )
         }
     }
 
@@ -469,20 +516,6 @@ object Recordings {
         }
     }
 
-    /**
-     * A recording whose recorder would not stop properly. Usually nothing was captured, but nothing is
-     * deleted on a guess: the file is looked at, published if it plays after all and removed only if it
-     * does not ([settle]). [onDone] hears whether it plays. Its note from the start stands until then.
-     */
-    fun salvage(context: Context, uri: Uri, onDone: (kept: Boolean) -> Unit) {
-        val app = context.applicationContext
-        appScope.launch {
-            val plays = look(app, uri) == FileState.PLAYABLE
-            settleUnfinished(app, uri, Step.RECORDING)
-            onDone(plays)
-        }
-    }
-
     /** The first half of [discard], for a file still being written: it is removed later, whatever happens. */
     fun noteDiscard(context: Context, uri: Uri) {
         if (!journal(context).set(uri.toString(), Step.DELETE)) Log.w(TAG, "Could not note $uri as discarded")
@@ -495,11 +528,10 @@ object Recordings {
     internal fun unfinished(context: Context): Map<Uri, Step> = journal(context).all().mapKeys { Uri.parse(it.key) }
 
     /**
-     * Finishes what [step] says is owed to [uri], left by a process that died (see [settle]). A file
-     * left mid-recording has no index (MediaRecorder writes it on stop), so it is removed if it plays
-     * nothing; one that plays is published. Anything that cannot be told for certain right now
-     * (storage still mounting after a reboot) stays noted for the next start. Blocking: call off the
-     * main thread.
+     * Finishes what [step] says is owed to [uri], left by a process that died (see [settle]). A take cut off
+     * mid-recording is written out from its raw take, up to its last whole frame, and published. Anything that
+     * cannot be told for certain right now (storage still mounting after a reboot) stays noted for the next
+     * start. Blocking: call off the main thread.
      */
     internal fun settleUnfinished(context: Context, uri: Uri, step: Step) {
         if (settle(step, fileOps(context, uri))) {
@@ -510,13 +542,127 @@ object Recordings {
     }
 
     private fun fileOps(context: Context, uri: Uri) = object : FileOps {
-        override fun look() = this@Recordings.look(context, uri)
+        val raw = rawFile(context, uri)
+
+        /** Where the recording ends up: [uri], or a new file should Android have removed that one meanwhile. */
+        var target = uri
+
+        override fun raw() = rawState(raw)
+
+        override fun build(): Boolean {
+            val pending = isPending(context, target)
+            // Already a saved recording, perhaps trimmed since: never written over.
+            if (pending == false) return true
+            if (pending == null) {
+                if (this@Recordings.exists(context, target) != false) return false
+                // Android removes an unfinished file after a week. The take gets a new one, named by when it ended.
+                target = try {
+                    insertPending(context, takeName(raw.lastModified()))
+                } catch (e: RuntimeException) {
+                    return false
+                }
+            }
+            return try {
+                writeFromRaw(context, raw, target)
+                true
+            } catch (e: Exception) {
+                Log.w(TAG, "Could not write $target from its raw take", e)
+                false
+            }
+        }
+
+        override fun dropRaw() = raw.delete() || !raw.exists()
+
+        override fun look() = this@Recordings.look(context, target)
 
         override fun exists() = this@Recordings.exists(context, uri)
 
-        override fun publish() = this@Recordings.publish(context, uri)
+        override fun publish() = this@Recordings.publish(context, target)
 
         override fun delete() = this@Recordings.delete(context, uri)
+    }
+
+    /**
+     * The raw take of the recording [uri]: its sound as it comes in while recording, in the app's own storage,
+     * in a form that is whole at every moment (see Adts.kt). Named by the recording's id; it goes once the
+     * recording's file has been written out from it and published.
+     */
+    fun rawFile(context: Context, uri: Uri): File = File(takesDir(context), uri.lastPathSegment + RAW_EXTENSION)
+
+    private fun takesDir(context: Context) = File(context.filesDir, "takes").apply { mkdirs() }
+
+    private fun rawState(raw: File): RawState = when {
+        !raw.exists() -> RawState.NONE
+        else -> try {
+            if (raw.inputStream().use(::hasAdtsFrame)) RawState.SOUND else RawState.EMPTY
+        } catch (e: IOException) {
+            // There, but out of reach right now: taken for sound, so nothing is removed and it is tried later.
+            RawState.SOUND
+        }
+    }
+
+    /**
+     * Writes the recording [target] out from the raw take [raw]: every whole frame, copied as it is, never
+     * re-encoded, into an .m4a with its index. Then makes sure the result is as long as the frames add up to,
+     * so a raw take is never given up for a file that does not play. Throws when it could not; the raw take is
+     * untouched either way. Blocking.
+     */
+    private fun writeFromRaw(context: Context, raw: File, target: Uri) {
+        val fd = context.contentResolver.openFileDescriptor(target, "rwt") ?: error("Cannot open $target for writing")
+        fd.use {
+            val (format, frames) = copyFrames(raw, it.fileDescriptor)
+            val expectedMs = format.timeUs(frames) / 1000
+            val writtenMs = probeDuration(it.fileDescriptor)
+            check(abs(writtenMs - expectedMs) <= LENGTH_SLACK_MS + expectedMs / LENGTH_SLACK_SHARE) {
+                "Written $writtenMs ms of $expectedMs ms"
+            }
+        }
+    }
+
+    /** Copies every whole frame of [raw] into a new .m4a at [target]; what was copied, and how many frames. */
+    private fun copyFrames(raw: File, target: FileDescriptor): Pair<AdtsFormat, Long> {
+        var muxer: MediaMuxer? = null
+        try {
+            val buffer = ByteBuffer.allocate(ADTS_MAX_FRAME)
+            val info = MediaCodec.BufferInfo()
+            var track = 0
+            var frame = 0L
+            val copied = raw.inputStream().buffered(RAW_READ_BYTES).use { input ->
+                readAdts(input, buffer.array()) { format, bytes ->
+                    val out = muxer ?: MediaMuxer(target, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4).also {
+                        muxer = it
+                        track = it.addTrack(format.mediaFormat())
+                        it.start()
+                    }
+                    info.set(0, bytes, format.timeUs(frame++), MediaCodec.BUFFER_FLAG_KEY_FRAME)
+                    out.writeSampleData(track, buffer, info)
+                }
+            }
+            checkNotNull(copied) { "No sound in $raw" }
+            muxer?.stop()
+            return copied
+        } finally {
+            muxer?.release()
+        }
+    }
+
+    /** What an .m4a's writer needs to know about a raw take's sound. */
+    private fun AdtsFormat.mediaFormat(): MediaFormat =
+        MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, sampleRate, channels).apply {
+            setByteBuffer("csd-0", ByteBuffer.wrap(config()))
+        }
+
+    /**
+     * Whether [uri] is still unfinished (pending); false once it is a saved recording; null when it is gone
+     * or cannot be told right now.
+     */
+    private fun isPending(context: Context, uri: Uri): Boolean? = try {
+        val args = Bundle().apply { putInt(MediaStore.QUERY_ARG_MATCH_PENDING, MediaStore.MATCH_INCLUDE) }
+        context.contentResolver.query(uri, arrayOf(MediaStore.Audio.Media.IS_PENDING), args, null)
+            ?.use { if (it.moveToFirst()) it.getInt(0) != 0 else null }
+    } catch (e: RuntimeException) {
+        Log.w(TAG, "Could not tell whether $uri is finished", e)
+        null
     }
 
     /** Opens [uri] and reads its length, telling a file that is gone from one that is only out of reach. */
@@ -558,7 +704,7 @@ object Recordings {
     /** MediaStore fills in the duration a moment after the file is closed; until then, ask the file. */
     private fun probeDuration(context: Context, uri: Uri): Long = probeDuration { setDataSource(context, uri) }
 
-    private fun probeDuration(fd: java.io.FileDescriptor): Long = probeDuration { setDataSource(fd) }
+    private fun probeDuration(fd: FileDescriptor): Long = probeDuration { setDataSource(fd) }
 
     private inline fun probeDuration(open: MediaMetadataRetriever.() -> Unit): Long {
         val retriever = MediaMetadataRetriever()

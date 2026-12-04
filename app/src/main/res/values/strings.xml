@@ -66,6 +66,9 @@
     <string name="error_storage">Recording stopped: storage is almost full</string>
     <string name="error_interrupted">Recording stopped unexpectedly. What was captured has been saved.</string>
     <string name="error_lost">Recording stopped unexpectedly and couldn’t be saved</string>
+    <string name="state_saving">Saving the recording…</string>
+    <string name="error_saving">Couldn’t finish saving the recording. Nothing is lost: Recorder will finish it the next time it opens.</string>
+    <string name="raw_refused">This phone refused the safer way of recording, so this take records the old way.</string>
     <string name="error_rename">Couldn’t rename</string>
     <string name="error_bookmark">Couldn’t change the bookmark</string>
     <string name="error_delete">Couldn’t delete</string>

@@ -8,10 +8,10 @@ package io.github.serhiikazarian.recorder
 
 /** What is still owed to a recording file, should the process die before it is done. */
 internal enum class Step {
-    /** Being recorded: if the process dies, the file may have no index. */
+    /** Being recorded: if the process dies, its sound so far is in its raw take ([RawState]). */
     RECORDING,
 
-    /** Recorded and stopped properly; still to be marked finished (published). */
+    /** Recorded and stopped properly; still to be written out and marked finished (published). */
     PUBLISH,
 
     /** Discarded, or never got any sound: still to be removed. */
@@ -31,6 +31,21 @@ internal enum class FileState {
 
     /** Could not tell right now (storage mounting, the media service restarting): leave it be. */
     UNKNOWN,
+}
+
+/**
+ * What the raw take kept beside a recording holds: its sound exactly as it came in, written while recording in a
+ * form that is whole at every moment (see Adts.kt). The recording's own file is made from it afterwards.
+ */
+internal enum class RawState {
+    /** No raw take: recorded straight into its file, as before 2.03 or where the phone refuses a raw take. */
+    NONE,
+
+    /** A raw take without one whole frame of sound: nothing was captured. */
+    EMPTY,
+
+    /** Sound to make the recording from. */
+    SOUND,
 }
 
 /**
@@ -74,6 +89,18 @@ internal fun decodeJournal(text: String?): Map<String, Step> {
 
 /** The real work [settle] may need for one file. */
 internal interface FileOps {
+    /** What its raw take holds. */
+    fun raw(): RawState
+
+    /**
+     * Writes the file from its raw take. False when that cannot be done right now. Never over a file already
+     * published: that one is finished, and may have been trimmed since.
+     */
+    fun build(): Boolean
+
+    /** Removes the raw take. False while it is still there. */
+    fun dropRaw(): Boolean
+
     /** Opens the file and reads its length. */
     fun look(): FileState
 
@@ -88,17 +115,28 @@ internal interface FileOps {
 /**
  * Finishes what [step] says is owed to a file. True when nothing is owed any more and its journal
  * entry may go; false keeps the entry for the next start. Nothing is deleted on a guess: only a file
- * that is discarded or opens and plays nothing, and a delete counts only once the file is confirmed gone.
- * A file that was stopped properly is never deleted, whatever it looks like.
+ * that is discarded, has an empty raw take, or opens and plays nothing; and a delete counts only once the
+ * file is confirmed gone. A raw take with sound in it is the recording: the file is made from it, however the
+ * recording ended, and the raw take goes only once that file is published.
  */
 internal fun settle(step: Step, file: FileOps): Boolean {
-    if (step == Step.DELETE) return deleteConfirmed(file)
-    return when (file.look()) {
-        FileState.MISSING -> true
-        FileState.UNKNOWN -> false
-        FileState.PLAYABLE -> file.publish()
-        FileState.BROKEN -> if (step == Step.PUBLISH) file.publish() else deleteConfirmed(file)
+    if (step == Step.DELETE) return deleteConfirmed(file) && file.dropRaw()
+    return when (file.raw()) {
+        RawState.SOUND -> file.build() && file.publish() && file.dropRaw()
+        RawState.EMPTY -> deleteConfirmed(file) && file.dropRaw()
+        RawState.NONE -> settleWithoutRaw(step, file)
     }
+}
+
+/**
+ * [settle] for a file recorded straight into, with no raw take. One left mid-recording has no index, so it is
+ * removed if it plays nothing; one that was stopped properly is never deleted, whatever it looks like.
+ */
+private fun settleWithoutRaw(step: Step, file: FileOps): Boolean = when (file.look()) {
+    FileState.MISSING -> true
+    FileState.UNKNOWN -> false
+    FileState.PLAYABLE -> file.publish()
+    FileState.BROKEN -> if (step == Step.PUBLISH) file.publish() else deleteConfirmed(file)
 }
 
 /** Deletes, then believes it only if the file is confirmed gone. */

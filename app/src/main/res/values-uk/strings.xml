@@ -69,6 +69,9 @@
     <string name="error_storage">Запис зупинено: пам’ять майже заповнена</string>
     <string name="error_interrupted">Запис несподівано зупинився. Записане збережено.</string>
     <string name="error_lost">Запис несподівано зупинився, і його не вдалося зберегти</string>
+    <string name="state_saving">Зберігаю запис…</string>
+    <string name="error_saving">Не вдалося завершити збереження запису. Нічого не втрачено: Recorder завершить його під час наступного запуску.</string>
+    <string name="raw_refused">Телефон не дозволив безпечніший спосіб запису, тож цей запис іде по-старому.</string>
     <string name="error_rename">Не вдалося перейменувати</string>
     <string name="error_bookmark">Не вдалося змінити закладку</string>
     <string name="error_delete">Не вдалося видалити</string>

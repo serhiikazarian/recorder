@@ -31,6 +31,7 @@ import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.ColorUtils
+import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -60,6 +61,9 @@ class RecordingService : Service() {
     private var jobs: Job? = null
     private var shutdownRegistered = false
 
+    /** Stopped recordings still being written out; the service stays until there are none (see [save]). */
+    private var saving = 0
+
     /** The newest command; stopping with it lets a command that arrived meanwhile still run. */
     private var lastStartId = 0
 
@@ -81,7 +85,7 @@ class RecordingService : Service() {
             Recorder.ACTION_PAUSE -> pause()
             Recorder.ACTION_RESUME -> resume()
         }
-        if (state.value is RecState.Idle) stopSelf(startId)
+        letGo()
         return START_NOT_STICKY
     }
 
@@ -89,6 +93,7 @@ class RecordingService : Service() {
         // Normally already idle; this covers the system tearing the service down.
         finish(keep = true)
         scope.cancel()
+        releaseCpu()
         super.onDestroy()
     }
 
@@ -128,7 +133,7 @@ class RecordingService : Service() {
             val music = AudioInput.music(this)
             // In music mode the start is silent: a buzz would be heard at the top of the take.
             if (!music) vibrate()
-            if (!startRecorder(uri, music) && music) Recorder.notify(this, R.string.music_refused)
+            startRecorder(uri, music)
             check(backing?.play() != false) { "Android would not give the backing track the sound" }
             mutableLevels.value = FloatArray(0)
             mutableState.value = RecState.Active(
@@ -145,7 +150,6 @@ class RecordingService : Service() {
             releaseRecorder()
             created?.let { Recordings.discard(this, it) }
             Recorder.notify(this, if (overdub != null) R.string.error_overdub else R.string.error_start)
-            stopForeground(STOP_FOREGROUND_REMOVE)
             return
         }
         watch()
@@ -174,49 +178,58 @@ class RecordingService : Service() {
     }
 
     /**
-     * Opens and starts the recorder. With [music], music mode's settings first and the usual ones should the phone
-     * refuse them, so music mode can never stop a recording from starting. True when music mode is in use.
+     * Opens and starts the recorder the safest way the phone allows: into a raw take ([Recordings.rawFile]), in
+     * music mode if [music]; then into a raw take as usual; last, straight into the file, as before 2.03. Neither
+     * music mode nor the raw take may ever stop a recording from starting; the user is told what was refused.
      */
-    private fun startRecorder(uri: Uri, music: Boolean): Boolean {
-        if (music) {
+    private fun startRecorder(uri: Uri, music: Boolean) {
+        val raw = Recordings.rawFile(this, uri)
+        val ways = buildList<Pair<File?, Boolean>> {
+            if (music) add(raw to true)
+            add(raw to false)
+            add(null to false)
+        }
+        var lastError: Exception? = null
+        for ((into, asMusic) in ways) {
             try {
-                openRecorder(uri, music = true)
+                // A raw take left behind, even an empty one, would be taken for this recording's sound.
+                check(raw.delete() || !raw.exists()) { "Could not clear $raw" }
+                openRecorder(into, uri, asMusic)
                 recorder!!.start()
-                return true
+                if (music && !asMusic) Recorder.notify(this, R.string.music_refused)
+                if (into == null) Recorder.notify(this, R.string.raw_refused)
+                return
             } catch (e: Exception) {
-                Log.w(TAG, "Music mode refused; recording as usual", e)
+                Log.w(TAG, "Refused with a raw take: ${into != null}, music mode: $asMusic", e)
+                lastError = e
                 releaseRecorder()
             }
         }
-        openRecorder(uri, music = false)
-        recorder!!.start()
-        return false
+        throw lastError ?: IllegalStateException("Recorder setup failed")
     }
 
     /**
-     * Prepares a recorder writing to [uri]: stereo first, mono if the device refuses. [music] leaves out the phone's
-     * voice processing (noise reduction, automatic volume) and doubles the bitrate.
+     * Prepares a recorder for the recording [uri], writing into [raw] or, without one, straight into the file:
+     * stereo first, mono if the device refuses. [music] leaves out the phone's voice processing (noise reduction,
+     * automatic volume) and doubles the bitrate.
      */
-    private fun openRecorder(uri: Uri, music: Boolean) {
+    private fun openRecorder(raw: File?, uri: Uri, music: Boolean) {
         var lastError: Exception? = null
         for (channels in intArrayOf(2, 1)) {
             try {
-                val fd = contentResolver.openFileDescriptor(uri, "rwt")
-                    ?: error("Cannot open $uri for writing")
-                output = fd
+                raw?.delete()
                 // Kept before it is set up, so a setup that throws still has it released below.
                 val candidate = MediaRecorder(this)
                 recorder = candidate
                 candidate.apply {
                     val source = if (music) AudioInput.musicSource(this@RecordingService) else AudioSource.MIC
                     setAudioSource(source)
-                    setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
+                    writeTo(raw, uri)
                     setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
                     setAudioChannels(channels)
                     setAudioSamplingRate(SAMPLE_RATE)
                     val perChannel = if (music) MUSIC_BIT_RATE_PER_CHANNEL else BIT_RATE_PER_CHANNEL
                     setAudioEncodingBitRate(perChannel * channels)
-                    setOutputFile(fd.fileDescriptor)
                     AudioInput.chosenDevice(this@RecordingService)?.let { setPreferredDevice(it) }
                     setOnErrorListener { _, what, extra ->
                         Log.e(TAG, "MediaRecorder error $what/$extra")
@@ -239,6 +252,23 @@ class RecordingService : Service() {
             }
         }
         throw lastError ?: IllegalStateException("Recorder setup failed")
+    }
+
+    /**
+     * Where the recorder writes. Into [raw]: frames one after another, each with its own length, so the take is
+     * whole at every moment and survives the process dying (see Adts.kt). Without it, straight into the file
+     * [uri], an .m4a that plays only once it has been stopped properly.
+     */
+    private fun MediaRecorder.writeTo(raw: File?, uri: Uri) {
+        if (raw != null) {
+            setOutputFormat(MediaRecorder.OutputFormat.AAC_ADTS)
+            setOutputFile(raw)
+        } else {
+            val fd = contentResolver.openFileDescriptor(uri, "rwt") ?: error("Cannot open $uri for writing")
+            output = fd
+            setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
+            setOutputFile(fd.fileDescriptor)
+        }
     }
 
     private fun pause() {
@@ -287,7 +317,7 @@ class RecordingService : Service() {
     private fun stopUnexpectedly() = finish(keep = true, tell = true)
 
     /**
-     * Ends the recording. With [keep] false, or if nothing playable was captured, the file is removed.
+     * Ends the recording. With [keep] false, or if no sound was captured, the file is removed.
      * With [tell], the user hears whether it could be saved.
      */
     private fun finish(keep: Boolean, tell: Boolean = false) {
@@ -312,36 +342,71 @@ class RecordingService : Service() {
             false
         }
         releaseRecorder()
-        settleFile(active.uri, keep, stopped, tell)
+        // Deleting can take a moment; nothing waits for it.
+        if (keep) save(active, stopped, tell) else Recordings.discard(this, active.uri)
 
         mutableLevels.value = FloatArray(0)
         if (shutdownRegistered) {
             unregisterReceiver(shutdownReceiver)
             shutdownRegistered = false
         }
-        releaseCpu()
         vibrate()
-        stopForeground(STOP_FOREGROUND_REMOVE)
-        stopSelf(lastStartId)
+        letGo()
     }
 
-    /** What becomes of the file once the recorder has let go of it; [stopped] is whether it stopped properly. */
-    private fun settleFile(uri: Uri, keep: Boolean, stopped: Boolean, tell: Boolean) {
+    /**
+     * Has the stopped recording written out and published ([Recordings.finishRecording]), and keeps the service,
+     * in the foreground and awake, until that is done: left alone in the background the app may be put to sleep
+     * halfway, and the take would wait for the next start. A long take needs a while, so once it has taken
+     * [SAVING_SIGN_MS] the notification and the app say that it is being saved. Nothing kept is silent only
+     * for a take stopped as soon as it began: a longer one with no sound in it is a loss, and is said.
+     */
+    private fun save(active: RecState.Active, stopped: Boolean, tell: Boolean) {
         val app = applicationContext
-        when {
-            // Deleting can take a moment; nothing waits for it.
-            !keep -> Recordings.discard(this, uri)
-            // Makes the finished file visible to other apps and to the list. Quick, so it
-            // happens here, before the service lets go; retried later should MediaStore refuse.
-            stopped -> {
-                Recordings.finishRecording(this, uri)
-                if (tell) Recorder.notify(this, R.string.error_interrupted)
-            }
-            // Most likely nothing playable was captured, but that is a guess: the file is looked at first.
-            else -> Recordings.salvage(this, uri) { kept ->
-                if (tell) Recorder.notify(app, if (kept) R.string.error_interrupted else R.string.error_lost)
+        val lasted = active.elapsedMs() >= HARDLY_BEGUN_MS
+        saving++
+        holdCpu()
+        val done = Recordings.finishRecording(this, active.uri, stopped) { saved ->
+            when (saved) {
+                Saved.LATER -> Recorder.notify(app, R.string.error_saving)
+                Saved.YES -> if (tell) Recorder.notify(app, R.string.error_interrupted)
+                Saved.NOTHING -> if (tell || lasted) Recorder.notify(app, R.string.error_lost)
             }
         }
+        scope.launch {
+            val sign = launch {
+                delay(SAVING_SIGN_MS)
+                showSaving()
+            }
+            done.join()
+            sign.cancel()
+            saving--
+            letGo()
+        }
+    }
+
+    /** Says that a take is being saved, in the app and, unless a new recording has it, in the notification. */
+    private fun showSaving() {
+        Recorder.notify(this, R.string.state_saving)
+        if (state.value is RecState.Active) return
+        val notification = NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_wave)
+            .setContentTitle(getString(R.string.state_saving))
+            .setContentIntent(openApp())
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setSilent(true)
+            .setShowWhen(false)
+            .build()
+        getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification)
+    }
+
+    /** Lets the service go, once nothing is being recorded and nothing saved. */
+    private fun letGo() {
+        if (state.value is RecState.Active || saving > 0) return
+        releaseCpu()
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf(lastStartId)
     }
 
     /**
@@ -443,16 +508,20 @@ class RecordingService : Service() {
         0 // the recorder is between states; the next sample will do
     }
 
-    /** Stops and saves before the disk fills up, rather than losing the file to a write error. */
+    /**
+     * Stops and saves before the disk fills up, rather than losing the file to a write error: while there is
+     * still room to write the file out from its raw take, which needs as much again as the take has grown to.
+     */
     private suspend fun watchStorage() {
         while (true) {
             delay(STORAGE_CHECK_MS)
+            val active = state.value as? RecState.Active ?: break
             val free = try {
                 StatFs(Environment.getExternalStorageDirectory().path).availableBytes
             } catch (e: RuntimeException) {
                 Long.MAX_VALUE
             }
-            if (free < MIN_FREE_BYTES) {
+            if (free < MIN_FREE_BYTES + Recordings.rawFile(this, active.uri).length()) {
                 Recorder.notify(this, R.string.error_storage)
                 finish(keep = true)
                 break
@@ -487,12 +556,7 @@ class RecordingService : Service() {
 
     private fun buildNotification(paused: Boolean): Notification {
         val immutable = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-        val open = PendingIntent.getActivity(
-            this,
-            0,
-            Intent(this, MainActivity::class.java),
-            immutable,
-        )
+
         fun action(requestCode: Int, action: String) =
             PendingIntent.getService(this, requestCode, Recorder.intent(this, action), immutable)
 
@@ -503,7 +567,7 @@ class RecordingService : Service() {
             // The same single line in both states, so the lock-screen capsule and the pill keep
             // one size when you pause and resume. The dim line and the Resume button show pause.
             .setContentTitle(getString(R.string.state_recording))
-            .setContentIntent(open)
+            .setContentIntent(openApp())
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setSilent(true)
@@ -545,6 +609,14 @@ class RecordingService : Service() {
             .setStyle(style)
             .build()
     }
+
+    /** A tap on the notification opens the app. */
+    private fun openApp(): PendingIntent = PendingIntent.getActivity(
+        this,
+        0,
+        Intent(this, MainActivity::class.java),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
 
     /** A recording to play under a new one. */
     private class Overdub(val id: Long, val uri: Uri, val loop: Boolean)
@@ -602,6 +674,12 @@ class RecordingService : Service() {
         private const val LEVEL_INTERVAL_MS = 60L
         private const val MAX_LEVELS = 240
         private const val STORAGE_CHECK_MS = 15_000L
+
+        /** A take stopped sooner than this may hold no sound yet, and goes without a word. */
+        private const val HARDLY_BEGUN_MS = 2_000L
+
+        /** How long writing a stopped take out may take before the notification and the app say "Saving". */
+        private const val SAVING_SIGN_MS = 1_000L
         private const val LIMIT_CHECK_MS = 1_000L
         private const val MIN_FREE_BYTES = 64L * 1024 * 1024
         private const val LINE_LENGTH = 100

@@ -44,7 +44,7 @@ column at the side. Every dialog is an `AppDialog` (rounded, follows the back sw
 - Edit the file that owns the behaviour: `Recorder` (state), `RecordingService` (service, notification),
   `BackingTrack` (overdub), `Player`, `AudioFocus` (speaker, unplugged headphones), `Recordings` (MediaStore: save,
   rename, copy, delete, trim; bookmark = `IS_FAVORITE`), `Recovery` (crash rules, pure: per-file `Journal`, `settle`,
-  `trimInSteps`; `RecoveryTest` injects failures), `Peaks`/`Waveforms`, `Updater`, `Sounds` (UI sounds;
+  `trimInSteps`; `RecoveryTest` injects failures), `Adts` (a raw take's frames, pure), `Peaks`/`Waveforms`, `Updater`, `Sounds` (UI sounds;
   `ScrubGrains` paces the scrub), `RecorderWidget`, `Format` (times, names), `BackgroundSetup` (battery and background
   checks), `AudioInput` (chosen mic, music mode), `RecorderApp` (startup, jobs that outlive screens), `MainActivity`/`MainViewModel` (wiring, screen state).
   `ui/`: `RecorderScreen` (panes, recording pane), `Controls` (record, pause, discard; swipe up for the timer), `Library` (list, day labels,
@@ -101,10 +101,15 @@ column at the side. Every dialog is an `AppDialog` (rounded, follows the back sw
   `commit()` and checked before the risky step; a discard is noted before the recorder stops. Delete or forget only
   what is confirmed gone; anything unsure (provider down, null descriptor) stays for the next start. A trim note
   must reach the disk before the overwrite; the spare goes only after the note is crossed out.
-- An MP4's index is written only on stop, so a take left open plays nothing. An uncaught error closes it first
-  (2.01: `RecorderApp.saveRecordingOnCrash` calls `RecordingService.saveOnCrash` on the dying thread; the recorder
-  lives in the service's companion for that). A hard kill (ColorOS, dead battery) still loses the take. A recorder
-  that will not stop cleanly is no proof of an empty file: `Recordings.salvage` looks before it removes.
+- Takes are kill-proof (2.03): the recorder writes a raw take (`Recordings.rawFile`, `filesDir/takes/<id>.aac`:
+  ADTS frames, read by `Adts`, pure and tested), whole at every moment. The `.m4a` is written from it after Stop
+  (`finishRecording` runs `settle`: `build`, `publish`, `dropRaw`) or, for a take cut off by a kill, at the next
+  start. The raw take goes only once its file is published and checked for length; `build` never writes over a
+  saved recording (it may have been trimmed); an empty raw take must never sit beside a recording (it reads as
+  "nothing captured" and removes it). The service stays in the foreground while saving (`save`, `letGo`).
+  If the phone refuses a raw take, `startRecorder` records straight into the file as before 2.03 and says so; that
+  file plays only once stopped properly, so an uncaught error closes the recorder first (2.01, `saveOnCrash`).
+  Not tried on a phone before release: Serj tests it.
 - Out of view (`MainViewModel.inView`) the list ignores MediaStore changes and the player's position is not
   polled; `onStart` reads the list afresh (2.02). Nothing may loop per frame or per second while hidden.
 - The waveform reader steps through audio with `MediaExtractor.advance()`, never seeks (1.38: the waveform never
