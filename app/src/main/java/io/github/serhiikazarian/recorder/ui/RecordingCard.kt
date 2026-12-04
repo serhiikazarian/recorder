@@ -351,7 +351,7 @@ private fun CardTitle(
 }
 
 /**
- * The red bookmark beside a bookmarked recording's name. A new one drops in from above, bouncing as it
+ * The yellow bookmark beside a bookmarked recording's name. A new one drops in from above, bouncing as it
  * lands and growing from small; like the loop sign, it pops in place rather than sliding the name aside.
  */
 @Composable
@@ -366,7 +366,7 @@ private fun BookmarkMark(bookmarked: Boolean) {
         Icon(
             painter = painterResource(R.drawable.ic_bookmark),
             contentDescription = stringResource(R.string.bookmarked),
-            tint = MaterialTheme.colorScheme.primary,
+            tint = BookmarkYellow,
             modifier = Modifier
                 .padding(start = 6.dp)
                 .size(16.dp),

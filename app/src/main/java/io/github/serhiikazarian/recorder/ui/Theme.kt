@@ -12,6 +12,9 @@ val RecordRed = Color(0xFFE5483A)
 /** The record red lit from above, for the top of the glossy red button. */
 val RecordRedLight = Color(0xFFF2695C)
 
+/** A warm golden yellow for bookmarks, deep enough to read on the light cards too. */
+val BookmarkYellow = Color(0xFFF4B400)
+
 /** The record red in shade, for the bottom of the glossy red button. */
 val RecordRedDeep = Color(0xFFC93427)
 

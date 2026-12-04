@@ -146,7 +146,7 @@ internal fun SwipeToBookmark(
 
 /**
  * The bookmark uncovered to the left of a pulled row, centred in the gap: faint and small at first,
- * then popping to full size in red (or plain, when [adding] is false and the pull takes it off).
+ * then popping to full size in yellow (or plain, when [adding] is false and the pull takes it off).
  */
 @Composable
 private fun BookmarkBehind(pull: Pull, adding: Boolean) {
@@ -159,7 +159,7 @@ private fun BookmarkBehind(pull: Pull, adding: Boolean) {
     val tint by animateColorAsState(
         when {
             !armed -> MaterialTheme.colorScheme.onSurfaceVariant
-            adding -> MaterialTheme.colorScheme.primary
+            adding -> BookmarkYellow
             else -> MaterialTheme.colorScheme.onSurface
         },
         tween(MARK_LIGHT_MS),
