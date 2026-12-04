@@ -25,6 +25,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import io.github.serhiikazarian.recorder.R
 
 /** The tips, one to a page, in the order they are swiped through. */
@@ -35,6 +36,9 @@ private val TIPS = listOf(
     R.string.tip_select,
     R.string.tip_menu_slide,
 )
+
+/** How much of the screen's width the card takes, leaving a strip at each side as other dialogs do. */
+private const val CARD_WIDTH = 0.92f
 
 /** The room inside the card round the bulb, the tip and the dots. */
 private val CardPadding = 20.dp
@@ -61,12 +65,12 @@ private const val TIP_LINES = 3
 internal fun TipsCard(onDismiss: () -> Unit) {
     val back = remember { BackPreview(leaves = true) }
     val pages = rememberPagerState { TIPS.size }
-    // The phone's usual dialog width, so a tap beside the card falls outside its window and closes it.
-    Dialog(onDismissRequest = onDismiss) {
+    // Sized by the card, as the other dialogs are, so a tap beside it falls outside it and closes it.
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         // Composed inside the dialog's own window, where its back gestures arrive.
         back.Follow(onBack = onDismiss)
         Surface(
-            modifier = back.modifier.fillMaxWidth(),
+            modifier = back.modifier.fillMaxWidth(CARD_WIDTH),
             shape = RoundedCornerShape(28.dp),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
         ) {
