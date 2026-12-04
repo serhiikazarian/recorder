@@ -586,14 +586,15 @@ private fun SeekRow(playback: PlaybackUi, enabled: Boolean, actions: RecorderAct
                 )
             },
         )
+        // The pill sits on one line with the times: their middles level.
         Row(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            // The pill's bottom sits on the times' baseline, never lower than the digits beside it.
-            TimeLabel(position.toLong(), Modifier.alignByBaseline())
-            if (enabled) SpeedButton(playback.speed, actions.cycleSpeed, Modifier.alignBy { it.measuredHeight })
-            TimeLabel(playback.durationMs, Modifier.alignByBaseline())
+            TimeLabel(position.toLong())
+            if (enabled) SpeedButton(playback.speed, actions.cycleSpeed)
+            TimeLabel(playback.durationMs)
         }
     }
 }
