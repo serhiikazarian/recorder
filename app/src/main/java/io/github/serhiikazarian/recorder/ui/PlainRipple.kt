@@ -11,9 +11,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.node.DelegatableNode
 import androidx.compose.ui.node.DrawModifierNode
-import kotlinx.coroutines.launch
 import kotlin.math.hypot
 import kotlin.math.max
+import kotlinx.coroutines.launch
 
 /** How fast the press shade spreads from the finger across the whole surface. */
 private const val RIPPLE_SPREAD_MS = 300
@@ -36,10 +36,8 @@ internal data class PlainRipple(private val color: Color) : IndicationNodeFactor
         PlainRippleNode(interactionSource, color)
 }
 
-private class PlainRippleNode(
-    private val interactions: InteractionSource,
-    private val color: Color,
-) : Modifier.Node(),
+private class PlainRippleNode(private val interactions: InteractionSource, private val color: Color) :
+    Modifier.Node(),
     DrawModifierNode {
     private val spread = Animatable(0f)
     private val shade = Animatable(0f)
