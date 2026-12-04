@@ -20,6 +20,8 @@
     <string name="action_loop_off">Вимкнути повтор</string>
     <string name="action_bookmark">Додати закладку</string>
     <string name="action_unbookmark">Прибрати закладку</string>
+    <string name="action_bookmarked_only">Лише із закладками</string>
+    <string name="bookmarks_empty">Закладок ще немає. Проведіть запис праворуч, щоб додати закладку.</string>
     <string name="bookmarked">У закладках</string>
     <string name="action_overdub">Оверлап</string>
     <string name="action_trim">Обрізати</string>

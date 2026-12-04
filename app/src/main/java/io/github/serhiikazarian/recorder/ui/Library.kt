@@ -29,6 +29,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -130,12 +131,13 @@ internal fun LibraryPane(
     // A deleted playing recording keeps its open row, so it leaves in one move instead of folding up
     // first. Kept only while still listed (the delete failed); a leaving row must never change.
     var leaving by remember { mutableStateOf(emptyMap<Long, PlaybackUi>()) }
-    val list = recordings.orEmpty()
+    val filter = rememberBookmarkFilter(arrival)
+    val list = remember(recordings, filter.on) { filter.shown(recordings.orEmpty()) }
 
-    // A recording deleted or renamed elsewhere leaves the selection; a failed delete frees its row.
-    LaunchedEffect(recordings) {
+    // A recording deleted, renamed elsewhere or filtered out leaves the selection; a failed delete frees its row.
+    LaunchedEffect(list) {
         if (recordings == null) return@LaunchedEffect
-        val ids = recordings.mapTo(HashSet()) { it.id }
+        val ids = list.mapTo(HashSet()) { it.id }
         if (!ids.containsAll(selected)) selected = selected.filterTo(HashSet()) { it in ids }
         if (leaving.keys.any { it in ids }) leaving = leaving.stillLeaving(ids)
     }
@@ -152,6 +154,7 @@ internal fun LibraryPane(
             setup = setup,
             actions = actions,
             arrival = arrival,
+            filter = filter,
             onToggle = { id -> selected = if (id in selected) selected - id else selected + id },
             onDialog = { dialog = it },
             modifier = selectionBack.modifier,
@@ -194,6 +197,7 @@ private fun RecordingList(
     setup: BackgroundStatus,
     actions: RecorderActions,
     arrival: Arrival,
+    filter: BookmarkFilter,
     onToggle: (Long) -> Unit,
     onDialog: (ListDialog) -> Unit,
     modifier: Modifier,
@@ -216,12 +220,13 @@ private fun RecordingList(
         contentPadding = PaddingValues(top = 20.dp, bottom = 28.dp),
         verticalArrangement = Arrangement.spacedBy(RowGap),
     ) {
-        item(key = "header") { FadingHeader(hidden = selecting, actions = actions) }
+        item(key = "header") { FadingHeader(hidden = selecting, actions = actions, filter = filter) }
         if (setup.needsAttention) {
             item(key = "background") {
                 BackgroundBanner(status = setup, onClick = actions.openBackgroundSetup, modifier = listItem())
             }
         }
+        if (filter.on && list.isEmpty()) item(key = "no bookmarks") { NoBookmarks(listItem()) }
         days.entries.forEachIndexed { index, (day, group) ->
             item(key = "day $day") {
                 val cover = if (index == 0) ({ arrival.cover }) else ({ 0f })
@@ -278,12 +283,44 @@ private fun LazyItemScope.ListedRecording(
 
 /** The title, fading out while [hidden] under the selection bar instead of peeking out below it. */
 @Composable
-private fun FadingHeader(hidden: Boolean, actions: RecorderActions) {
+private fun FadingHeader(hidden: Boolean, actions: RecorderActions, filter: BookmarkFilter) {
     val headerAlpha by animateFloatAsState(if (hidden) 0f else 1f, tween(HEADER_FADE_MS), label = "header")
     Header(
         onSetup = actions.openBackgroundSetup,
         onUpdates = actions.checkForUpdates,
+        filter = filter,
         modifier = Modifier.graphicsLayer { alpha = headerAlpha },
+    )
+}
+
+/** "Bookmarked only" from the ⋮ menu: while [on], the list shows just the bookmarked recordings. */
+@Stable
+private class BookmarkFilter(on: Boolean) {
+    var on by mutableStateOf(on)
+
+    fun shown(list: List<Recording>) = if (on) list.filter { it.bookmarked } else list
+}
+
+/**
+ * Kept while the phone turns, not once the app closes, so a fresh start shows everything. A new
+ * recording turns it off, so it is seen dropping in.
+ */
+@Composable
+private fun rememberBookmarkFilter(arrival: Arrival): BookmarkFilter {
+    val saver = Saver<BookmarkFilter, Boolean>({ it.on }, ::BookmarkFilter)
+    val filter = rememberSaveable(saver = saver) { BookmarkFilter(false) }
+    LaunchedEffect(arrival.id) { if (arrival.id != null) filter.on = false }
+    return filter
+}
+
+/** In place of the list while only bookmarks are shown and there are none: how to make one. */
+@Composable
+private fun NoBookmarks(modifier: Modifier) {
+    Text(
+        text = stringResource(R.string.bookmarks_empty),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        fontSize = 15.sp,
+        modifier = modifier.padding(horizontal = 30.dp, vertical = 12.dp),
     )
 }
 
@@ -415,7 +452,7 @@ private fun formatDay(context: Context, day: Long, today: Long): String {
 }
 
 @Composable
-private fun Header(onSetup: () -> Unit, onUpdates: () -> Unit, modifier: Modifier = Modifier) {
+private fun Header(onSetup: () -> Unit, onUpdates: () -> Unit, filter: BookmarkFilter, modifier: Modifier = Modifier) {
     // end = the card's 16 dp inset + its row's 4 dp, so this ⋮ lines up with the cards' ⋮.
     Row(
         modifier.padding(start = 24.dp, end = 20.dp, bottom = 10.dp),
@@ -450,6 +487,11 @@ private fun Header(onSetup: () -> Unit, onUpdates: () -> Unit, modifier: Modifie
                     menuOpen = false
                     onSetup()
                 }
+                MenuItem(R.string.action_bookmarked_only, R.drawable.ic_bookmark, checked = filter.on) {
+                    menuOpen = false
+                    filter.on = !filter.on
+                }
+                // Stays last.
                 MenuItem(R.string.action_updates, R.drawable.ic_update) {
                     menuOpen = false
                     onUpdates()

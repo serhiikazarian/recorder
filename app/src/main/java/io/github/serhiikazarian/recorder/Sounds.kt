@@ -52,7 +52,7 @@ class Sounds(context: Context) {
     /** A dry wooden tick, 70 ms long (res/raw/click.ogg, made from a few fast-fading tones). */
     private val click = pool.load(context, R.raw.click, 1)
 
-    /** A small bright bell, 0.6 s long (res/raw/ding.ogg, made from four bell-like tones fading out). */
+    /** A soft struck tine, a quarter second long (res/raw/ding.ogg: two near tones and a muffled tap). */
     private val ding = pool.load(context, R.raw.ding, 1)
 
     /** A grain of tape noise, 40 ms long (res/raw/scrub.ogg, made from band-passed pink noise). */
