@@ -21,7 +21,7 @@
     <string name="action_bookmark">Додати закладку</string>
     <string name="action_unbookmark">Прибрати закладку</string>
     <string name="action_bookmarked_only">Лише закладки</string>
-    <string name="bookmarks_empty">Закладок ще немає. Смахніть праворуч, аби додати закладку.</string>
+    <string name="bookmarks_empty">Закладок ще немає. Змахніть праворуч, аби додати закладку.</string>
     <string name="bookmarked">У закладках</string>
     <string name="action_overdub">Овердаб</string>
     <string name="action_trim">Обрізати</string>
