@@ -75,7 +75,10 @@ class RecoveryTest {
     @Test
     fun aStepNotedTwiceIsWrittenOnce() {
         var writes = 0
-        val journal = Journal(load = { "DELETE x" }, save = { writes++; true })
+        val journal = Journal(load = { "DELETE x" }, save = {
+            writes++
+            true
+        })
         assertTrue(journal.set("x", Step.DELETE))
         assertEquals(0, writes)
     }

@@ -47,10 +47,7 @@ class MicrophoneUi(
 )
 
 /** The dialog's taps, kept apart from [RecorderActions] so pictures stay simple. */
-class MicrophoneActions(
-    val choose: (String?) -> Unit = {},
-    val dismiss: () -> Unit = {},
-)
+class MicrophoneActions(val choose: (String?) -> Unit = {}, val dismiss: () -> Unit = {})
 
 /** The dialog on live settings: the list follows microphones being plugged in and out while it is open. */
 @Composable
