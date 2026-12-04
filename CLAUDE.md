@@ -6,7 +6,7 @@ Version: `versionName` in `app/build.gradle.kts`.
 
 ## Working with Serj
 - He does not code: plain, short, he/him. Report progress; at the end say what changed, what was checked and what to
-  try on the phone. Before anything slow, say what runs and how long (Check ~5 min, a release ~3 more).
+  try on the phone. Before anything slow, say what runs and how long (Check ~2 min, a release ~2 more).
 - Do just what he asked. If it reads more than one way (look, sound, behaviour, workflow), ask once with options first.
   Offer other ideas separately; quote his feedback faithfully, never in words he did not use.
 - He wants a simple workflow, interactive buttons and automation wherever possible.
@@ -29,7 +29,9 @@ Version: `versionName` in `app/build.gradle.kts`.
 - No Android SDK here: CI is the only build. Every push runs `check.yml`: function length (none of 68+ lines,
   `tools/long-functions.py [N]`, split by meaning), unit tests (lean: the original suite plus `LessonsTest`, more only
   when Serj asks), lint, debug build, ktlint (`android_studio`, 120 columns, a blank line around a local `fun`), screen
-  pictures. Wait for it in the background; never poll in a loop.
+  pictures, all in one Gradle run (`--continue`, configuration cache) so one push reports every failure. Lint skips
+  test code and the release build's repeat pass. Main saves the Gradle cache; every run restores the newest. Wait
+  for it in the background; never poll in a loop.
 - A changed screen fails the pictures check. A refactor must leave the pictures unchanged; a meant change refreshes
   them after Serj's yes (`./gradlew updateDebugScreenshotTest`). CI artifacts can't be downloaded here: print files as
   base64 in a temporary step, read them with `gh api .../actions/jobs/{id}/logs`, then remove the step.
