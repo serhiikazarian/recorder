@@ -4,12 +4,12 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** The live waveform's shape: hills, no lone bars, colour only where loud sound holds. */
+/** The live waveform's shape: heights as plain as the level, colour only where loud sound holds. */
 class WaveShapeTest {
     private val quiet = FloatArray(20) { 0.1f }
 
-    /** Loud sound held for [bars] levels (60 ms each), with quiet before and after. */
-    private fun held(bars: Int) = waveShape(quiet + FloatArray(bars) { 1f } + quiet)
+    /** How hot it gets when loud sound holds for [bars] levels (60 ms each), with quiet before and after. */
+    private fun held(bars: Int) = waveShape(quiet + FloatArray(bars) { 1f } + quiet).heats
 
     /**
      * Serj talking close to the phone, read off his 1.94 screenshot: the phone pins nearly every level at the
@@ -21,49 +21,47 @@ class WaveShapeTest {
     )
 
     @Test
-    fun silenceIsFlat() {
-        assertEquals(0f, waveShape(FloatArray(30)).max(), 0f)
-        assertEquals(0, waveShape(FloatArray(0)).size)
+    fun silenceIsFlatAndPlain() {
+        val shape = waveShape(FloatArray(30))
+        assertEquals(0f, shape.heights.max(), 0f)
+        assertEquals(0f, shape.heats.max(), 0f)
+        assertEquals(0, waveShape(FloatArray(0)).heights.size)
     }
 
     @Test
-    fun aLoneLoudBarBecomesASmallHill() {
-        val shape = waveShape(FloatArray(41) { if (it == 20) 1f else 0.2f })
-        assertTrue(shape[20] < 0.35f)
-        for (away in 1..5) {
-            assertTrue(shape[20 - away] < shape[21 - away])
-            assertTrue(shape[20 + away] < shape[19 + away])
-        }
-    }
-
-    @Test
-    fun aQuieterBarAmongLoudOnesIsADipNotAHole() {
-        val shape = waveShape(quiet + FloatArray(12) { 1f } + floatArrayOf(0.9f) + FloatArray(12) { 1f } + quiet)
-        val dip = quiet.size + 12
-        assertTrue(shape[dip] < shape[dip - 1] && shape[dip] < shape[dip + 1])
-        assertTrue(shape[dip] > 0.7f * shape[dip - 1])
-    }
-
-    @Test
-    fun aLoudStretchGrowsTallerTheLongerItHolds() {
-        val heights = listOf(2, 4, 8, 12, 20, 35, 60).map { held(it).max() }
-        assertEquals(heights.sorted(), heights)
-        assertTrue(heights.first() < 0.4f)
-        assertTrue(heights.last() > 0.97f)
+    fun heightsAreThePlainLevelFromDotsToTallBars() {
+        assertEquals(1f, waveShape(FloatArray(30) { 1f }).heights[15], 0.001f)
+        assertEquals(0.09f, waveShape(FloatArray(30) { 0.3f }).heights[15], 0.005f)
+        // A lone loud bar stays tall, as it used to; its neighbours get only a hint of it.
+        val lone = waveShape(FloatArray(41) { if (it == 20) 1f else 0.2f }).heights
+        assertTrue(lone[20] > 0.75f)
+        assertTrue(lone[19] < 0.2f && lone[21] < 0.2f)
     }
 
     @Test
     fun ordinaryCloseTalkStaysAlmostWhite() {
-        val hottest = heat(waveShape(quiet + phoneTalk + quiet).max())
-        assertTrue(hottest < 2f) // yellow tips at most, never an orange top
-        assertEquals(0f, heat(held(12).max()), 0f) // 0.7 s without a pause: plain
+        assertTrue(waveShape(quiet + phoneTalk + quiet).heats.max() < 2f) // yellow tips at most, never an orange top
+        assertEquals(0f, held(12).max(), 0f) // 0.7 s without a pause: plain
+        assertEquals(0f, waveShape(FloatArray(41) { if (it == 20) 1f else 0.2f }).heats.max(), 0f)
     }
 
     @Test
-    fun onlyLoudSoundThatHoldsTurnsRed() {
-        assertEquals(FULL_HEAT, heat(held(60).max()), 0.2f)
+    fun colourClimbsOnlyWhileLoudSoundHolds() {
+        val hottest = listOf(12, 20, 30, 35, 45, 60).map { held(it).max() }
+        assertEquals(hottest.sorted(), hottest)
+        assertTrue(hottest[2] > 1f && hottest[2] < 2.5f) // 1.8 s: yellow going orange
+        assertEquals(FULL_HEAT, hottest.last(), 0f) // 3.6 s: red all through
         val natural = FloatArray(60) { floatArrayOf(0.75f, 0.7f, 0.78f, 0.6f, 0.72f, 0.79f, 0.5f, 0.3f)[it % 8] }
-        assertEquals(0f, heat(waveShape(natural).max()), 0f)
+        assertEquals(0f, waveShape(natural).heats.max(), 0f)
+    }
+
+    @Test
+    fun theHottestBarStandsAmongCoolerAndCoolerOnes() {
+        val heats = held(35)
+        val peak = heats.indices.maxByOrNull { heats[it] }!!
+        for (i in 0 until heats.size - 1) {
+            assertTrue(if (i < peak) heats[i] <= heats[i + 1] else heats[i] >= heats[i + 1])
+        }
     }
 
     @Test

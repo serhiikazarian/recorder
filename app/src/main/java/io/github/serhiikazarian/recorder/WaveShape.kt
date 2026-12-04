@@ -5,40 +5,40 @@ import kotlin.math.min
 import kotlin.math.pow
 
 /*
- * How the live waveform is shaped. It is a pleasing approximation, not a meter: the phone hands over only each
- * moment's peak, and its own levelling pins ordinary close speech at the ceiling (1.94 drew that as a red wall).
- * So height here also grows with how long loud sound holds without a pause, and colour sits at the very top.
+ * How the live waveform is shaped. A bar's height is its level, as it always was. Its colour is not: the phone hands
+ * over only each moment's peak, and its own levelling pins ordinary close speech at the ceiling (1.94 drew that as a
+ * red wall). So colour is an approximation of loudness: it comes only where loud sound holds without a pause.
  */
 
-/** How much deeper than measured a dip below the loudest bar nearby is drawn; the phone leaves only shallow ones. */
+/** How much a bar's height leans on its neighbours: 0 is the plain level, 0.25 was still too smooth (1.98). */
+private const val LEGATO = 0.1f
+
+/** How much deeper than measured a dip below the loudest bar nearby counts; the phone leaves only shallow ones. */
 private const val DIP_DEPTH = 3f
 
 /** How many bars each way count as nearby for that loudest bar (about half a second). */
 private const val NEAR_BARS = 8
 
-/** How steeply a bar grows with its level. */
-private const val HEIGHT_CURVE = 1.5f
-
-/** How much a bar leans on its neighbours: 0 not at all; 0.5 was too smooth (1.97), a lone tall bar a mere bump. */
-private const val LEGATO = 0.25f
+/** How steeply loudness grows with the level. */
+private const val LOUD_CURVE = 1.5f
 
 /** How far back the unbroken stretch of sound is weighed (about half a second at 0.88). */
 private const val HOLD_PAST = 0.88f
 
-/** How far ahead it is weighed; less than back, so a bar settles soon after it appears. */
+/** How far ahead it is weighed; less than back, so a bar's colour settles soon after it appears. */
 private const val HOLD_AHEAD = 0.8f
 
-/** The share of its height a loud bar gets at once; the rest comes as the sound holds without a pause. */
+/** The share of its loudness a loud bar has at once; the rest comes as the sound holds without a pause. */
 private const val SHORT_SHARE = 0.4f
 
-/** How late that rest comes: higher keeps short sounds low for longer. */
+/** How late that rest comes: higher keeps short sounds plain for longer. */
 private const val HOLD_CURVE = 2.5f
 
-/** The height from which a bar's tips begin to warm: loud sound held for about a second and a half. */
-private const val WARM_HEIGHT = 0.85f
+/** The held loudness from which a bar's tips begin to warm: loud sound held for about a second and a half. */
+private const val WARM_HOLD = 0.85f
 
-/** The height at which a bar is red all through: loud sound held for about three seconds. */
-private const val RED_HEIGHT = 0.98f
+/** The held loudness at which a bar is red all through: loud sound held for about three seconds. */
+private const val RED_HOLD = 0.98f
 
 /** How closely the colour keeps to a bar's tips: higher leaves more of the bar its heart's colour. */
 private const val TIP_CURVE = 2.5f
@@ -47,11 +47,27 @@ private const val TIP_CURVE = 2.5f
 const val FULL_HEAT = 4f
 
 /**
- * The heights, 0..1, to draw for [levels] (each from [levelFromAmplitude], oldest first). Dips are deepened into
- * valleys, every bar leans on its neighbours, and a loud stretch grows taller the longer it holds, so the tallest
- * bar always stands among lower and lower ones. The last few heights still rise as later levels arrive.
+ * What to draw for each level, oldest first: a bar's height, 0..1, and how hot its colour is, 0 plain, 1 yellow
+ * tips, 2 orange tips, 3 red tips, [FULL_HEAT] all red ([heatAt]).
  */
-fun waveShape(levels: FloatArray): FloatArray {
+class WaveShape(val heights: FloatArray, val heats: FloatArray)
+
+/**
+ * The shape of [levels] (each from [levelFromAmplitude], oldest first). Heights are the level squared, so a quiet
+ * room stays calm and speech stands out, leaning only lightly on the neighbours. The last few values still change
+ * a little as later levels arrive.
+ */
+fun waveShape(levels: FloatArray): WaveShape {
+    val heights = FloatArray(levels.size) { levels[it] * levels[it] }
+    soften(heights, LEGATO, LEGATO)
+    return WaveShape(heights, heats(levels))
+}
+
+/**
+ * How hot each bar is: its loudness, with dips deepened, times how unbroken the sound around it is. Ordinary talk,
+ * with its pauses, stays plain; the colour climbs only while loud sound holds, and falls away to both sides.
+ */
+private fun heats(levels: FloatArray): FloatArray {
     val last = levels.size - 1
     val own = FloatArray(levels.size)
     val hold = FloatArray(levels.size)
@@ -61,12 +77,15 @@ fun waveShape(levels: FloatArray): FloatArray {
             near = max(near, levels[j])
         }
         val deepened = (near - DIP_DEPTH * (near - levels[i])).coerceIn(0f, 1f)
-        own[i] = deepened.pow(HEIGHT_CURVE)
-        hold[i] = if (near > 0f) (deepened / near).pow(HEIGHT_CURVE) else 0f
+        own[i] = deepened.pow(LOUD_CURVE)
+        hold[i] = if (near > 0f) (deepened / near).pow(LOUD_CURVE) else 0f
     }
     soften(own, LEGATO, LEGATO)
     soften(hold, HOLD_PAST, HOLD_AHEAD)
-    return FloatArray(levels.size) { own[it] * (SHORT_SHARE + (1 - SHORT_SHARE) * hold[it].pow(HOLD_CURVE)) }
+    return FloatArray(levels.size) {
+        val held = own[it] * (SHORT_SHARE + (1 - SHORT_SHARE) * hold[it].pow(HOLD_CURVE))
+        FULL_HEAT * ((held - WARM_HOLD) / (RED_HOLD - WARM_HOLD)).coerceIn(0f, 1f)
+    }
 }
 
 /** Blends each value with those before it ([past]) and after it ([ahead]), 0 not at all; beyond the ends is silence. */
@@ -82,9 +101,6 @@ private fun soften(values: FloatArray, past: Float, ahead: Float) {
         values[i] = run
     }
 }
-
-/** How hot a bar of this [height] is: 0 plain, 1 yellow tips, 2 orange tips, 3 red tips, [FULL_HEAT] all red. */
-fun heat(height: Float): Float = FULL_HEAT * ((height - WARM_HEIGHT) / (RED_HEIGHT - WARM_HEIGHT)).coerceIn(0f, 1f)
 
 /**
  * The colour step at one point of a bar with this [heat]: 0 its own colour, 1 yellow, 2 orange, 3 and above red.

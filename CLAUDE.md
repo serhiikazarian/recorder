@@ -23,8 +23,8 @@ column at the side. Every dialog is an `AppDialog` (rounded, follows the back sw
   selection mode, the bar slides over the title (count, select all, share, delete; back leaves). Tap empty space:
   player closes. Bottom fade above the button.
 - Recording pane: pulsing RECORDING/PAUSED label, big timer, edge-to-edge live waveform; discard (asks) left,
-  stop (disc folds to square) centre, pause/resume right. The waveform is shaped, not metered: hills and valleys, the
-  tallest bars (loud sound held over a second) yellow at the tips, then orange over yellow, then red.
+  stop (disc folds to square) centre, pause/resume right. A bar's height is its level, dots to tall bars; where loud
+  sound holds over a second, bars turn yellow at the tips, then orange over yellow, then red.
   Long-press record: 3-2-1 countdown veil, tap cancels. Swipe up from the record button (idle): the timer dial opens;
   a tap always records at once. A timed recording shows "Stops after" under the timer. Every recording stops and saves itself at 5 hours (paused time not counted).
   Overdub keeps the library on screen, its backing card locked and marked.
@@ -117,8 +117,9 @@ column at the side. Every dialog is an `AppDialog` (rounded, follows the back sw
   window every 16 ms) prints each frame as a `=== build/frames/<n>.png` block for `ci.py --take`; remove it and its
   test dependencies after.
 - The phone pins ordinary close speech at the ceiling: `maxAmplitude` reads full scale for most levels (1.94 drew a
-  red wall). The live waveform must not colour or size a bar by its peak alone; `WaveShape` weighs how long loud
-  sound holds, and `WaveShapeTest` keeps Serj's own talk almost white.
+  red wall). The live waveform must not colour a bar by its peak alone; `WaveShape` weighs how long loud sound
+  holds, and `WaveShapeTest` keeps Serj's own talk almost white. Heights stay the plain level: he wants that range
+  (1.97-1.98 smoothed them into hills, which he took back).
 - Online only for the update check, and only when tapped.
 - Outside the app, nothing animates: the notification has a static icon (ColorOS ignores timers and animation; paused
   shows the time), and the widget records via `PendingIntent.getForegroundService`, so the launcher plays none. The

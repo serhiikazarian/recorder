@@ -21,7 +21,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.dp
-import io.github.serhiikazarian.recorder.heat
+import io.github.serhiikazarian.recorder.WaveShape
 import io.github.serhiikazarian.recorder.heatAt
 import io.github.serhiikazarian.recorder.waveShape
 import kotlin.math.abs
@@ -38,8 +38,8 @@ private val EdgeFade = 72.dp
 /** How many colours a hot bar's gradient is built from, tip to tip; odd, so one sits at the heart. */
 private const val WARM_STOPS = 9
 
-/** The heights drawn now and one level ago ([waveShape]): each bar glides from the one to the other. */
-private class Shapes(val now: FloatArray, val before: FloatArray = FloatArray(0))
+/** The shape drawn now and the one a level ago ([waveShape]): each bar glides from the one to the other. */
+private class Shapes(val now: WaveShape, val before: WaveShape = WaveShape(FloatArray(0), FloatArray(0)))
 
 /**
  * Input level over the last few seconds, newest on the right, fading out to the left.
@@ -49,9 +49,9 @@ private class Shapes(val now: FloatArray, val before: FloatArray = FloatArray(0)
  *
  * Each new level arrives every 60 ms; instead of jumping one bar to the left, the strip
  * glides there over that time, the newest bar grows up from the centre line, and the few before it
- * rise to their new heights. The heights come from [waveShape], not straight from the levels.
+ * settle. Heights and colours come from [waveShape].
  *
- * Only the tallest bars are coloured ([heat]): yellow at the tips, then orange over a yellow heart, then red.
+ * Only loud sound that holds is coloured: yellow at a bar's tips, then orange over a yellow heart, then red.
  *
  * [levels] is only read while drawing and inside the effect below, never during composition,
  * so new levels arriving 16 times a second redraw this strip without recomposing the screen.
@@ -95,18 +95,14 @@ private fun DrawScope.drawBars(shapes: Shapes, shift: Float, color: Color) {
     for (i in 0..count) {
         // The extra bar beyond the left edge only exists while gliding out of view.
         if (i == count && shift == 0f) continue
-        val index = shapes.now.size - 1 - i
-        val target = if (index >= 0) shapes.now[index] else 0f
-        // One level ago the same bar stood a place nearer the end; the newest was not there yet.
-        val was = if (index >= 0) shapes.before.getOrElse(shapes.before.size - i) { 0f } else 0f
-        val height = was + (target - was) * (1f - shift)
+        val height = glided(shapes.before.heights, shapes.now.heights, i, shift)
+        val hot = glided(shapes.before.heats, shapes.now.heats, i, shift)
         val half = max(0.001f, height * (size.height - bar)) / 2
         val slot = i - shift
         val x = right - slot * step
         val t = (slot / count).coerceIn(0f, 1f)
         val age = 1f - t * t * 0.85f
         val edge = smoothstep(min(x, size.width - x) / fade)
-        val hot = heat(height)
         // The gradient runs over the round ends too, so the tips carry the hottest colour.
         drawLine(
             brush = if (hot > 0f) warmBrush(color, hot, midY - half - bar / 2, midY + half + bar / 2) else plain,
@@ -114,9 +110,18 @@ private fun DrawScope.drawBars(shapes: Shapes, shift: Float, color: Color) {
             end = Offset(x, midY + half),
             strokeWidth = bar,
             cap = StrokeCap.Round,
-            alpha = age * edge * if (index >= 0) 1f else 0.35f,
+            alpha = age * edge * if (i < shapes.now.heights.size) 1f else 0.35f,
         )
     }
+}
+
+/** Bar [i]'s value, 0 being the newest, on its way from one level ago to now; a slot with no level yet is 0. */
+private fun glided(before: FloatArray, now: FloatArray, i: Int, shift: Float): Float {
+    val index = now.size - 1 - i
+    if (index < 0) return 0f
+    // One level ago the same bar stood a place nearer the end; the newest was not there yet.
+    val was = before.getOrElse(before.size - i) { 0f }
+    return was + (now[index] - was) * (1f - shift)
 }
 
 /** A hot bar's paint from its top tip to its bottom one, coolest at the heart ([heatAt]). */
