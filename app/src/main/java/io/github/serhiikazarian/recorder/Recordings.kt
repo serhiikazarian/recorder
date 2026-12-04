@@ -45,6 +45,7 @@ object Recordings {
     private const val TAG = "Recordings"
     private const val MIME = "audio/mp4"
     private const val PREFS = "recordings"
+
     /** 1.81 and before: the one recording in progress; read once, then replaced by [KEY_OPS]. */
     private const val KEY_IN_PROGRESS = "in_progress"
     private const val KEY_OPS = "ops"
@@ -421,7 +422,7 @@ object Recordings {
      * Every file still owed something from an earlier run. Only meaningful in a fresh process, read
      * before it starts recording.
      */
-    fun unfinished(context: Context): Map<Uri, Step> = journal(context).all().mapKeys { Uri.parse(it.key) }
+    internal fun unfinished(context: Context): Map<Uri, Step> = journal(context).all().mapKeys { Uri.parse(it.key) }
 
     /**
      * Finishes what [step] says is owed to [uri], left by a process that died (see [settle]). A file
@@ -430,7 +431,7 @@ object Recordings {
      * (storage still mounting after a reboot) stays noted for the next start. Blocking: call off the
      * main thread.
      */
-    fun settleUnfinished(context: Context, uri: Uri, step: Step) {
+    internal fun settleUnfinished(context: Context, uri: Uri, step: Step) {
         if (settle(step, fileOps(context, uri))) {
             journal(context).clear(uri.toString())
         } else {
