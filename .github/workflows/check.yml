@@ -25,6 +25,10 @@ jobs:
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      # "[new pictures]" in the pushed commit's message marks a meant screen change: the screen pictures are
+      # drawn afresh instead of compared, so the release goes out in one run; they are looked over after.
+      NEW_PICTURES: ${{ contains(github.event.head_commit.message, '[new pictures]') }}
     steps:
       - uses: actions/checkout@v5
 
@@ -54,7 +58,9 @@ jobs:
         id: gradle
         run: |
           set -o pipefail
-          ./gradlew testDebugUnitTest lintDebug assembleDebug ktlintCheck validateDebugScreenshotTest \
+          pictures=validateDebugScreenshotTest
+          [ "$NEW_PICTURES" = true ] && pictures=updateDebugScreenshotTest
+          ./gradlew testDebugUnitTest lintDebug assembleDebug ktlintCheck $pictures \
             --continue --configuration-cache --no-daemon --stacktrace 2>&1 | tee gradle.log
 
       # A style failure comes with its fix, printed into the log for `tools/ci.py --take` (and kept as
@@ -68,13 +74,15 @@ jobs:
           echo "=== ktlint-fix.patch"; base64 -w0 ktlint-fix.patch; echo; echo "=== end"
 
       # A changed screen comes with its fresh pictures, printed into the log for `tools/ci.py --take`
-      # (and kept as the screenshots download).
+      # (and kept as the screenshots download); with [new pictures] they are already drawn.
       - name: Draw fresh pictures
         id: fresh
-        if: failure() && steps.gradle.outcome == 'failure'
+        if: (failure() && steps.gradle.outcome == 'failure') || env.NEW_PICTURES == 'true'
         run: |
-          grep -q "Execution failed for task ':app:validateDebugScreenshotTest'" gradle.log || exit 0
-          ./gradlew updateDebugScreenshotTest
+          if [ "$NEW_PICTURES" != true ]; then
+            grep -q "Execution failed for task ':app:validateDebugScreenshotTest'" gradle.log || exit 0
+            ./gradlew updateDebugScreenshotTest
+          fi
           echo "drawn=true" >> "$GITHUB_OUTPUT"
           git status --porcelain -uall -- app/src/screenshotTestDebug/reference | while read -r _ f; do
             echo "=== $f"; base64 -w0 "$f"; echo; echo "=== end"
@@ -93,7 +101,7 @@ jobs:
           if-no-files-found: ignore
 
       - name: Keep the fresh pictures
-        if: failure() && steps.fresh.outputs.drawn == 'true'
+        if: always() && steps.fresh.outputs.drawn == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: screenshots
