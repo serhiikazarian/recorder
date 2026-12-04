@@ -172,7 +172,7 @@ private const val ARRIVE_ROCK_FIRST = 0.6f
 private const val ARRIVE_ROCK_SECOND = 0.3f
 
 /** How far down it is fully opaque, as a share of the drop, so the bounces never dim it. */
-private const val ARRIVE_OPAQUE_AT = 0.6f
+private const val ARRIVE_OPAQUE_AT = 0.35f
 
 /** How fast the selected count rolls in and fades in. */
 private const val ROLL_MS = 200
@@ -533,6 +533,9 @@ private class DropIn(arriving: Boolean) {
     val progress = Animatable(if (arriving) 0f else 1f)
     val tilt = Animatable(if (arriving) -ARRIVE_TILT_DEG else 0f)
 
+    /** Set when it starts to fall; until then its row takes no room, so the rows under it stay put. */
+    var started = !arriving
+
     /** Set once it first reaches its place; from then on its row keeps its full height through the bounces. */
     var landed = !arriving
 }
@@ -558,6 +561,7 @@ private fun rememberDropIn(arriving: Boolean, arrival: Arrival): DropIn {
                 delay(ARRIVE_DELAY_MS)
                 // The card is still invisible here, so the cover can appear at once.
                 arrival.cover = 1f
+                drop.started = true
                 coroutineScope {
                     launch { drop.progress.animateTo(1f, fallAndBounce()) }
                     launch { drop.tilt.animateTo(0f, rock()) }
@@ -598,15 +602,16 @@ private fun rock() = keyframes {
 /**
  * Draws the card where its [drop] has reached: above its place, tilted, fading in on the way down.
  * It passes behind the day label's cover above it, which hides it until it comes out from under it.
- * Until it lands, its row is only as tall as the part of the card below its place's top, so the rows
- * under it are pushed down by the falling card instead of leaving an empty space for it.
+ * Until it starts to fall its row takes no room; then, until it lands, the row is only as tall as the part
+ * of the card below its place's top, so the falling card pushes the rows under it down instead of leaving
+ * an empty space for it.
  */
 private fun Modifier.dropIn(drop: DropIn): Modifier = layout { measurable, constraints ->
     val placeable = measurable.measure(constraints)
     val p = drop.progress.value
     if (p >= 1f) drop.landed = true
     val above = if (drop.landed) 0f else (1f - p) * ARRIVE_DROP.toPx()
-    val height = (placeable.height - above).roundToInt().coerceAtLeast(0)
+    val height = if (drop.started) (placeable.height - above).roundToInt().coerceAtLeast(0) else 0
     layout(placeable.width, height) { placeable.place(0, 0) }
 }.graphicsLayer {
     val p = drop.progress.value
