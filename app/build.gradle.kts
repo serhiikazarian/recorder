@@ -120,6 +120,13 @@ android {
 
     // Renders the @PreviewTest composables in src/screenshotTest to PNG files.
     experimentalProperties["android.experimental.enableScreenshotTest"] = true
+
+    // Lint checks the code that ships: not the unit tests, and not again while building a release
+    // (the Check has already run it on the same commit).
+    lint {
+        ignoreTestSources = true
+        checkReleaseBuilds = false
+    }
 }
 
 kotlin {
