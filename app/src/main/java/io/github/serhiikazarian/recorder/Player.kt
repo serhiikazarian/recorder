@@ -36,7 +36,7 @@ class Player(context: Context) {
     var looped by mutableStateOf(emptySet<Long>())
         private set
 
-    /** Playback speed, 1 = normal; kept for every recording until the app closes. */
+    /** Playback speed, 1 = normal; kept for every recording until one plays to its end unlooped. */
     var speed by mutableFloatStateOf(1f)
         private set
 
@@ -205,8 +205,12 @@ class Player(context: Context) {
                 }
                 play()
             }
-            // Not called while looping. Otherwise the row lets go of the finished recording.
-            player.setOnCompletionListener { close() }
+            // Not called while looping. Otherwise the row lets go of the finished recording,
+            // and the next play starts at normal speed; a looped one (ending only in a trim preview) keeps it.
+            player.setOnCompletionListener {
+                if (currentId !in looped) speed = 1f
+                close()
+            }
             player.setOnErrorListener { _, _, _ ->
                 fail()
                 true
