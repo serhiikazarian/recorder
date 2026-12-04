@@ -10,8 +10,14 @@ import kotlin.math.abs
 /** How loud the interface sounds play, against the phone's system volume. */
 private const val VOLUME = 0.3f
 
+/** How far the finger moves along the seek bar for each scrub grain: a fiftieth of it, so a nudge stays quiet. */
+private const val SCRUB_STEP = 0.02f
+
 /** The least time between two scrub grains, about their length, so a fast drag does not pile them up. */
 private const val SCRUB_GAP_MS = 35L
+
+/** A pause this long in the drag starts counting the distance afresh. */
+private const val SCRUB_RESTART_MS = 250L
 
 /** How much a scrub grain's pitch rises per whole seek bar dragged across in a second: half an octave. */
 private const val SCRUB_PITCH_RISE = 0.5f
@@ -50,6 +56,7 @@ class Sounds(context: Context) {
     private val scrub = pool.load(context, R.raw.scrub, 1)
     private var scrubbedAt = 0L
     private var scrubbedTo = 0f
+    private var scrubTouchedAt = 0L
 
     /** Played as deleted recordings leave the list. */
     fun whoosh() = play(whoosh)
@@ -59,14 +66,23 @@ class Sounds(context: Context) {
 
     /**
      * A fake tape scrub while the seek bar is dragged to [fraction] of a recording: a grain of noise,
-     * louder where the recording is ([loudness] 0 to 1) and higher the faster the finger moves.
+     * one every [SCRUB_STEP] of the bar, so their number follows the distance and their pace the
+     * speed. Louder where the recording is ([loudness] 0 to 1), higher the faster the finger moves.
      * Cheap enough to keep the drag smooth, unlike moving the real player.
      */
     fun scrub(fraction: Float, loudness: Float) {
         val now = SystemClock.uptimeMillis()
+        val resting = now - scrubTouchedAt > SCRUB_RESTART_MS
+        scrubTouchedAt = now
+        if (resting) {
+            scrubbedAt = now
+            scrubbedTo = fraction
+            return
+        }
+        val moved = abs(fraction - scrubbedTo)
         val since = now - scrubbedAt
-        if (since < SCRUB_GAP_MS) return
-        val barsPerSecond = abs(fraction - scrubbedTo) * 1000f / since
+        if (moved < SCRUB_STEP || since < SCRUB_GAP_MS) return
+        val barsPerSecond = moved * 1000f / since
         scrubbedAt = now
         scrubbedTo = fraction
         val level = SCRUB_QUIET_LEVEL + (1 - SCRUB_QUIET_LEVEL) * loudness.coerceIn(0f, 1f)
