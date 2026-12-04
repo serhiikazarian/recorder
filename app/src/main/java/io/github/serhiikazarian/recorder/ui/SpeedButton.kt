@@ -50,7 +50,7 @@ private const val SPEED_OUT_MS = 120
 /** Narrowest the pill gets, so "1×" and "1.3×" do not shift the row. */
 private val SpeedMinWidth = 52.dp
 
-/** Height of the pill; low enough that the times beside it set the row's height. */
+/** Height of the pill; the times beside it are centred on it. */
 private val SpeedHeight = 26.dp
 
 /** Room between the speed and the pill's ends. */
