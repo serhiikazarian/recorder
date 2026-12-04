@@ -40,7 +40,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -78,17 +77,17 @@ import kotlin.math.sin
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
-/** The knob's matte black face at its centre, where a soft light falls. */
-private val KnobLight = Color(0xFF2A2B2F)
+/** The black ball where the light falls on it, up and to the left. */
+private val BallLit = Color(0xFF5E6066)
 
-/** The knob's matte black at its edge. */
-private val KnobDark = Color(0xFF0A0A0B)
+/** The black ball between its lit side and its shade. */
+private val BallMid = Color(0xFF222326)
 
-/** The fine ridges around the knob's edge, barely lighter than the black. */
-private val Ridge = Color(0x1FFFFFFF)
+/** The black ball turned away from the light. */
+private val BallShade = Color(0xFF040405)
 
-/** The thin light line around the knob that separates it from a dark dialog. */
-private val KnobEdge = Color(0x2EFFFFFF)
+/** The faint light the ball catches from below, which shows its round lower edge. */
+private val BallBounce = Color(0x2EFFFFFF)
 
 /** The pointer line and the time on the knob. */
 private val KnobInk = Color(0xFFF4F4F5)
@@ -136,8 +135,6 @@ private const val ROLL_OUT_MS = 160
 /** Where the dial opens: 5 minutes. */
 private const val FIRST_STOP = 2
 
-/** Fine ridges around the knob's edge, which turn with it. */
-private const val RIDGES = 120
 
 /**
  * What the dial is set to: a quick choice (1 to 55 minutes) or, once turned to Other, a free timer
@@ -231,7 +228,7 @@ fun rememberTimerDial(otherMinutes: Int? = null): TimerDialState {
 }
 
 /**
- * A plain round black knob, drawn like a diagram and turned with a finger: 1, 3, 5, 15, 30, 55 minutes
+ * A round black knob shaded like a ball, with plain marks around it, turned with a finger: 1, 3, 5, 15, 30, 55 minutes
  * and Other around it. At Other the ring shows minutes, and each full turn of the knob adds an hour.
  */
 @Composable
@@ -400,13 +397,7 @@ private fun DrawScope.drawRing(words: DialWords, ink: DialInk, angle: Float, sca
 }
 
 /** The quick choices around the ring; the one under the pointer turns red. */
-private fun DrawScope.drawStops(
-    words: List<TextLayoutResult>,
-    ink: DialInk,
-    angle: Float,
-    r: Float,
-    alpha: Float,
-) {
+private fun DrawScope.drawStops(words: List<TextLayoutResult>, ink: DialInk, angle: Float, r: Float, alpha: Float) {
     DIAL_STOPS.forEachIndexed { i, at ->
         val lit = (1f - abs(angle - at) / LIGHT_REACH).coerceIn(0f, 1f)
         val colour = lerp(ink.strong.copy(alpha = 0.75f), RecordRed, lit)
@@ -449,29 +440,34 @@ private fun DrawScope.drawMinuteScale(
     )
 }
 
-/** The matte black knob: a soft shadow, fine ridges that turn with it, a thin edge and a white pointer line. */
+/** The knob as a glossy black ball: a shadow under it, light from the upper left, a gleam and a white pointer. */
 private fun DrawScope.drawKnob(angle: Float) {
     val r = size.minDimension / 2f * KNOB
-    val drop = center + Offset(0f, r * 0.06f)
+    val drop = center + Offset(0f, r * 0.12f)
     val shade = Brush.radialGradient(
-        0.82f to Color.Black.copy(alpha = 0.4f),
+        0.7f to Color.Black.copy(alpha = 0.5f),
         1f to Color.Transparent,
         center = drop,
-        radius = r * 1.12f,
+        radius = r * 1.2f,
     )
-    drawCircle(shade, r * 1.12f, drop)
-    drawCircle(
-        Brush.radialGradient(listOf(KnobLight, KnobDark), center + Offset(0f, -r * 0.35f), r * 1.25f),
-        r,
-    )
-    rotate(angle) {
-        for (i in 0 until RIDGES) {
-            val a = i * 360f / RIDGES
-            drawLine(Ridge, onDial(a, r * 0.92f), onDial(a, r * 0.99f), 1.2f)
-        }
-    }
-    drawCircle(KnobEdge, r, style = Stroke(1.5f))
+    drawCircle(shade, r * 1.2f, drop)
+    val lit = center + Offset(-r * 0.35f, -r * 0.45f)
+    val body = Brush.radialGradient(0f to BallLit, 0.45f to BallMid, 1f to BallShade, center = lit, radius = r * 1.6f)
+    drawCircle(body, r)
+    // Light thrown back from below rounds off the lower edge.
+    val bounce = center + Offset(0f, r * 1.1f)
+    drawCircle(Brush.radialGradient(listOf(BallBounce, Color.Transparent), bounce, r * 0.9f), r)
+    // The gleam: a soft patch of light and a small bright spot in it.
+    val gleam = center + Offset(-r * 0.38f, -r * 0.48f)
+    glow(gleam, r * 0.42f, 0.32f)
+    glow(gleam, r * 0.09f, 0.75f)
     drawLine(KnobInk, onDial(angle, r * POINTER_FROM), onDial(angle, r * POINTER_TO), r * 0.045f, StrokeCap.Round)
+}
+
+/** A soft round patch of white light at [at], fading out by [radius]. */
+private fun DrawScope.glow(at: Offset, radius: Float, strength: Float) {
+    val light = Brush.radialGradient(listOf(Color.White.copy(alpha = strength), Color.Transparent), at, radius)
+    drawCircle(light, radius, at)
 }
 
 /** Half a text layout's size, to centre it on a point. */
