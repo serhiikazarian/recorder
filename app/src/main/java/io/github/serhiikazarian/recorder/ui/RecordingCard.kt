@@ -40,7 +40,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
@@ -587,13 +586,7 @@ private fun CardMenu(
         action()
     }
     Box(Modifier.graphicsLayer { this.alpha = shownAlpha }) {
-        IconButton(onClick = { open = true }, enabled = enabled) {
-            Icon(
-                painter = painterResource(R.drawable.ic_more),
-                contentDescription = stringResource(R.string.action_more),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
+        MoreButton(onClick = { open = true }, enabled = enabled)
         AppMenu(expanded = open && enabled, onDismissRequest = { open = false }) {
             val loop = closing { actions.toggleLoop(recording) }
             MenuItem(R.string.action_loop, R.drawable.ic_repeat, checked = looping, onClick = loop)

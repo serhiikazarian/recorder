@@ -30,11 +30,13 @@ private const val SURFACE_ALPHA = 0.07f
 
 /**
  * A press shade in one even [color], under the content of what it is set on. With a [reach] it is a ring that
- * spreads from the edge of a round button out to [reach] from the button's middle; without one it lies evenly
- * across the whole surface, all at once. It is drawn here instead of by the system: Android draws its own
- * ripple with a sparkle of noise, which looks like a grainy glitch on a card held down (1.93).
+ * spreads from the edge of a round button (or from [from] off its middle) out to [reach] from the button's
+ * middle; without one it lies evenly across the whole surface, all at once. It is drawn here instead of by the
+ * system: Android draws its own ripple with a sparkle of noise, which looks like a grainy glitch on a card held
+ * down (1.93).
  */
-internal data class PlainRipple(val color: Color, val reach: Dp? = null) : IndicationNodeFactory {
+internal data class PlainRipple(val color: Color, val reach: Dp? = null, val from: Dp? = null) :
+    IndicationNodeFactory {
     override fun create(interactionSource: InteractionSource): DelegatableNode =
         PlainRippleNode(interactionSource, this)
 }
@@ -73,8 +75,8 @@ private class PlainRippleNode(private val interactions: InteractionSource, priva
         if (shade.value > 0f && reach == null) {
             drawRect(look.color, alpha = shade.value)
         } else if (shade.value > 0f && reach != null) {
-            val edge = size.minDimension / 2f
-            drawCircle(look.color, radius = edge + (reach.toPx() - edge) * spread.value, alpha = shade.value)
+            val start = look.from?.toPx() ?: (size.minDimension / 2f)
+            drawCircle(look.color, radius = start + (reach.toPx() - start) * spread.value, alpha = shade.value)
         }
         drawContent()
     }

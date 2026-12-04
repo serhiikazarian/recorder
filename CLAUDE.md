@@ -21,7 +21,7 @@ column at the side. Every dialog is an `AppDialog` (rounded, follows the back sw
   letting go chooses it, off the menu nothing);
   background banner while setup is needed; day labels (Today, Yesterday, 2 December) over cards. Card: play disc
   (red when current; its play sign turns into the pause sign and back, the disc dipping a touch; a press on the disc
-  shows as a shade round it, a press elsewhere on the card as a faint even shade across the whole card), name (+ yellow bookmark, loop sign), length, ⋮ (Loop, Overdub, Trim, Rename, Copy, Share,
+  shows as a shade round it, a press elsewhere on the card as a faint even shade across the whole card), name (+ yellow bookmark, loop sign), length, ⋮ (a tap spreads a faint round shade from the dots; Loop, Overdub, Trim, Rename, Copy, Share,
   Delete). Current card unfolds a seek bar (its thumb glides while playing and is drawn bigger while a finger is on the bar) with scrub sound, times and a speed pill (outlined, centred on the times' line)
   (1×, 1.3×, 1.5×, 2×, each springing in). Swipe right: bookmark (tick, ding). Long-press:
   selection mode, the bar slides over the title (count, select all, share, delete; back leaves). Tap empty space:
@@ -57,8 +57,8 @@ column at the side. Every dialog is an `AppDialog` (rounded, follows the back sw
   list's scroll through it, where a let-go scroll rests), `SelectionBar`,
   `RecordingCard` (row, seek bar and its glide, menu), `SwipeToBookmark` (row swipe), `TrimDialog` (window, preview), `TimerDialog` (the timer's sheet and panel), `TimerDial` (half-dome knob: state, click-stops, drawing; its maths in `TimedRecording`), `TrimBar`
   (handles, dot, `DotTicks`, `PlayheadGlide`, drawing), `Dialogs`, `UpdateDialog`, `BackgroundSetup`, `Countdown`,
-  `BackPreview`, `Waveform` (live waveform; its heights and colour steps in `WaveShape`), `MicrophoneDialog`, `SpeedButton`, `Menu` (`AppMenu`, `MenuItem`, `MenuTicks`, `toggle`: the on/off haptic of Music mode, WAV, play/pause),
-  `PlainRipple` (a press's shade: a ring round the play disc, or even across a card; the system ripple draws a sparkle
+  `BackPreview`, `Waveform` (live waveform; its heights and colour steps in `WaveShape`), `MicrophoneDialog`, `SpeedButton`, `Menu` (`AppMenu`, `MenuItem`, `MenuTicks`, `MoreButton`: every ⋮ and its round press shade, `toggle`: the on/off haptic of Music mode, WAV, play/pause),
+  `PlainRipple` (a press's shade: a ring round the play disc or out from a ⋮, or even across a card; the system ripple draws a sparkle
   of noise, grainy on a held card), `PlayPauseGlyph` (the play sign turning into the pause sign),
   `Theme` (colours), `Type` (text styles: Title, Heading, Name, Body, Note, Small; `Digits`), `Motion` (easing,
   `reduceMotion()`, red gloss).
