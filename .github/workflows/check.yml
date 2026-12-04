@@ -112,7 +112,7 @@ jobs:
 
   # On main: the version to publish, or nothing when it is already out or has no release note.
   version:
-    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/claude/project-thread-roqlt8'
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -129,7 +129,7 @@ jobs:
           if [ -z "$name" ]; then
             echo "::error::Could not read versionName from app/build.gradle.kts"; exit 1
           fi
-          if [ "$GITHUB_REF" = refs/heads/main ] && gh release view "v$name" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+          if gh release view "v$name" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo "Recorder $name is already released: nothing to publish."; exit 0
           fi
           if [ ! -f "release-notes/$name.md" ]; then
