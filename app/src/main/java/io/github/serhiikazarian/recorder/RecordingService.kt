@@ -145,7 +145,15 @@ class RecordingService : Service() {
             stopForeground(STOP_FOREGROUND_REMOVE)
             return
         }
+        watch()
+    }
 
+    /**
+     * Looks after a recording that has just started: keeps the CPU awake, closes the file properly if
+     * the phone powers off, feeds the on-screen waveform, stops before the disk fills up, and shows it
+     * in the notification and the widget.
+     */
+    private fun watch() {
         holdCpu()
         ContextCompat.registerReceiver(
             this,

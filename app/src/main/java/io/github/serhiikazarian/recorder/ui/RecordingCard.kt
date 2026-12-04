@@ -88,7 +88,7 @@ private const val SEEK_ROW_FADE_DELAY_MS = 60
 private const val SEEK_ROW_FADE_OUT_MS = 120
 
 /** The space on each side of a card. */
-private val CARD_INSET = 16.dp
+private val CardInset = 16.dp
 
 /** How fast a card changes shade as it is selected. */
 private const val CARD_SHADE_MS = 200
@@ -114,6 +114,9 @@ private const val ICON_STIFFNESS = 600f
 /** How fast a small icon fades and shrinks away. */
 private const val ICON_OUT_MS = 100
 
+/** How small a small icon is as it pops up, and as it shrinks away. */
+private const val ICON_POP_SCALE = 0.6f
+
 /** How bouncy a new bookmark is as it drops in beside the name (1 = no bounce). */
 private const val BOOKMARK_DAMPING = 0.4f
 
@@ -124,7 +127,7 @@ private const val BOOKMARK_STIFFNESS = 500f
 private const val BOOKMARK_START_SCALE = 0.4f
 
 /** How wide the soft fade is at the end of a sliding name too long to fit. */
-private val TITLE_FADE = 32.dp
+private val TitleFade = 32.dp
 
 /** How fast the play disc turns red and back. */
 private const val DISC_LIGHT_MS = 280
@@ -191,16 +194,27 @@ internal fun RecordingCard(
             onTrim = onTrim,
             onDelete = onDelete,
         )
+        PlaybackRow(recording, playback, visible = playback != null && !selecting, locked, actions)
+    }
+}
 
-        AnimatedVisibility(
-            visible = playback != null && !selecting,
-            enter = expandVertically(spring(dampingRatio = SEEK_ROW_DAMPING, stiffness = Spring.StiffnessMediumLow)) +
-                fadeIn(tween(SEEK_ROW_MS, delayMillis = SEEK_ROW_FADE_DELAY_MS)),
-            exit = shrinkVertically(tween(SEEK_ROW_MS, easing = EaseOutSoft)) + fadeOut(tween(SEEK_ROW_FADE_OUT_MS)),
-        ) {
-            SeekRow(playback ?: PlaybackUi(), enabled = !locked, onSeek = actions.seek) {
-                actions.scrub(recording, it)
-            }
+/** The seek bar for [playback], unfolding under the card while [visible] and folding away after. */
+@Composable
+private fun ColumnScope.PlaybackRow(
+    recording: Recording,
+    playback: PlaybackUi?,
+    visible: Boolean,
+    locked: Boolean,
+    actions: RecorderActions,
+) {
+    AnimatedVisibility(
+        visible = visible,
+        enter = expandVertically(spring(dampingRatio = SEEK_ROW_DAMPING, stiffness = Spring.StiffnessMediumLow)) +
+            fadeIn(tween(SEEK_ROW_MS, delayMillis = SEEK_ROW_FADE_DELAY_MS)),
+        exit = shrinkVertically(tween(SEEK_ROW_MS, easing = EaseOutSoft)) + fadeOut(tween(SEEK_ROW_FADE_OUT_MS)),
+    ) {
+        SeekRow(playback ?: PlaybackUi(), enabled = !locked, onSeek = actions.seek) {
+            actions.scrub(recording, it)
         }
     }
 }
@@ -229,7 +243,7 @@ private fun CardSurface(
 
     Column(
         modifier
-            .padding(horizontal = CARD_INSET)
+            .padding(horizontal = CardInset)
             .fillMaxWidth()
             .graphicsLayer {
                 scaleX = cardScale
@@ -335,8 +349,8 @@ private fun CardTitle(
             // name frame by frame, and its "…" would flicker as it re-trimmed.
             AnimatedVisibility(
                 visible = looping,
-                enter = fadeIn(tween(ICON_IN_MS)) + scaleIn(spring(ICON_DAMPING, ICON_STIFFNESS), initialScale = 0.6f),
-                exit = fadeOut(tween(ICON_OUT_MS)) + scaleOut(tween(ICON_OUT_MS), targetScale = 0.6f),
+                enter = iconPopIn(),
+                exit = iconPopOut(),
             ) {
                 Icon(
                     painter = painterResource(R.drawable.ic_repeat),
@@ -373,7 +387,7 @@ private fun BookmarkMark(bookmarked: Boolean) {
         enter = fadeIn(tween(ICON_IN_MS)) +
             slideInVertically(spring(BOOKMARK_DAMPING, BOOKMARK_STIFFNESS)) { -it } +
             scaleIn(spring(BOOKMARK_DAMPING, BOOKMARK_STIFFNESS), initialScale = BOOKMARK_START_SCALE),
-        exit = fadeOut(tween(ICON_OUT_MS)) + scaleOut(tween(ICON_OUT_MS), targetScale = 0.6f),
+        exit = iconPopOut(),
     ) {
         Icon(
             painter = painterResource(R.drawable.ic_bookmark),
@@ -398,11 +412,18 @@ private fun Modifier.fadeWhenCut(fullWidth: () -> Int): Modifier = this
         // A mask, not a colour on screen: it keeps the name as it is, then thins it out to nothing.
         val fade = Brush.horizontalGradient(
             listOf(Color.Black, Color.Transparent),
-            startX = size.width - TITLE_FADE.toPx(),
+            startX = size.width - TitleFade.toPx(),
             endX = size.width,
         )
         drawRect(fade, blendMode = BlendMode.DstIn)
     }
+
+/** A small icon popping up in place, after [delayMs]: fading in and springing up from small. */
+private fun iconPopIn(delayMs: Int = 0) =
+    fadeIn(tween(ICON_IN_MS, delayMs)) + scaleIn(spring(ICON_DAMPING, ICON_STIFFNESS), initialScale = ICON_POP_SCALE)
+
+/** A small icon fading and shrinking away in place. */
+private fun iconPopOut() = fadeOut(tween(ICON_OUT_MS)) + scaleOut(tween(ICON_OUT_MS), targetScale = ICON_POP_SCALE)
 
 private enum class Disc { Play, Pause, Overdub, Unchecked, Checked }
 
@@ -434,15 +455,7 @@ private fun PlayDisc(disc: Disc, lit: Boolean) {
     ) {
         AnimatedContent(
             targetState = disc,
-            transitionSpec = {
-                (
-                    fadeIn(tween(ICON_IN_MS, ICON_IN_DELAY_MS)) +
-                        scaleIn(spring(ICON_DAMPING, ICON_STIFFNESS), initialScale = 0.6f)
-                    )
-                    .togetherWith(
-                        fadeOut(tween(ICON_OUT_MS)) + scaleOut(tween(ICON_OUT_MS), targetScale = 0.6f),
-                    )
-            },
+            transitionSpec = { iconPopIn(ICON_IN_DELAY_MS).togetherWith(iconPopOut()) },
             label = "discIcon",
         ) { shown ->
             if (shown == Disc.Unchecked) {

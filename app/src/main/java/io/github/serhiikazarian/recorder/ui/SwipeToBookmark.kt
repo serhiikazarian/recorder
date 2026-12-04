@@ -30,10 +30,10 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 /** How far a row can be pulled at most: it follows the finger at first, then resists more and more. */
-private val PULL_REACH = 120.dp
+private val PullReach = 120.dp
 
 /** How far a row must be pulled for letting go to bookmark it, or take the bookmark off. */
-private val PULL_ARM = 56.dp
+private val PullArm = 56.dp
 
 /** How bouncy the row is as it springs back after letting go (1 = no bounce). */
 private const val RETURN_DAMPING = 0.45f
@@ -71,7 +71,7 @@ internal fun SwipeToBookmark(
     content: @Composable () -> Unit,
 ) {
     val density = LocalDensity.current
-    val pull = remember(density) { with(density) { Pull(PULL_REACH.toPx(), PULL_ARM.toPx()) } }
+    val pull = remember(density) { with(density) { Pull(PullReach.toPx(), PullArm.toPx()) } }
     val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
     val drag = rememberDraggableState { delta ->

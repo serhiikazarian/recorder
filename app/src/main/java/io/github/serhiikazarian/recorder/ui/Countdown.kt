@@ -45,6 +45,15 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import io.github.serhiikazarian.recorder.R
 import kotlinx.coroutines.delay
 
+/** The number the countdown starts from. */
+private const val COUNT_FROM = 3
+
+/** How long each number stays on screen. */
+private const val STEP_MS = 1_000L
+
+/** How soon after a number appears it still counts as new, and clicks. */
+private const val FRESH_MS = 200L
+
 /** How fast the countdown screen fades in and out. */
 private const val OVERLAY_FADE_MS = 220
 
@@ -195,9 +204,3 @@ fun CountdownOverlay(countdown: Countdown) {
         }
     }
 }
-
-private const val COUNT_FROM = 3
-private const val STEP_MS = 1_000L
-
-/** How soon after a number appears it still counts as new, and clicks. */
-private const val FRESH_MS = 200L
