@@ -45,11 +45,15 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -60,6 +64,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -74,6 +79,7 @@ import androidx.compose.ui.unit.sp
 import io.github.serhiikazarian.recorder.R
 import io.github.serhiikazarian.recorder.Recording
 import io.github.serhiikazarian.recorder.formatClock
+import kotlinx.coroutines.delay
 
 /** How softly the playback row opens under a card (1 = no bounce). */
 private const val SEEK_ROW_DAMPING = 0.9f
@@ -86,6 +92,12 @@ private const val SEEK_ROW_FADE_DELAY_MS = 60
 
 /** How fast the playback row fades out. */
 private const val SEEK_ROW_FADE_OUT_MS = 120
+
+/** How far the seek bar's thumb may move between two redraws, in pixels: too little to see as a step. */
+private const val GLIDE_STEP_PX = 0.5f
+
+/** The longest the seek bar waits between two redraws, so the time under it still counts evenly. */
+private const val GLIDE_WAIT_MAX_MS = 50L
 
 /** The space on each side of a card. */
 private val CardInset = 16.dp
@@ -563,13 +575,52 @@ private fun CardMenu(
     }
 }
 
-/** The seek bar and times under the current recording; dragging it plays a scrub sound. */
+/**
+ * How long the seek bar may wait before it is drawn again: the time its thumb takes over [GLIDE_STEP_PX] of a
+ * track [trackPx] wide, so a short recording is drawn every frame and a long one no oftener than it shows.
+ */
+internal fun glideWaitMs(durationMs: Long, trackPx: Int, speed: Float): Long {
+    if (trackPx <= 0) return 0
+    return (durationMs * GLIDE_STEP_PX / (trackPx * speed)).toLong().coerceIn(0, GLIDE_WAIT_MAX_MS)
+}
+
+/**
+ * Moves [glided], the seek bar's position, on with the clock while [on] (see [PlayheadGlide]), rather than in
+ * the player's steps; null otherwise. It runs only while the bar is on screen, as frames are drawn.
+ */
+@Composable
+private fun Glide(playback: PlaybackUi, on: Boolean, glided: MutableState<Float?>, trackPx: () -> Int) {
+    val current by rememberUpdatedState(playback)
+    LaunchedEffect(on) {
+        if (!on) return@LaunchedEffect
+        val glide = PlayheadGlide()
+        try {
+            while (true) {
+                withFrameMillis { frame ->
+                    val reported = current.positionMs().toFloat()
+                    glided.value = glide.at(frame, reported, current.durationMs.toFloat(), current.speed)
+                }
+                delay(glideWaitMs(current.durationMs, trackPx(), current.speed))
+            }
+        } finally {
+            glided.value = null
+        }
+    }
+}
+
+/**
+ * The seek bar and times under the current recording; dragging it plays a scrub sound. While playing, the
+ * thumb glides (see [Glide]); a drag stops the glide, and letting go starts it afresh from the new place.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SeekRow(playback: PlaybackUi, enabled: Boolean, actions: RecorderActions, onScrub: (Long) -> Unit) {
     var dragged by remember { mutableStateOf<Float?>(null) }
+    val glided = remember { mutableStateOf<Float?>(null) }
+    var trackPx by remember { mutableIntStateOf(0) }
+    Glide(playback, on = playback.playing && !playback.still && dragged == null, glided) { trackPx }
     val duration = playback.durationMs.coerceAtLeast(1).toFloat()
-    val position = dragged ?: playback.positionMs().toFloat().coerceIn(0f, duration)
+    val position = dragged ?: (glided.value ?: playback.positionMs().toFloat()).coerceIn(0f, duration)
     Column(Modifier.padding(start = 18.dp, end = 18.dp, bottom = 14.dp)) {
         val colors = SliderDefaults.colors(
             activeTrackColor = MaterialTheme.colorScheme.onSurface,
@@ -584,7 +635,9 @@ private fun SeekRow(playback: PlaybackUi, enabled: Boolean, actions: RecorderAct
             onValueChangeFinished = {
                 dragged?.let { actions.seek(it.toLong()) }
                 dragged = null
+                glided.value = null
             },
+            modifier = Modifier.onSizeChanged { trackPx = it.width },
             enabled = enabled,
             valueRange = 0f..duration,
             colors = colors,

@@ -138,20 +138,23 @@ internal class PlayheadGlide {
     private var report = 0f
     private var reportedAt = 0L
 
-    /** Where to draw the dot at [frameMs], the player last having said [reported]; never past [end]. */
-    fun at(frameMs: Long, reported: Float, end: Float): Float {
+    /**
+     * Where to draw the dot at [frameMs], the player last having said [reported]; never past [end].
+     * The sound runs at [speed] times the clock.
+     */
+    fun at(frameMs: Long, reported: Float, end: Float, speed: Float = 1f): Float {
         val first = lastFrame == null
         val elapsed = (frameMs - (lastFrame ?: frameMs)).toFloat()
         val fresh = reported != report
-        val jump = first || (fresh && abs(reported - report - (frameMs - reportedAt)) > GLIDE_JUMP_MS)
+        val jump = first || (fresh && abs(reported - report - (frameMs - reportedAt) * speed) > GLIDE_JUMP_MS)
         if (first || fresh) {
             report = reported
             reportedAt = frameMs
         }
         lastFrame = frameMs
         // Where the player is by now, going by its last report and the time since.
-        val player = report + (frameMs - reportedAt)
-        val moved = shown + elapsed
+        val player = report + (frameMs - reportedAt) * speed
+        val moved = shown + elapsed * speed
         shown = if (jump) player else moved + (player - moved) * (1 - exp(-elapsed / GLIDE_EASE_MS))
         shown = shown.coerceAtMost(max(end, reported))
         return shown

@@ -107,11 +107,13 @@ data class PlaybackUi(
     val overdubId: Long? = null,
     /** Playback speed, 1 = normal. */
     val speed: Float = 1f,
+    /** Held still (see [frozen]), so the seek bar does not glide on. */
+    val still: Boolean = false,
 ) {
     /** This moment of playback, held still: the position no longer follows the player. */
     fun frozen(): PlaybackUi {
         val at = positionMs()
-        return copy(positionMs = { at })
+        return copy(positionMs = { at }, still = true)
     }
 }
 

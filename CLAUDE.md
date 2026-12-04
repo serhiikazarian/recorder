@@ -22,7 +22,7 @@ column at the side. Every dialog is an `AppDialog` (rounded, follows the back sw
   background banner while setup is needed; day labels (Today, Yesterday, 2 December) over cards. Card: play disc
   (red when current; its play sign turns into the pause sign and back, the disc dipping a touch; a press anywhere on a
   card shows only as a shade round the disc, never across the card), name (+ yellow bookmark, loop sign), length, ⋮ (Loop, Overdub, Trim, Rename, Copy, Share,
-  Delete). Current card unfolds a seek bar with scrub sound, times and a speed pill (outlined, centred on the times' line)
+  Delete). Current card unfolds a seek bar (its thumb glides while playing) with scrub sound, times and a speed pill (outlined, centred on the times' line)
   (1×, 1.3×, 1.5×, 2×, each springing in). Swipe right: bookmark (tick, ding). Long-press:
   selection mode, the bar slides over the title (count, select all, share, delete; back leaves). Tap empty space:
   player closes. Bottom fade above the button.
@@ -55,7 +55,7 @@ column at the side. Every dialog is an `AppDialog` (rounded, follows the back sw
   `ui/`: `RecorderScreen` (panes, recording pane), `Controls` (record, pause, discard; swipe up for the timer), `Library` (list, day labels,
   dialogs, "Bookmarks only" filter), `Arrival` (a new recording's drop and the day label's cover), `TitleSpace` (the empty space above the title, the
   list's scroll through it, where a let-go scroll rests), `SelectionBar`,
-  `RecordingCard` (row, seek bar, menu), `SwipeToBookmark` (row swipe), `TrimDialog` (window, preview), `TimerDialog` (the timer's sheet and panel), `TimerDial` (half-dome knob: state, click-stops, drawing; its maths in `TimedRecording`), `TrimBar`
+  `RecordingCard` (row, seek bar and its glide, menu), `SwipeToBookmark` (row swipe), `TrimDialog` (window, preview), `TimerDialog` (the timer's sheet and panel), `TimerDial` (half-dome knob: state, click-stops, drawing; its maths in `TimedRecording`), `TrimBar`
   (handles, dot, `DotTicks`, `PlayheadGlide`, drawing), `Dialogs`, `UpdateDialog`, `BackgroundSetup`, `Countdown`,
   `BackPreview`, `Waveform` (live waveform; its heights and colour steps in `WaveShape`), `MicrophoneDialog`, `SpeedButton`, `Menu` (`AppMenu`, `MenuItem`, `MenuTicks`),
   `PlainRipple` (a card's press shade, a ring round its play disc; the system ripple draws a sparkle of noise, grainy
@@ -72,7 +72,7 @@ column at the side. Every dialog is an `AppDialog` (rounded, follows the back sw
 - No Android SDK here: CI is the only build. Every push runs `check.yml` as one Gradle run (`--continue`, configuration
   cache), so one push reports every failure: function length (none of 68+ lines, `tools/long-functions.py [N]`, split
   by meaning), unit tests (lean: pure logic only, no Android or Compose; fragile timing and gesture rules live in small
-  classes for that, `ScrubGrains`, `DotTicks`, `DialTicks`, `heldStop`, `dropRowHeight`, `waveShape`, `titleRest`), lint (skips test code and the release build's repeat
+  classes for that, `ScrubGrains`, `DotTicks`, `PlayheadGlide`, `DialTicks`, `heldStop`, `dropRowHeight`, `waveShape`, `titleRest`), lint (skips test code and the release build's repeat
   pass), debug build, ktlint (`android_studio`, 120 columns, a blank line around a local `fun`), screen pictures. Main
   saves the Gradle cache; every run restores the newest. On main the signed APK builds alongside, so a release is out
   ~2½ min after the push.
@@ -134,6 +134,9 @@ column at the side. Every dialog is an `AppDialog` (rounded, follows the back sw
 - `BackPreview.Follow()` must be composed inside the dialog window, so every dialog goes through `AppDialog`. The timer's
   `ModalBottomSheet` follows the back swipe by itself; its picture draws `TimerPanel` without the sheet.
 - UI sounds: about -24 dBFS, normal ringer mode only, never while recording.
+- The player's position is read 20 times a second (`MainActivity`), never per frame. The seek bar's thumb and Trim's
+  dot move between the reads with the clock (`PlayheadGlide`, at the playback speed); the seek bar redraws no oftener
+  than half a pixel of travel (`glideWaitMs`), so a long recording costs what it did before 2.12.
 - The seek bar's scrub is a fake sound (`Sounds.scrub`); the player only pauses once per drag. Calls into
   `MediaPlayer` on every drag step made the drag lag (1.60-1.61).
 - A mask that hides a moving row belongs to the still thing it protects (the top day label's `cover`, drawn above the
