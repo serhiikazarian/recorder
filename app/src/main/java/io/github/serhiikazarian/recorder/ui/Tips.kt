@@ -61,8 +61,8 @@ private val DotGap = 8.dp
 /** How faint the dots of the other pages are (1 = as bright as the current one). */
 private const val DOT_DIM_ALPHA = 0.35f
 
-/** The mark in a tip's text that stands for the red button. */
-private const val RECORD_MARK = "🔴"
+/** The mark in a tip's text that stands for the red button (an emoji would not survive the resources whole). */
+private const val RECORD_MARK = "●"
 private const val RECORD_DOT = "recordDot"
 
 /** The red dot's size, as a share of the text's size. */
@@ -116,7 +116,7 @@ private fun Tip(text: Int) {
     }
 }
 
-/** The tip with each 🔴 drawn as the record button's red disc, the same on every phone. */
+/** The tip with each ● drawn as the record button's red disc, the same on every phone. */
 private fun withRecordDots(text: String) = buildAnnotatedString {
     text.split(RECORD_MARK).forEachIndexed { i, part ->
         if (i > 0) appendInlineContent(RECORD_DOT, RECORD_MARK)
