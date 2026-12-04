@@ -136,7 +136,7 @@ class MainViewModel(private val app: Application) : AndroidViewModel(app) {
     fun rename(recording: Recording, name: String) {
         if (!usable(recording)) return
         viewModelScope.launch {
-            val ok = withContext(Dispatchers.IO) { Recordings.rename(app, recording.uri, name) }
+            val ok = withContext(Dispatchers.IO) { Recordings.rename(app, recording, name) }
             if (!ok) Recorder.notify(app, R.string.error_rename)
             refresh()
         }
@@ -190,7 +190,7 @@ class MainViewModel(private val app: Application) : AndroidViewModel(app) {
         if (!usable(recording)) return
         viewModelScope.launch {
             val name = app.getString(R.string.copy_name, recording.name)
-            val ok = withContext(Dispatchers.IO) { Recordings.copy(app, recording.uri, name) }
+            val ok = withContext(Dispatchers.IO) { Recordings.copy(app, recording.uri, name, recording.wav) }
             if (!ok) Recorder.notify(app, R.string.error_copy)
             refresh()
         }

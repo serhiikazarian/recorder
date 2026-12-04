@@ -57,6 +57,9 @@ class RecordingService : Service() {
     /** What an overdub plays underneath; null for a plain recording, or once it has gone. */
     private var backing: BackingTrack? = null
     private var output: ParcelFileDescriptor? = null
+
+    /** The recorder of a WAV take ([AudioInput.wav]); null for an .m4a one, which [recorder] makes. */
+    private var wavTake: WavTake? = null
     private var wakeLock: PowerManager.WakeLock? = null
     private var jobs: Job? = null
     private var shutdownRegistered = false
@@ -123,17 +126,20 @@ class RecordingService : Service() {
 
         var created: Uri? = null
         try {
-            val (uri, name) = Recordings.create(this)
+            val music = AudioInput.music(this)
+            // Opened before the file, which is named for what it holds.
+            val wav = if (AudioInput.wav(this)) openWav(music) else null
+            wavTake = wav
+            val (uri, name) = Recordings.create(this, wav = wav != null)
             created = uri
             // From here on, should the process die before finish(), the next start deals with the file.
             // Without that note on disk, a file cut off now could never be found again: do not record.
             check(Recordings.rememberInProgress(this, uri)) { "Could not note the new recording" }
             // Opened before the recorder, so the two start together.
             backing = overdub?.let { BackingTrack(this, it.uri, it.loop, ::backingInterrupted) }
-            val music = AudioInput.music(this)
             // In music mode the start is silent: a buzz would be heard at the top of the take.
             if (!music) vibrate()
-            startRecorder(uri, music)
+            startTake(wav, uri, music)
             check(backing?.play() != false) { "Android would not give the backing track the sound" }
             mutableLevels.value = FloatArray(0)
             mutableState.value = RecState.Active(
@@ -208,6 +214,36 @@ class RecordingService : Service() {
         throw lastError ?: IllegalStateException("Recorder setup failed")
     }
 
+    /** Starts recording [uri]: into a WAV raw take with [wav], else as [startRecorder] does. */
+    private fun startTake(wav: WavTake?, uri: Uri, music: Boolean) {
+        if (wav == null) return startRecorder(uri, music)
+        // An error that arrives late never stops a take of its own.
+        wav.start(Recordings.wavFile(this, uri)) { if (wavTake === wav) stopUnexpectedly() }
+    }
+
+    /**
+     * The WAV recorder, if the phone gives one: from music mode's source if [music], else or failing that from the
+     * usual one; stereo first, then mono. Null when it refuses them all: the take is then an .m4a, and the user is
+     * told.
+     */
+    private fun openWav(music: Boolean): WavTake? {
+        val device = AudioInput.chosenDevice(this)
+        val sources = listOfNotNull(if (music) AudioInput.musicSource(this) else null, AudioSource.MIC)
+        for (source in sources) {
+            for (channels in intArrayOf(2, 1)) {
+                try {
+                    val take = WavTake.open(source, channels, device)
+                    if (music && source == AudioSource.MIC) Recorder.notify(this, R.string.music_refused)
+                    return take
+                } catch (e: Exception) {
+                    Log.w(TAG, "WAV refused from source $source with $channels channel(s)", e)
+                }
+            }
+        }
+        Recorder.notify(this, R.string.wav_refused)
+        return null
+    }
+
     /**
      * Prepares a recorder for the recording [uri], writing into [raw] or, without one, straight into the file:
      * stereo first, mono if the device refuses. [music] leaves out the phone's voice processing (noise reduction,
@@ -276,6 +312,7 @@ class RecordingService : Service() {
         if (active.paused) return
         try {
             recorder?.pause()
+            wavTake?.pause()
         } catch (e: RuntimeException) {
             Log.w(TAG, "pause failed", e)
             return
@@ -297,6 +334,7 @@ class RecordingService : Service() {
         }
         try {
             recorder?.resume()
+            wavTake?.resume()
         } catch (e: RuntimeException) {
             Log.w(TAG, "resume failed", e)
             backing?.pause()
@@ -464,6 +502,9 @@ class RecordingService : Service() {
             Log.w(TAG, "release failed", e)
         }
         recorder = null
+        // Waits for the last of a WAV take's sound to reach its raw take, which is written out next.
+        wavTake?.release()
+        wavTake = null
         try {
             output?.close()
         } catch (e: Exception) {
@@ -503,7 +544,7 @@ class RecordingService : Service() {
     }
 
     private fun readAmplitude(): Int = try {
-        recorder?.maxAmplitude ?: 0
+        recorder?.maxAmplitude ?: wavTake?.maxAmplitude() ?: 0
     } catch (e: RuntimeException) {
         0 // the recorder is between states; the next sample will do
     }
@@ -521,7 +562,8 @@ class RecordingService : Service() {
             } catch (e: RuntimeException) {
                 Long.MAX_VALUE
             }
-            if (free < MIN_FREE_BYTES + Recordings.rawFile(this, active.uri).length()) {
+            val taken = Recordings.rawFile(this, active.uri).length() + Recordings.wavFile(this, active.uri).length()
+            if (free < MIN_FREE_BYTES + taken) {
                 Recorder.notify(this, R.string.error_storage)
                 finish(keep = true)
                 break
@@ -645,7 +687,7 @@ class RecordingService : Service() {
         /**
          * The app is about to die of an uncaught error: closes the recording's file while that can still be
          * done. Closed, it plays, and the next start lists it ([Recordings.settleUnfinished]); left open
-         * it has no index, and the whole take is lost. Any thread.
+         * it has no index, and the whole take is lost. Any thread. A WAV take needs nothing: what it heard is on disk.
          */
         fun saveOnCrash() {
             if (state.value !is RecState.Active) return

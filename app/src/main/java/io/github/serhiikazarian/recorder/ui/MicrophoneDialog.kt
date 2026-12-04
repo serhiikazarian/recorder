@@ -9,14 +9,16 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -41,15 +43,23 @@ import io.github.serhiikazarian.recorder.R
 /** Space between the dialog's rows. */
 private val MicRowGap = 4.dp
 
-/** What the Microphone dialog shows: plugged-in microphones and the choice. */
+/** Space above and below the WAV switch, setting it apart from the microphones. */
+private val WavRowPadding = 8.dp
+
+/** What the Microphone options dialog shows: plugged-in microphones, the choice, and whether takes are WAV. */
 class MicrophoneUi(
     val inputs: List<AudioInput.Input>,
     /** Key of the chosen microphone, null for automatic. */
     val chosen: String?,
+    val wav: Boolean = false,
 )
 
 /** The dialog's taps, kept apart from [RecorderActions] so pictures stay simple. */
-class MicrophoneActions(val choose: (String?) -> Unit = {}, val dismiss: () -> Unit = {})
+class MicrophoneActions(
+    val choose: (String?) -> Unit = {},
+    val wav: (Boolean) -> Unit = {},
+    val dismiss: () -> Unit = {},
+)
 
 /** The dialog on live settings: the list follows microphones being plugged in and out while it is open. */
 @Composable
@@ -78,6 +88,10 @@ fun MicrophoneSettings(onDismiss: () -> Unit) {
                     AudioInput.choose(context, key)
                     ui = micUi(context)
                 },
+                wav = { on ->
+                    AudioInput.setWav(context, on)
+                    ui = micUi(context)
+                },
                 dismiss = onDismiss,
             )
         },
@@ -87,9 +101,10 @@ fun MicrophoneSettings(onDismiss: () -> Unit) {
 private fun micUi(context: Context) = MicrophoneUi(
     inputs = AudioInput.inputs(context),
     chosen = AudioInput.chosenKey(context),
+    wav = AudioInput.wav(context),
 )
 
-/** ⋮ > Microphone: which microphone records. */
+/** ⋮ > Microphone options: which microphone records, and whether as WAV. */
 @Composable
 fun MicrophoneDialog(ui: MicrophoneUi, actions: MicrophoneActions) {
     AppDialog(
@@ -110,7 +125,7 @@ fun MicrophoneDialog(ui: MicrophoneUi, actions: MicrophoneActions) {
                 } else if (ui.inputs.isEmpty()) {
                     Hint(stringResource(R.string.mic_none))
                 }
-                Spacer(Modifier.height(8.dp))
+                WavSwitch(ui.wav, actions.wav)
                 Hint(stringResource(R.string.mic_next_recording))
             }
         },
@@ -137,6 +152,25 @@ private fun MicChoice(label: String, selected: Boolean, onClick: () -> Unit) {
         )
         Spacer(Modifier.width(12.dp))
         Text(label, fontSize = 16.sp, color = MaterialTheme.colorScheme.onSurface)
+    }
+}
+
+@Composable
+private fun WavSwitch(on: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(vertical = WavRowPadding)
+            .toggleable(value = on, onValueChange = onChange, role = Role.Switch),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            stringResource(R.string.mic_wav),
+            Modifier.weight(1f),
+            fontSize = 16.sp,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        Switch(checked = on, onCheckedChange = null)
     }
 }
 

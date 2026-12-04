@@ -295,7 +295,7 @@ class MainActivity : ComponentActivity() {
                 .putParcelableArrayListExtra(Intent.EXTRA_STREAM, recordings.mapTo(ArrayList()) { it.uri })
         }
         val send = base.apply {
-            type = "audio/mp4"
+            type = Recordings.shareType(recordings)
             // The clip carries the read permission for every file to the app that receives them.
             clipData = ClipData.newRawUri(first.name, first.uri).also { clip ->
                 recordings.drop(1).forEach { clip.addItem(ClipData.Item(it.uri)) }

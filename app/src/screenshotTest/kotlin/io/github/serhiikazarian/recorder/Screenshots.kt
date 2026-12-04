@@ -300,6 +300,17 @@ fun MicrophoneChoice() {
     RecorderTheme { MicrophoneDialog(sampleMicrophones, MicrophoneActions()) }
 }
 
+/** ⋮ > Microphone options with WAV on. */
+@PreviewTest
+@PhoneDark
+@Composable
+fun MicrophoneWav() {
+    Screen()
+    RecorderTheme {
+        MicrophoneDialog(MicrophoneUi(inputs = emptyList(), chosen = null, wav = true), MicrophoneActions())
+    }
+}
+
 /** ⋮ > Microphone with nothing plugged in: the hint to plug one in. */
 @PreviewTest
 @PhoneDark
