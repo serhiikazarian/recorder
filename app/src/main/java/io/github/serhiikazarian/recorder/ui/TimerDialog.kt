@@ -6,7 +6,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -38,6 +37,9 @@ private val DialWidth = 412.dp
 /** A navigation bar taller than this has buttons, not the gesture line: the dial then stands on top of it. */
 private val GestureBarMax = 32.dp
 
+/** The Record button's word: 16 sp, made 15% larger, as it stands alone over the dial. */
+private val RecordTextSize = 18.4.sp
+
 /** How fast the hint over the dial changes. */
 private const val HINT_SWAP_MS = 220
 
@@ -52,20 +54,20 @@ fun TimerDialog(onStart: (Long) -> Unit, onDismiss: () -> Unit, dial: TimerDialS
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        // Every drag belongs to the dial; the sheet closes by Cancel, a tap outside or back.
+        // Every drag belongs to the dial; the sheet closes by a tap outside or back.
         sheetGesturesEnabled = false,
         // The panel draws itself, down to the very bottom edge, under the gesture line.
         containerColor = Color.Transparent,
         dragHandle = null,
         contentWindowInsets = { WindowInsets(0) },
     ) {
-        TimerPanel(dial, onStart, onDismiss)
+        TimerPanel(dial, onStart)
     }
 }
 
-/** What the sheet shows: the title with Cancel and Record, a hint, and the half dial on the bottom edge. */
+/** What the sheet shows: Record, a hint, and the half dial on the bottom edge. */
 @Composable
-internal fun TimerPanel(dial: TimerDialState, onStart: (Long) -> Unit, onDismiss: () -> Unit) {
+internal fun TimerPanel(dial: TimerDialState, onStart: (Long) -> Unit) {
     val screen = LocalConfiguration.current
     val width = minOf(DialWidth, screen.screenWidthDp.dp, screen.screenHeightDp.dp)
     val bar = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -75,7 +77,7 @@ internal fun TimerPanel(dial: TimerDialState, onStart: (Long) -> Unit, onDismiss
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
         Column(Modifier.fillMaxWidth().padding(bottom = lift), horizontalAlignment = Alignment.CenterHorizontally) {
-            TimerHeader(dial.minutes, onStart, onDismiss)
+            RecordButton(dial.minutes, onStart)
             AnimatedContent(
                 targetState = dial.free,
                 transitionSpec = { fadeIn(tween(HINT_SWAP_MS)).togetherWith(fadeOut(tween(HINT_SWAP_MS))) },
@@ -94,23 +96,14 @@ internal fun TimerPanel(dial: TimerDialState, onStart: (Long) -> Unit, onDismiss
     }
 }
 
-/** The title, with Cancel and Record beside it: the dial has the bottom edge. */
+/** Record, alone and centred over the dial. */
 @Composable
-private fun TimerHeader(minutes: Int?, onStart: (Long) -> Unit, onDismiss: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().padding(start = 24.dp, top = 16.dp, end = 12.dp, bottom = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
+private fun RecordButton(minutes: Int?, onStart: (Long) -> Unit) {
+    TextButton(
+        onClick = { minutes?.let { onStart(it * 60_000L) } },
+        modifier = Modifier.padding(top = 12.dp, bottom = 4.dp),
+        enabled = minutes != null,
     ) {
-        Text(
-            stringResource(R.string.timer_title),
-            Modifier.weight(1f),
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-        )
-        NeutralButton(stringResource(R.string.action_cancel), onDismiss)
-        TextButton(onClick = { minutes?.let { onStart(it * 60_000L) } }, enabled = minutes != null) {
-            Text(stringResource(R.string.timer_start), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-        }
+        Text(stringResource(R.string.timer_start), fontSize = RecordTextSize, fontWeight = FontWeight.SemiBold)
     }
 }
