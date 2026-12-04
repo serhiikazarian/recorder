@@ -1,0 +1,110 @@
+package io.github.serhiikazarian.recorder.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerState
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import io.github.serhiikazarian.recorder.R
+
+/** The tips, one to a page, in the order they are swiped through. */
+private val TIPS = listOf(
+    R.string.tip_countdown,
+    R.string.tip_timer,
+    R.string.tip_bookmark,
+    R.string.tip_select,
+    R.string.tip_menu_slide,
+)
+
+/** The room inside the card round the bulb, the tip and the dots. */
+private val CardPadding = 20.dp
+
+/** The bulb's size, and the gap between it and the tip. */
+private val BulbSize = 24.dp
+private val BulbGap = 16.dp
+
+/** A page dot's size, and the gap between dots. */
+private val DotSize = 6.dp
+private val DotGap = 8.dp
+
+/** How faint the dots of the other pages are (1 = as bright as the current one). */
+private const val DOT_DIM_ALPHA = 0.35f
+
+/** The tip's least lines, so a short tip leaves the card as tall as a longer one and the dots stay put. */
+private const val TIP_LINES = 3
+
+/**
+ * ⋮ > Tips: a small card with a bulb, one tip and the page dots; a swipe goes to the next tip. A tap outside the card
+ * or Back closes it.
+ */
+@Composable
+internal fun TipsCard(onDismiss: () -> Unit) {
+    val back = remember { BackPreview(leaves = true) }
+    val pages = rememberPagerState { TIPS.size }
+    // The phone's usual dialog width, so a tap beside the card falls outside its window and closes it.
+    Dialog(onDismissRequest = onDismiss) {
+        // Composed inside the dialog's own window, where its back gestures arrive.
+        back.Follow(onBack = onDismiss)
+        Surface(
+            modifier = back.modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(28.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        ) {
+            Column(Modifier.padding(vertical = CardPadding)) {
+                HorizontalPager(pages, verticalAlignment = Alignment.Top) { page -> Tip(TIPS[page]) }
+                PageDots(pages, Modifier.align(Alignment.CenterHorizontally).padding(top = CardPadding))
+            }
+        }
+    }
+}
+
+@Composable
+private fun Tip(text: Int) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = CardPadding)) {
+        Icon(
+            painterResource(R.drawable.ic_bulb),
+            contentDescription = null,
+            tint = BookmarkYellow,
+            modifier = Modifier.size(BulbSize),
+        )
+        Text(
+            text = stringResource(text),
+            style = BodyType,
+            color = MaterialTheme.colorScheme.onSurface,
+            minLines = TIP_LINES,
+            modifier = Modifier.padding(start = BulbGap),
+        )
+    }
+}
+
+/** A dot for each tip, the current one bright. */
+@Composable
+private fun PageDots(pages: PagerState, modifier: Modifier = Modifier) {
+    val color = MaterialTheme.colorScheme.onSurface
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(DotGap)) {
+        repeat(pages.pageCount) { page ->
+            val alpha = if (page == pages.currentPage) 1f else DOT_DIM_ALPHA
+            Box(Modifier.size(DotSize).background(color.copy(alpha = alpha), CircleShape))
+        }
+    }
+}

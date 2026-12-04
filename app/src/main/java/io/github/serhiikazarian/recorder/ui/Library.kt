@@ -501,6 +501,7 @@ private fun Header(
         )
         // The screen-off setup lives here, so it stays reachable after the banner has gone.
         var menuOpen by remember { mutableStateOf(false) }
+        var tips by rememberSaveable { mutableStateOf(false) }
         Box {
             MoreButton(onClick = { menuOpen = true }, Modifier.offset(y = HeaderMoreDrop))
             AppMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
@@ -517,12 +518,17 @@ private fun Header(
                     menuOpen = false
                     filter.on = !filter.on
                 }
-                // Stays last.
                 MenuItem(R.string.action_updates, R.drawable.ic_update) {
                     menuOpen = false
                     onUpdates()
                 }
+                // Stays last (Serj).
+                MenuItem(R.string.action_tips, R.drawable.ic_bulb) {
+                    menuOpen = false
+                    tips = true
+                }
             }
         }
+        if (tips) TipsCard(onDismiss = { tips = false })
     }
 }
