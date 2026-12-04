@@ -113,7 +113,7 @@ private val ROW_GAP = 10.dp
 /** How far the day label's cover reaches into the new card's place, so its fade is long and soft. */
 private val COVER_MIST_BELOW = 28.dp
 
-/** How fast the day label's cover fades away once the new card has landed. */
+/** How fast the day label's cover fades away at the end of the drop. */
 private const val COVER_OUT_MS = 260
 
 /**
@@ -565,9 +565,13 @@ private fun rememberDropIn(arriving: Boolean, arrival: Arrival): DropIn {
                 coroutineScope {
                     launch { drop.progress.animateTo(1f, fallAndBounce()) }
                     launch { drop.tilt.animateTo(0f, rock()) }
-                }
-                animate(1f, 0f, animationSpec = tween(COVER_OUT_MS, easing = EaseInOutSoft)) { value, _ ->
-                    arrival.cover = value
+                    launch {
+                        // The cover starts to lift as the second, small bounce begins, not after it.
+                        delay((ARRIVE_FALL_MS + ARRIVE_BOUNCE_MS).toLong())
+                        animate(1f, 0f, animationSpec = tween(COVER_OUT_MS, easing = EaseInOutSoft)) { value, _ ->
+                            arrival.cover = value
+                        }
+                    }
                 }
             }
         } finally {
