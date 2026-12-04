@@ -120,7 +120,8 @@ class MainActivity : ComponentActivity() {
     private fun recorderActions(): RecorderActions {
         val player = viewModel.player
         return RecorderActions(
-            record = ::record,
+            record = { record() },
+            recordFor = ::record,
             stop = { Recorder.stop(this) },
             pause = { Recorder.pause(this) },
             resume = { Recorder.resume(this) },
@@ -239,14 +240,15 @@ class MainActivity : ComponentActivity() {
         if (intent?.action == Recorder.ACTION_START && Recorder.state.value is RecState.Idle) record()
     }
 
-    private fun record() {
+    /** Starts recording, asking for what it needs first; with [limitMs], a timed recording. */
+    private fun record(limitMs: Long? = null) {
         val prefs = getPreferences(MODE_PRIVATE)
         val askNotifications = !hasPermission(Manifest.permission.POST_NOTIFICATIONS) &&
             !prefs.getBoolean(KEY_ASKED_NOTIFICATIONS, false)
         val hasMic = hasPermission(Manifest.permission.RECORD_AUDIO)
 
         // Never keep the user waiting on a dialog when the microphone is already allowed.
-        if (hasMic) Recorder.start(this)
+        if (hasMic) Recorder.start(this, limitMs)
 
         val missing = buildList {
             if (!hasMic) add(Manifest.permission.RECORD_AUDIO)

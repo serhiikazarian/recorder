@@ -29,7 +29,12 @@ sealed interface RecState {
         val backingId: Long? = null,
         /** Moments marked in this take so far; the times themselves are in [Markers]. */
         val marks: Int = 0,
+        /** Captured time at which it stops and saves itself: the chosen time of a timed recording, or the cap. */
+        val limitMs: Long = MAX_RECORDING_MS,
     ) : RecState {
+        /** Stopping at a time the user chose, rather than at the cap. */
+        val timed: Boolean get() = limitMs < MAX_RECORDING_MS
+
         val paused: Boolean get() = resumedAt == null
 
         fun elapsedMs(now: Long = SystemClock.elapsedRealtime()): Long = capturedMs(accumulatedMs, resumedAt, now)
@@ -54,6 +59,7 @@ object Recorder {
     const val EXTRA_BACKING_ID = "io.github.serhiikazarian.recorder.extra.BACKING_ID"
     const val EXTRA_BACKING_URI = "io.github.serhiikazarian.recorder.extra.BACKING_URI"
     const val EXTRA_BACKING_LOOP = "io.github.serhiikazarian.recorder.extra.BACKING_LOOP"
+    const val EXTRA_LIMIT_MS = "io.github.serhiikazarian.recorder.extra.LIMIT_MS"
 
     /** Read-only here: only [RecordingService] changes it. */
     val state: StateFlow<RecState> = RecordingService.state
@@ -73,8 +79,12 @@ object Recorder {
      * Must be called while the app is in the foreground (an activity is on screen):
      * that is the condition under which Android lets a microphone service start.
      * The widget does not use this; it starts the service through its own PendingIntent.
+     * With [limitMs], it stops and saves itself after that much recorded time (a timed recording).
      */
-    fun start(context: Context): Boolean = send(context, intent(context, ACTION_START))
+    fun start(context: Context, limitMs: Long? = null): Boolean = send(
+        context,
+        intent(context, ACTION_START).apply { limitMs?.let { putExtra(EXTRA_LIMIT_MS, it) } },
+    )
 
     /**
      * Starts a new recording with [recording] playing quietly underneath, on repeat if [loop].

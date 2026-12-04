@@ -76,7 +76,7 @@ class RecordingService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         lastStartId = startId
         when (intent?.action) {
-            Recorder.ACTION_START -> start(intent.overdub())
+            Recorder.ACTION_START -> start(intent.overdub(), intent.limitMs())
             Recorder.ACTION_STOP -> finish(keep = true)
             Recorder.ACTION_DISCARD -> finish(keep = false)
             Recorder.ACTION_PAUSE -> pause()
@@ -94,8 +94,8 @@ class RecordingService : Service() {
         super.onDestroy()
     }
 
-    /** Starts recording, with [overdub] playing underneath if given. */
-    private fun start(overdub: Overdub?) {
+    /** Starts recording, with [overdub] playing underneath if given, to stop by itself at [limitMs]. */
+    private fun start(overdub: Overdub?, limitMs: Long) {
         if (state.value is RecState.Active) return
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             // Microphone access was taken away after the widget was drawn. The widget's
@@ -138,6 +138,7 @@ class RecordingService : Service() {
                 accumulatedMs = 0,
                 resumedAt = SystemClock.elapsedRealtime(),
                 backingId = overdub?.id,
+                limitMs = limitMs,
             )
         } catch (e: Exception) {
             Log.e(TAG, "Could not start recording", e)
@@ -168,6 +169,7 @@ class RecordingService : Service() {
         jobs = scope.launch {
             launch { sampleLevels() }
             launch { watchStorage() }
+            launch { watchLimit() }
         }
         publish()
     }
@@ -437,6 +439,21 @@ class RecordingService : Service() {
         }
     }
 
+    /** Stops and saves at the chosen time of a timed recording, or at the 5-hour cap. Paused time does not count. */
+    private suspend fun watchLimit() {
+        while (true) {
+            val active = state.value as? RecState.Active ?: break
+            val left = timeLeft(active.limitMs, active.elapsedMs())
+            if (left == 0L) {
+                if (!active.timed) Recorder.notify(this, R.string.stopped_at_cap)
+                finish(keep = true)
+                break
+            }
+            // Wakes right at the limit, or now and then to see whether a pause moved it.
+            delay(left.coerceAtMost(LIMIT_CHECK_MS))
+        }
+    }
+
     private fun vibrate() {
         try {
             getSystemService(VibratorManager::class.java)
@@ -513,6 +530,10 @@ class RecordingService : Service() {
     private class Overdub(val id: Long, val uri: Uri, val loop: Boolean)
 
     /** The overdub this start asks for, if any (see [Recorder.overdub]). */
+    /** The time a timed recording asked for, never past the cap; the cap itself for a plain one. */
+    private fun Intent.limitMs(): Long =
+        getLongExtra(Recorder.EXTRA_LIMIT_MS, MAX_RECORDING_MS).coerceIn(1_000, MAX_RECORDING_MS)
+
     private fun Intent.overdub(): Overdub? {
         val uri = getStringExtra(Recorder.EXTRA_BACKING_URI)?.let(Uri::parse) ?: return null
         val loop = getBooleanExtra(Recorder.EXTRA_BACKING_LOOP, false)
@@ -537,6 +558,7 @@ class RecordingService : Service() {
         private const val LEVEL_INTERVAL_MS = 60L
         private const val MAX_LEVELS = 240
         private const val STORAGE_CHECK_MS = 15_000L
+        private const val LIMIT_CHECK_MS = 1_000L
         private const val MIN_FREE_BYTES = 64L * 1024 * 1024
         private const val LINE_LENGTH = 100
 

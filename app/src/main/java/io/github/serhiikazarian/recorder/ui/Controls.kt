@@ -1,5 +1,6 @@
 package io.github.serhiikazarian.recorder.ui
 
+import android.os.SystemClock
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
@@ -39,6 +40,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -47,6 +50,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -56,6 +60,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.serhiikazarian.recorder.R
 import io.github.serhiikazarian.recorder.RecState
+import io.github.serhiikazarian.recorder.SecondTap
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.filterIsInstance
 
@@ -132,7 +137,9 @@ private const val GLOW_MS = 300
 @Composable
 internal fun ControlBar(active: RecState.Active?, countdown: Countdown, actions: RecorderActions, vertical: Boolean) {
     var confirmDiscard by remember { mutableStateOf(false) }
+    var timing by rememberSaveable { mutableStateOf(false) }
     val paused = active?.paused == true
+    val tapped = rememberShutterTap(active, countdown, actions) { timing = true }
     val discardSlot = @Composable {
         SideSlot(visible = active != null) {
             RoundAction(
@@ -145,11 +152,7 @@ internal fun ControlBar(active: RecState.Active?, countdown: Countdown, actions:
     val shutter = @Composable {
         ShutterButton(
             recording = active != null,
-            onClick = when {
-                active != null -> actions.stop
-                countdown.running -> countdown::cancel
-                else -> actions.record
-            },
+            onClick = tapped,
             // A long press records after 3, 2, 1, to put the phone down or get ready first.
             onLongClick = countdown::start.takeIf { active == null && !countdown.running },
             size = if (vertical) 80.dp else 96.dp,
@@ -176,6 +179,49 @@ internal fun ControlBar(active: RecState.Active?, countdown: Countdown, actions:
             },
             onDismiss = { confirmDiscard = false },
         )
+    }
+    if (timing) {
+        TimerDialog(
+            onStart = { ms ->
+                timing = false
+                actions.recordFor(ms)
+            },
+            onDismiss = { timing = false },
+        )
+    }
+}
+
+/**
+ * The record button's tap. The first tap records at once, never waiting to see whether a second follows;
+ * a quick second tap (a double tap) throws that split second away and calls [openTimer] instead.
+ */
+@Composable
+private fun rememberShutterTap(
+    active: RecState.Active?,
+    countdown: Countdown,
+    actions: RecorderActions,
+    openTimer: () -> Unit,
+): () -> Unit {
+    val second = remember { SecondTap() }
+    val window = LocalViewConfiguration.current.doubleTapTimeoutMillis
+    val now = rememberUpdatedState(Triple(active, countdown.running, openTimer))
+    return remember(actions, countdown, second) {
+        {
+            val (recording, counting, open) = now.value
+            val time = SystemClock.uptimeMillis()
+            when {
+                second.isSecond(time, window) -> {
+                    actions.discard()
+                    open()
+                }
+                recording != null -> actions.stop()
+                counting -> countdown.cancel()
+                else -> {
+                    second.started(time)
+                    actions.record()
+                }
+            }
+        }
     }
 }
 

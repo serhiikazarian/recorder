@@ -19,6 +19,8 @@ import io.github.serhiikazarian.recorder.ui.PlaybackUi
 import io.github.serhiikazarian.recorder.ui.RecorderActions
 import io.github.serhiikazarian.recorder.ui.RecorderScreen
 import io.github.serhiikazarian.recorder.ui.RecorderTheme
+import io.github.serhiikazarian.recorder.ui.TimerDialog
+import io.github.serhiikazarian.recorder.ui.rememberTimerDial
 import kotlin.math.abs
 import kotlin.math.sin
 
@@ -54,6 +56,7 @@ private fun active(elapsedMs: Long, paused: Boolean) = RecState.Active(
 /** Every button does nothing in a picture. */
 private val noActions = RecorderActions(
     record = {},
+    recordFor = {},
     stop = {},
     pause = {},
     resume = {},
@@ -217,6 +220,30 @@ fun SetupGuideLight() {
     Screen(background = unsetPhone)
     RecorderTheme { BackgroundSetupDialog(unsetPhone, BackgroundActions()) }
 }
+
+/** A double tap on record: the timed recording dial at 2 minutes. */
+@PreviewTest
+@PhoneDark
+@Composable
+fun TimerDialPresets() {
+    Screen()
+    RecorderTheme { TimerDialog({}, {}) }
+}
+
+/** The dial turned to Other and on to 1 hour 25 minutes, in the light theme. */
+@PreviewTest
+@PhoneLight
+@Composable
+fun TimerDialOtherLight() {
+    Screen()
+    RecorderTheme { TimerDialog({}, {}, rememberTimerDial(otherMinutes = 85)) }
+}
+
+/** A timed recording: the time it stops at shows under the timer. */
+@PreviewTest
+@PhoneDark
+@Composable
+fun RecordingTimed() = Screen(state = active(42_300, paused = false).copy(limitMs = 120_000))
 
 /** ⋮ > Microphone with a USB microphone plugged in and chosen, raw sound on. */
 @PreviewTest

@@ -130,6 +130,8 @@ data class PlaybackUi(
 /** Everything the screen can ask for. No defaults, so a new action cannot be left unwired. */
 class RecorderActions(
     val record: () -> Unit,
+    /** Records for a set time, in milliseconds, then stops and saves by itself. */
+    val recordFor: (Long) -> Unit,
     val stop: () -> Unit,
     val pause: () -> Unit,
     val resume: () -> Unit,
@@ -284,6 +286,14 @@ private fun RecordingPane(active: RecState.Active, levels: () -> FloatArray, onM
         StatusLabel(paused = active.paused)
         Spacer(Modifier.height(4.dp))
         BigTimer(active)
+        if (active.timed) {
+            Text(
+                stringResource(R.string.recording_stops_at, formatClock(active.limitMs)),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 16.sp,
+                style = TextStyle(fontFeatureSettings = "tnum"),
+            )
+        }
         Spacer(Modifier.weight(0.8f))
         val waveColor by animateColorAsState(
             if (active.paused) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.onSurface,
