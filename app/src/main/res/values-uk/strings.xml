@@ -127,4 +127,7 @@
     <string name="mic_raw_unsupported">Цей телефон не підтримує чистий звук.</string>
     <string name="mic_next_recording">Зміни діють з наступного запису.</string>
     <string name="clip_warning">Занадто гучно: перевантаження</string>
+    <string name="action_skip_back">Назад на 10 секунд</string>
+    <string name="action_skip_forward">Уперед на 10 секунд</string>
+    <string name="action_speed">Швидкість %1$s</string>
 </resources>

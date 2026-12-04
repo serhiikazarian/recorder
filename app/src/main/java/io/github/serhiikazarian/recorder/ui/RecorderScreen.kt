@@ -108,6 +108,8 @@ data class PlaybackUi(
     val looped: Set<Long> = emptySet(),
     /** The recording a new one is being recorded over, if any. */
     val overdubId: Long? = null,
+    /** Playback speed, 1 = normal. */
+    val speed: Float = 1f,
 ) {
     /** This moment of playback, held still: the position no longer follows the player. */
     fun frozen(): PlaybackUi {
@@ -131,6 +133,10 @@ class RecorderActions(
     val scrub: (Recording, Long) -> Unit,
     /** Makes playback pause by itself at a point (the trim's end handle); null plays on. */
     val stopAt: (Long?) -> Unit,
+    /** Jumps the current recording forward, or back when negative, by milliseconds. */
+    val skip: (Long) -> Unit,
+    /** Steps playback to the next speed. */
+    val cycleSpeed: () -> Unit,
     val toggleLoop: (Recording) -> Unit,
     /** Bookmarks a recording, or takes its bookmark off. */
     val toggleBookmark: (Recording) -> Unit,

@@ -1,5 +1,7 @@
 package io.github.serhiikazarian.recorder
 
+import java.math.BigDecimal
+import java.math.RoundingMode
 import java.time.Instant
 import java.time.ZoneId
 import kotlin.math.log10
@@ -28,6 +30,21 @@ private fun StringBuilder.appendTwoDigits(value: Long): StringBuilder {
 /** The local calendar day of [ms] as a day number, so two times compare by day and "yesterday" is one less. */
 fun epochDay(ms: Long, zone: ZoneId = ZoneId.systemDefault()): Long =
     Instant.ofEpochMilli(ms).atZone(zone).toLocalDate().toEpochDay()
+
+/** Playback speeds the speed button steps through, in order; it wraps back to the first. */
+val SPEEDS = floatArrayOf(1f, 1.25f, 1.5f, 2f, 0.75f)
+
+/** The speed after [current] on the speed button; an unknown one starts over at normal speed. */
+fun nextSpeed(current: Float): Float {
+    val at = SPEEDS.indexOfFirst { it == current }
+    return if (at < 0) 1f else SPEEDS[(at + 1) % SPEEDS.size]
+}
+
+/** "1×", "1.25×", "0.75×": no trailing zeros, always a dot, whatever the phone's language. */
+fun formatSpeed(speed: Float): String {
+    val rounded = BigDecimal(speed.toDouble()).setScale(2, RoundingMode.HALF_UP).stripTrailingZeros()
+    return rounded.toPlainString() + "×"
+}
 
 /** A level this high (about -0.5 dBFS, a peak of 31 000 of 32 767) counts as clipping: the sound hit the ceiling. */
 const val CLIP_LEVEL = 0.99f

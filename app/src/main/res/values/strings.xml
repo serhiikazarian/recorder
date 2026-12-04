@@ -124,4 +124,7 @@
     <string name="mic_raw_unsupported">This phone doesn’t offer raw sound.</string>
     <string name="mic_next_recording">Changes apply from the next recording.</string>
     <string name="clip_warning">Too loud: clipped</string>
+    <string name="action_skip_back">Back 10 seconds</string>
+    <string name="action_skip_forward">Forward 10 seconds</string>
+    <string name="action_speed">Speed %1$s</string>
 </resources>
