@@ -1,6 +1,8 @@
 package io.github.serhiikazarian.recorder.ui
 
 import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.size
@@ -11,6 +13,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -21,6 +24,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
@@ -58,6 +62,12 @@ private const val GLOW_ALPHA = 0.45f
 
 /** How strong the shade is on the item a finger is on (1 = solid). */
 private const val HELD_ALPHA = 0.12f
+
+/** How far a ⋮'s press shade spreads from the dots: a little past the button, well inside a card. */
+private val MoreReach = 26.dp
+
+/** The ⋮ button's round face, as a Material icon button's; its touch area is the usual 48 dp round it. */
+private val MoreSize = 40.dp
 
 /** The open menu's touch, so each item can tell it where it is and what it does. */
 private val LocalMenuTouch = staticCompositionLocalOf<MenuTouch?> { null }
@@ -117,6 +127,34 @@ private fun Modifier.menuTouch(touch: MenuTouch, scroll: ScrollState): Modifier 
                 touch.held = touch.ticks.current.takeIf { whole }
             }
         }
+    }
+}
+
+/**
+ * The ⋮ that opens a menu. A press shows a quick round shade that spreads out from the dots and fades as the finger
+ * lifts, drawn plainly instead of the system's ripple (Serj, 2.19).
+ */
+@Composable
+internal fun MoreButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
+    val shade = MaterialTheme.colorScheme.onSurface
+    Box(
+        modifier
+            .minimumInteractiveComponentSize()
+            .size(MoreSize)
+            .clickable(
+                interactionSource = null,
+                indication = PlainRipple(shade, reach = MoreReach, from = 0.dp),
+                enabled = enabled,
+                role = Role.Button,
+                onClick = onClick,
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            painter = painterResource(R.drawable.ic_more),
+            contentDescription = stringResource(R.string.action_more),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 

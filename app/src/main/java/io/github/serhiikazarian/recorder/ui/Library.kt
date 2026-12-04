@@ -23,8 +23,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -46,7 +44,6 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
@@ -499,13 +496,7 @@ private fun Header(
         // The screen-off setup lives here, so it stays reachable after the banner has gone.
         var menuOpen by remember { mutableStateOf(false) }
         Box {
-            IconButton(onClick = { menuOpen = true }, Modifier.offset(y = HeaderMoreDrop)) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_more),
-                    contentDescription = stringResource(R.string.action_more),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            MoreButton(onClick = { menuOpen = true }, Modifier.offset(y = HeaderMoreDrop))
             AppMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                 MenuItem(R.string.background_title, R.drawable.ic_battery) {
                     menuOpen = false
