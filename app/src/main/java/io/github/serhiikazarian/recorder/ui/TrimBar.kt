@@ -24,6 +24,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -87,6 +88,15 @@ private const val REVEAL_SWEEP = 0.45f
 /** How long the playback dot takes to glide back onto a handle that was moved past it. */
 private const val RETURN_MS = 280
 
+/** How long the playback dot takes to fade in as playback opens, and out as it closes. */
+private const val DOT_FADE_MS = 200
+
+/** How far the player's new position may be from where its last one would be by now, before the dot jumps (a seek). */
+private const val GLIDE_JUMP_MS = 250f
+
+/** How quickly the gliding dot eases into the player's position: about two thirds of the gap in this time. */
+private const val GLIDE_EASE_MS = 150f
+
 /** How far either side of a dragged dot the bars lift, and how far its red glow spreads. */
 private val LiftReach = 16.dp
 private val GlowReach = 8.dp
@@ -115,6 +125,36 @@ internal class DotTicks {
         val tick = arrived && !atHandle
         atHandle = arrived
         return tick
+    }
+}
+
+/**
+ * Moves the playing dot on with the clock every frame, rather than in the player's coarse steps,
+ * while easing it towards where the player says it is. A big gap, as after a seek, is jumped at once.
+ */
+internal class PlayheadGlide {
+    private var shown = 0f
+    private var lastFrame: Long? = null
+    private var report = 0f
+    private var reportedAt = 0L
+
+    /** Where to draw the dot at [frameMs], the player last having said [reported]; never past [end]. */
+    fun at(frameMs: Long, reported: Float, end: Float): Float {
+        val first = lastFrame == null
+        val elapsed = (frameMs - (lastFrame ?: frameMs)).toFloat()
+        val fresh = reported != report
+        val jump = first || (fresh && abs(reported - report - (frameMs - reportedAt)) > GLIDE_JUMP_MS)
+        if (first || fresh) {
+            report = reported
+            reportedAt = frameMs
+        }
+        lastFrame = frameMs
+        // Where the player is by now, going by its last report and the time since.
+        val player = report + (frameMs - reportedAt)
+        val moved = shown + elapsed
+        shown = if (jump) player else moved + (player - moved) * (1 - exp(-elapsed / GLIDE_EASE_MS))
+        shown = shown.coerceAtMost(max(end, reported))
+        return shown
     }
 }
 
@@ -164,20 +204,25 @@ internal fun TrimBar(
     peaks: FloatArray?,
     /** The playback position in ms; read while drawing, so its movement redraws only the bar. */
     dot: (() -> Float)?,
+    /** Whether playback is running, so the dot glides along every frame. */
+    playing: Boolean,
     /** Whether a flag on the dot's line shows its time; it also shows while the dot is dragged. */
     showTime: Boolean,
     onSeek: (Long) -> Unit,
 ) {
     val look = trimBarLook()
+    val playhead = rememberPlayhead(dot, playing, range.endInclusive)
+    val shownDot: (() -> Float)? = dot?.let { { playhead.at(it) } }
     val drag = remember { DotDrag() }
     val dragging by remember { derivedStateOf { drag.at != null } }
     // Both read only while drawing, like the dot, so they fade without recomposing anything.
     val flag by animateFloatAsState(if (showTime || dragging) 1f else 0f, tween(TAG_FADE_MS), label = "flag")
     val still = reduceMotion()
     val ripple by animateRipple(dragging, still)
+    val presence by animatePresence(dot != null, still)
     // The gesture below outlives recompositions, so it reads the latest of these.
     val currentRange by rememberUpdatedState(range)
-    val currentDot by rememberUpdatedState(dot)
+    val currentDot by rememberUpdatedState(shownDot)
     val currentOnRangeChange by rememberUpdatedState(onRangeChange)
     val currentOnSeek by rememberUpdatedState(onSeek)
     val scope = rememberCoroutineScope()
@@ -208,7 +253,7 @@ internal fun TrimBar(
         val bar = barLayout(duration)
         peaks?.let { drawWaveform(it, bar, range, look, reveal.value, ripple, drag.rippleMs) }
         drawHandles(bar, range, look)
-        drag.shown(dot)?.let { drawPlayhead(it, bar, look, flag) }
+        if (presence > 0f) drawPlayhead(drag.shown(shownDot ?: { playhead.last }), bar, look, flag, presence)
     }
 }
 
@@ -234,9 +279,45 @@ private class DotDrag {
     /** The finger has let go: where the dot was dragged to, if it was. */
     fun letGo(): Float? = at.also { at = null }
 
-    /** Where to draw the dot that is at [playback] (null when there is none): dragged, gliding, or there. */
-    fun shown(playback: (() -> Float)?): Float? =
-        at ?: playback?.let { if (returning.isRunning) returning.value else it() }
+    /** Where to draw the dot that is at [playback]: dragged, gliding back, or there. */
+    fun shown(playback: () -> Float): Float = at ?: if (returning.isRunning) returning.value else playback()
+}
+
+/**
+ * Where to draw the playback dot: while playing, gliding every frame (see [PlayheadGlide]), otherwise
+ * where the player is. Once playback closes, it stays where it was last drawn, to fade out there.
+ */
+@Stable
+private class Playhead {
+    private var glided by mutableStateOf<Float?>(null)
+
+    /** Where the dot was last drawn, in ms. */
+    var last = 0f
+        private set
+
+    fun at(dot: () -> Float): Float = (glided ?: dot()).also { last = it }
+
+    /** Glides the dot along with the clock until cancelled; [dot] is the player's position, null once closed. */
+    suspend fun glide(dot: () -> Float?, end: () -> Float) {
+        val glide = PlayheadGlide()
+        try {
+            while (true) withFrameMillis { frame -> dot()?.let { glided = glide.at(frame, it, end()) } }
+        } finally {
+            glided = null
+        }
+    }
+}
+
+/** The playback dot's [Playhead], gliding while [playing], never past [end] (the end handle, where playback stops). */
+@Composable
+private fun rememberPlayhead(dot: (() -> Float)?, playing: Boolean, end: Float): Playhead {
+    val playhead = remember { Playhead() }
+    val currentDot by rememberUpdatedState(dot)
+    val currentEnd by rememberUpdatedState(end)
+    LaunchedEffect(playing) {
+        if (playing) playhead.glide({ currentDot?.invoke() }, { currentEnd })
+    }
+    return playhead
 }
 
 /** A light tick as the dot is touched or lands on a handle; it follows the phone's touch feedback setting. */
@@ -252,6 +333,14 @@ private fun animateRipple(dragging: Boolean, still: Boolean): State<Float> = ani
     if (dragging && !still) 1f else 0f,
     tween(if (dragging) RIPPLE_RISE_MS else RIPPLE_FADE_MS, easing = EaseOutSoft),
     label = "ripple",
+)
+
+/** How far the playback dot has faded in: in as playback opens, out as it closes; at once if [still]. */
+@Composable
+private fun animatePresence(present: Boolean, still: Boolean): State<Float> = animateFloatAsState(
+    if (present) 1f else 0f,
+    tween(if (still) 0 else DOT_FADE_MS),
+    label = "dot",
 )
 
 /**
@@ -457,20 +546,25 @@ private fun DrawScope.drawHandles(bar: BarLayout, range: ClosedFloatingPointRang
     drawCircle(look.handle, HandleRadius.toPx(), bar.at(range.endInclusive))
 }
 
-/** The playback dot at [ms] with its line and, as far as [flag] (0..1) has faded in, the flag with its time. */
-private fun DrawScope.drawPlayhead(ms: Float, bar: BarLayout, look: TrimBarLook, flag: Float) {
+/**
+ * The playback dot at [ms] with its line, as far as [shown] (0..1) has faded in, and, as far as [flag]
+ * (0..1) has too, the flag with its time.
+ */
+private fun DrawScope.drawPlayhead(ms: Float, bar: BarLayout, look: TrimBarLook, flag: Float, shown: Float) {
     val x = bar.x(ms)
-    drawLine(look.dot, Offset(x, bar.waveTop), bar.at(ms), PlayheadWidth.toPx(), StrokeCap.Round)
-    drawCircle(look.dot, DotRadius.toPx(), bar.at(ms))
-    if (flag <= 0f) return
+    val dot = look.dot.copy(alpha = shown)
+    drawLine(dot, Offset(x, bar.waveTop), bar.at(ms), PlayheadWidth.toPx(), StrokeCap.Round)
+    drawCircle(dot, DotRadius.toPx(), bar.at(ms))
+    val tag = flag * shown
+    if (tag <= 0f) return
     // A rounded tag above the line, kept inside the bar at either end.
     val text = look.measurer.measure(formatClock(ms.toLong()), look.flagText)
     val height = FlagHeight.toPx()
     val padding = FlagPadding.toPx()
     val flagWidth = text.size.width + 2 * padding
     val left = (x - flagWidth / 2).coerceIn(0f, size.width - flagWidth)
-    val color = look.dot.copy(alpha = flag)
+    val color = look.dot.copy(alpha = tag)
     drawLine(color, Offset(x, height), Offset(x, bar.waveTop), PlayheadWidth.toPx())
     drawRoundRect(color, Offset(left, 0f), Size(flagWidth, height), CornerRadius(height / 2))
-    drawText(text, topLeft = Offset(left + padding, (height - text.size.height) / 2), alpha = flag)
+    drawText(text, topLeft = Offset(left + padding, (height - text.size.height) / 2), alpha = tag)
 }
