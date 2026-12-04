@@ -135,7 +135,6 @@ private const val ROLL_OUT_MS = 160
 /** Where the dial opens: 5 minutes. */
 private const val FIRST_STOP = 2
 
-
 /**
  * What the dial is set to: a quick choice (1 to 55 minutes) or, once turned to Other, a free timer
  * of up to 5 hours. Saved, so turning the phone keeps it.
