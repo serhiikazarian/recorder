@@ -287,6 +287,7 @@ private fun FadingHeader(hidden: Boolean, actions: RecorderActions, filter: Book
     val headerAlpha by animateFloatAsState(if (hidden) 0f else 1f, tween(HEADER_FADE_MS), label = "header")
     Header(
         onSetup = actions.openBackgroundSetup,
+        onMicrophone = actions.openMicrophone,
         onUpdates = actions.checkForUpdates,
         filter = filter,
         modifier = Modifier.graphicsLayer { alpha = headerAlpha },
@@ -452,7 +453,13 @@ private fun formatDay(context: Context, day: Long, today: Long): String {
 }
 
 @Composable
-private fun Header(onSetup: () -> Unit, onUpdates: () -> Unit, filter: BookmarkFilter, modifier: Modifier = Modifier) {
+private fun Header(
+    onSetup: () -> Unit,
+    onMicrophone: () -> Unit,
+    onUpdates: () -> Unit,
+    filter: BookmarkFilter,
+    modifier: Modifier = Modifier,
+) {
     // end = the card's 16 dp inset + its row's 4 dp, so this ⋮ lines up with the cards' ⋮.
     Row(
         modifier.padding(start = 24.dp, end = 20.dp, bottom = 10.dp),
@@ -486,6 +493,10 @@ private fun Header(onSetup: () -> Unit, onUpdates: () -> Unit, filter: BookmarkF
                 MenuItem(R.string.background_title, R.drawable.ic_battery) {
                     menuOpen = false
                     onSetup()
+                }
+                MenuItem(R.string.mic_title, R.drawable.ic_mic) {
+                    menuOpen = false
+                    onMicrophone()
                 }
                 MenuItem(R.string.action_bookmarked_only, R.drawable.ic_bookmark_menu, checked = filter.on) {
                     menuOpen = false

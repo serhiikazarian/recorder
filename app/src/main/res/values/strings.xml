@@ -113,4 +113,15 @@
     <string name="update_download_failed">Couldn’t download the update</string>
     <string name="update_install_failed">Couldn’t open the installer</string>
     <string name="update_failed_text">Check your internet connection and try again.</string>
+    <string name="mic_title">Microphone</string>
+    <string name="mic_automatic">Automatic</string>
+    <string name="mic_wired">Wired microphone</string>
+    <string name="mic_usb">USB microphone</string>
+    <string name="mic_none">Plug in a wired or USB microphone to choose it here.</string>
+    <string name="mic_unplugged">The microphone you chose isn’t plugged in. Until it is, Recorder uses the automatic one.</string>
+    <string name="mic_raw_title">Raw sound</string>
+    <string name="mic_raw_text">Turns off the phone’s voice processing: no automatic volume, no noise reduction. Best for music.</string>
+    <string name="mic_raw_unsupported">This phone doesn’t offer raw sound.</string>
+    <string name="mic_next_recording">Changes apply from the next recording.</string>
+    <string name="clip_warning">Too loud: clipped</string>
 </resources>

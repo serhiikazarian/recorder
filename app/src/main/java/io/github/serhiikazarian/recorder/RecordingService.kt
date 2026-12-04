@@ -178,13 +178,14 @@ class RecordingService : Service() {
                     ?: error("Cannot open $uri for writing")
                 output = fd
                 recorder = MediaRecorder(this).apply {
-                    setAudioSource(MediaRecorder.AudioSource.MIC)
+                    setAudioSource(AudioInput.source(this@RecordingService))
                     setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
                     setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
                     setAudioChannels(channels)
                     setAudioSamplingRate(SAMPLE_RATE)
                     setAudioEncodingBitRate(BIT_RATE_PER_CHANNEL * channels)
                     setOutputFile(fd.fileDescriptor)
+                    AudioInput.chosenDevice(this@RecordingService)?.let { setPreferredDevice(it) }
                     setOnErrorListener { _, what, extra ->
                         Log.e(TAG, "MediaRecorder error $what/$extra")
                         stopUnexpectedly()

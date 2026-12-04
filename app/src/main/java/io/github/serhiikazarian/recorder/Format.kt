@@ -29,6 +29,12 @@ private fun StringBuilder.appendTwoDigits(value: Long): StringBuilder {
 fun epochDay(ms: Long, zone: ZoneId = ZoneId.systemDefault()): Long =
     Instant.ofEpochMilli(ms).atZone(zone).toLocalDate().toEpochDay()
 
+/** A level this high (about -0.5 dBFS, a peak of 31 000 of 32 767) counts as clipping: the sound hit the ceiling. */
+const val CLIP_LEVEL = 0.99f
+
+/** Whether a level from [levelFromAmplitude] reached the ceiling, where the sound distorts. */
+fun clipped(level: Float): Boolean = level >= CLIP_LEVEL
+
 /** Maps a 16-bit peak amplitude to 0..1 on a decibel scale (-48 dB and below is silence). */
 fun levelFromAmplitude(amplitude: Int): Float {
     if (amplitude <= 0) return 0f

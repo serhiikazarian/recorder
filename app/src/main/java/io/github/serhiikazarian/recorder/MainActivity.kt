@@ -23,6 +23,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import io.github.serhiikazarian.recorder.ui.BackgroundActions
 import io.github.serhiikazarian.recorder.ui.BackgroundSetupDialog
 import io.github.serhiikazarian.recorder.ui.MicPermissionDialog
+import io.github.serhiikazarian.recorder.ui.MicrophoneSettings
 import io.github.serhiikazarian.recorder.ui.PlaybackUi
 import io.github.serhiikazarian.recorder.ui.RecorderActions
 import io.github.serhiikazarian.recorder.ui.RecorderScreen
@@ -36,6 +37,7 @@ class MainActivity : ComponentActivity() {
     private val viewModel: MainViewModel by viewModels()
     private var showPermissionDialog by mutableStateOf(false)
     private var showBackgroundSetup by mutableStateOf(false)
+    private var showMicrophone by mutableStateOf(false)
     private var backgroundStatus by mutableStateOf(BackgroundStatus())
 
     private val permissionLauncher =
@@ -60,6 +62,7 @@ class MainActivity : ComponentActivity() {
             // Turning the phone recreates this screen; keep its dialogs open.
             showPermissionDialog = savedInstanceState.getBoolean(KEY_PERMISSION_DIALOG)
             showBackgroundSetup = savedInstanceState.getBoolean(KEY_BACKGROUND_SETUP)
+            showMicrophone = savedInstanceState.getBoolean(KEY_MICROPHONE)
         }
 
         setContent {
@@ -134,6 +137,7 @@ class MainActivity : ComponentActivity() {
             delete = viewModel::delete,
             share = ::share,
             openBackgroundSetup = { showBackgroundSetup = true },
+            openMicrophone = { showMicrophone = true },
             checkForUpdates = viewModel::checkForUpdates,
             countdownTick = viewModel::countdownTick,
         )
@@ -161,6 +165,8 @@ class MainActivity : ComponentActivity() {
                 },
             )
         }
+
+        if (showMicrophone) MicrophoneSettings(onDismiss = { showMicrophone = false })
 
         // A downloaded update goes to the installer as soon as it is ready.
         val readyApk = viewModel.readyApk
@@ -212,6 +218,7 @@ class MainActivity : ComponentActivity() {
         super.onSaveInstanceState(outState)
         outState.putBoolean(KEY_PERMISSION_DIALOG, showPermissionDialog)
         outState.putBoolean(KEY_BACKGROUND_SETUP, showBackgroundSetup)
+        outState.putBoolean(KEY_MICROPHONE, showMicrophone)
     }
 
     /** Opens Android's installer on a downloaded update, once Recorder may install apps. */
@@ -279,5 +286,6 @@ class MainActivity : ComponentActivity() {
         const val KEY_ASKED_NOTIFICATIONS = "asked_notifications"
         const val KEY_PERMISSION_DIALOG = "permission_dialog"
         const val KEY_BACKGROUND_SETUP = "background_setup"
+        const val KEY_MICROPHONE = "microphone"
     }
 }

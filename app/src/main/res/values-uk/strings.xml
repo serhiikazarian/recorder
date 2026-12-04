@@ -116,4 +116,15 @@
     <string name="update_download_failed">Не вдалося завантажити оновлення</string>
     <string name="update_install_failed">Не вдалося відкрити інсталятор</string>
     <string name="update_failed_text">Перевірте підключення до інтернету й спробуйте ще раз.</string>
+    <string name="mic_title">Мікрофон</string>
+    <string name="mic_automatic">Автоматично</string>
+    <string name="mic_wired">Дротовий мікрофон</string>
+    <string name="mic_usb">USB-мікрофон</string>
+    <string name="mic_none">Під’єднайте дротовий або USB-мікрофон, щоб вибрати його тут.</string>
+    <string name="mic_unplugged">Вибраний мікрофон не під’єднано. Поки його немає, запис іде через автоматичний.</string>
+    <string name="mic_raw_title">Чистий звук</string>
+    <string name="mic_raw_text">Вимикає обробку голосу телефоном: без автоматичної гучності й шумозаглушення. Найкраще для музики.</string>
+    <string name="mic_raw_unsupported">Цей телефон не підтримує чистий звук.</string>
+    <string name="mic_next_recording">Зміни діють з наступного запису.</string>
+    <string name="clip_warning">Занадто гучно: перевантаження</string>
 </resources>

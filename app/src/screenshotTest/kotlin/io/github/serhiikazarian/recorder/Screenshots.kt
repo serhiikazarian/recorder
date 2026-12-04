@@ -12,6 +12,9 @@ import com.android.tools.screenshot.PreviewTest
 import io.github.serhiikazarian.recorder.ui.BackgroundActions
 import io.github.serhiikazarian.recorder.ui.BackgroundSetupDialog
 import io.github.serhiikazarian.recorder.ui.LocalClock
+import io.github.serhiikazarian.recorder.ui.MicrophoneActions
+import io.github.serhiikazarian.recorder.ui.MicrophoneDialog
+import io.github.serhiikazarian.recorder.ui.MicrophoneUi
 import io.github.serhiikazarian.recorder.ui.PlaybackUi
 import io.github.serhiikazarian.recorder.ui.RecorderActions
 import io.github.serhiikazarian.recorder.ui.RecorderScreen
@@ -70,6 +73,7 @@ private val noActions = RecorderActions(
     delete = {},
     share = {},
     openBackgroundSetup = {},
+    openMicrophone = {},
     checkForUpdates = {},
     countdownTick = {},
 )
@@ -208,3 +212,19 @@ fun SetupGuideLight() {
     Screen(background = unsetPhone)
     RecorderTheme { BackgroundSetupDialog(unsetPhone, BackgroundActions()) }
 }
+
+/** ⋮ > Microphone with a USB microphone plugged in and chosen, raw sound on. */
+@PreviewTest
+@PhoneDark
+@Composable
+fun MicrophoneChoice() {
+    Screen()
+    RecorderTheme { MicrophoneDialog(sampleMicrophones, MicrophoneActions()) }
+}
+
+private val sampleMicrophones = MicrophoneUi(
+    inputs = listOf(AudioInput.Input("usb", "USB Audio Device")),
+    chosen = "usb",
+    rawSupported = true,
+    raw = true,
+)

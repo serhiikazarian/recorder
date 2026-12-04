@@ -36,4 +36,12 @@ class LevelsTest {
         assertArrayEquals(floatArrayOf(0.1f, 0.2f), old, 0f)
         assertArrayEquals(floatArrayOf(0.2f, 0.3f), next, 0f)
     }
+
+    @Test
+    fun onlyAPeakAtTheCeilingCountsAsClipping() {
+        assertEquals(true, clipped(levelFromAmplitude(32_767)))
+        assertEquals(true, clipped(levelFromAmplitude(31_500)))
+        assertEquals(false, clipped(levelFromAmplitude(29_000))) // about -1 dBFS: loud, still clean
+        assertEquals(false, clipped(0f))
+    }
 }
