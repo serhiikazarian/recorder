@@ -127,6 +127,12 @@ private const val BOOKMARK_STIFFNESS = 500f
 /** How small a new bookmark starts, before it grows to full size. */
 private const val BOOKMARK_START_SCALE = 0.4f
 
+/** How long a removed bookmark takes to fade away, growing as it goes. */
+private const val BOOKMARK_OUT_MS = 1_000
+
+/** How big a removed bookmark grows by the time it has faded away. */
+private const val BOOKMARK_OUT_SCALE = 1.3f
+
 /** How wide the soft fade is at the end of a sliding name too long to fit. */
 private val TitleFade = 32.dp
 
@@ -385,7 +391,8 @@ private fun CardTitle(
 
 /**
  * The yellow bookmark beside a bookmarked recording's name. A new one drops in from above, bouncing as it
- * lands and growing from small; like the loop sign, it pops in place rather than sliding the name aside.
+ * lands and growing from small; a removed one grows a little as it fades away. Like the loop sign, it
+ * appears and leaves in place rather than sliding the name aside.
  */
 @Composable
 private fun BookmarkMark(bookmarked: Boolean) {
@@ -394,7 +401,9 @@ private fun BookmarkMark(bookmarked: Boolean) {
         enter = fadeIn(tween(ICON_IN_MS)) +
             slideInVertically(spring(BOOKMARK_DAMPING, BOOKMARK_STIFFNESS)) { -it } +
             scaleIn(spring(BOOKMARK_DAMPING, BOOKMARK_STIFFNESS), initialScale = BOOKMARK_START_SCALE),
-        exit = iconPopOut(),
+        // A removed one swells a little as it fades, lingering visibly before it is gone.
+        exit = fadeOut(tween(BOOKMARK_OUT_MS, easing = EaseInOutSoft)) +
+            scaleOut(tween(BOOKMARK_OUT_MS, easing = EaseOutSoft), targetScale = BOOKMARK_OUT_SCALE),
     ) {
         Icon(
             painter = painterResource(R.drawable.ic_bookmark),
