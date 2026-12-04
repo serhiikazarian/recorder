@@ -19,8 +19,8 @@ private const val NEAR_BARS = 8
 /** How steeply a bar grows with its level. */
 private const val HEIGHT_CURVE = 1.5f
 
-/** How much a bar leans on its neighbours, so a lone tall bar becomes the top of a small hill. */
-private const val LEGATO = 0.5f
+/** How much a bar leans on its neighbours: 0 not at all; 0.5 was too smooth (1.97), a lone tall bar a mere bump. */
+private const val LEGATO = 0.25f
 
 /** How far back the unbroken stretch of sound is weighed (about half a second at 0.88). */
 private const val HOLD_PAST = 0.88f

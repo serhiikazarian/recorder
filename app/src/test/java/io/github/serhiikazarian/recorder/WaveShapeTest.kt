@@ -29,7 +29,7 @@ class WaveShapeTest {
     @Test
     fun aLoneLoudBarBecomesASmallHill() {
         val shape = waveShape(FloatArray(41) { if (it == 20) 1f else 0.2f })
-        assertTrue(shape[20] < 0.25f)
+        assertTrue(shape[20] < 0.35f)
         for (away in 1..5) {
             assertTrue(shape[20 - away] < shape[21 - away])
             assertTrue(shape[20 + away] < shape[19 + away])
@@ -41,14 +41,14 @@ class WaveShapeTest {
         val shape = waveShape(quiet + FloatArray(12) { 1f } + floatArrayOf(0.9f) + FloatArray(12) { 1f } + quiet)
         val dip = quiet.size + 12
         assertTrue(shape[dip] < shape[dip - 1] && shape[dip] < shape[dip + 1])
-        assertTrue(shape[dip] > 0.8f * shape[dip - 1])
+        assertTrue(shape[dip] > 0.7f * shape[dip - 1])
     }
 
     @Test
     fun aLoudStretchGrowsTallerTheLongerItHolds() {
         val heights = listOf(2, 4, 8, 12, 20, 35, 60).map { held(it).max() }
         assertEquals(heights.sorted(), heights)
-        assertTrue(heights.first() < 0.3f)
+        assertTrue(heights.first() < 0.4f)
         assertTrue(heights.last() > 0.97f)
     }
 
