@@ -16,24 +16,28 @@ Version: `versionName` in `app/build.gradle.kts`.
   why/when question or a likely regression. Skip reference pictures, `res/raw` and build output.
 - Edit the file that owns the behaviour: `Recorder` (state), `RecordingService` (service, notification),
   `BackingTrack` (overdub), `Player`, `AudioFocus` (speaker, unplugged headphones), `Recordings` (MediaStore: save,
-  rename, copy, delete, trim; bookmark = `IS_FAVORITE`), `Peaks`/`Waveforms`, `Updater`, `Sounds`, `RecorderWidget`,
-  `Format` (times, names), `BackgroundSetup` (battery and background checks), `RecorderApp` (startup, jobs that
-  outlive screens), `MainActivity`/`MainViewModel` (wiring, screen state); `ui/`: `RecorderScreen`, `Library`,
-  `RecordingCard`, `SwipeToBookmark` (row swipe), `TrimDialog`, `Dialogs`, `UpdateDialog`, `BackgroundSetup`,
-  `Countdown`, `BackPreview`, `Waveform` (live waveform), `Theme` (colours), `Motion` (easing, `reduceMotion()`, red
-  gloss). Release key: `SIGNING.md`.
-- Tuning numbers are named constants at the top of their file, with a one-line comment. Never retype shared values:
+  rename, copy, delete, trim; bookmark = `IS_FAVORITE`), `Peaks`/`Waveforms`, `Updater`, `Sounds` (UI sounds;
+  `ScrubGrains` paces the scrub), `RecorderWidget`, `Format` (times, names), `BackgroundSetup` (battery and background
+  checks), `RecorderApp` (startup, jobs that outlive screens), `MainActivity`/`MainViewModel` (wiring, screen state).
+  `ui/`: `RecorderScreen` (panes, recording pane), `Controls` (record, pause, discard), `Library` (list, day labels,
+  dialogs), `Arrival` (a new recording's drop and the day label's cover), `SelectionBar`, `RecordingCard` (row, seek
+  bar, menu), `SwipeToBookmark` (row swipe), `TrimDialog` (window, preview), `TrimBar` (handles, dot, `DotTicks`,
+  drawing), `Dialogs`, `UpdateDialog`, `BackgroundSetup`, `Countdown`, `BackPreview`, `Waveform` (live waveform),
+  `Theme` (colours), `Motion` (easing, `reduceMotion()`, red gloss). Release key: `SIGNING.md`.
+- Tuning numbers are named constants at the top of their file, with a one-line comment: `SCREAMING_CASE` for a
+  `const val`, `PascalCase` for sizes and colours (`RowGap`). Never retype shared values:
   colours from `MaterialTheme.colorScheme` or `RecordRed` and its shades or `BookmarkYellow` in
   `ui/Theme.kt`, easing from `ui/Motion.kt`.
   Decorative motion is off under `reduceMotion()`. Every word on screen is a string in both `values/` and `values-uk/`.
 
 ## Check and ship
 - No Android SDK here: CI is the only build. Every push runs `check.yml`: function length (none of 68+ lines,
-  `tools/long-functions.py [N]`, split by meaning), unit tests (lean: the original suite plus `LessonsTest`, more only
-  when Serj asks), lint, debug build, ktlint (`android_studio`, 120 columns, a blank line around a local `fun`), screen
-  pictures, all in one Gradle run (`--continue`, configuration cache) so one push reports every failure. Lint skips
-  test code and the release build's repeat pass. Main saves the Gradle cache; every run restores the newest. Wait
-  for it in the background; never poll in a loop.
+  `tools/long-functions.py [N]`, split by meaning), unit tests (lean: pure logic only, no Android or Compose; fragile
+  timing and gesture rules live in small classes for that, `ScrubGrains`, `DotTicks`, `dropRowHeight`), lint, debug
+  build, ktlint (`android_studio`, 120 columns, a blank line around a local `fun`), screen pictures, all in one Gradle
+  run (`--continue`, configuration cache) so one push reports every failure. Lint skips test code and the release
+  build's repeat pass. Main saves the Gradle cache; every run restores the newest. Wait for it in the background;
+  never poll in a loop.
 - A changed screen fails the pictures check. A refactor must leave the pictures unchanged; a meant change refreshes
   them after Serj's yes (`./gradlew updateDebugScreenshotTest`). CI artifacts can't be downloaded here: print files as
   base64 in a temporary step, read them with `gh api .../actions/jobs/{id}/logs`, then remove the step.
@@ -56,10 +60,11 @@ Version: `versionName` in `app/build.gradle.kts`.
 - UI sounds: about -24 dBFS, normal ringer mode only, never while recording.
 - The seek bar's scrub is a fake sound (`Sounds.scrub`); the player only pauses once per drag. Calls into
   `MediaPlayer` on every drag step made the drag lag (1.60-1.61).
-- A mask that hides a moving row belongs to the still thing it protects (the top day label's `cover`, drawn above
-  the rows by `zIndex`), never to the moving row: tied to the row it shifted every frame (1.64-1.70). It exists only
-  while the card drops (`Arrival.cover`), never solid under the label (1.71 left a black block). To prove an
-  animation, a temporary Robolectric test (`createAndroidComposeRule`, `mainClock.autoAdvance = false`, draw the
+- A mask that hides a moving row belongs to the still thing it protects (the top day label's `cover`, drawn above the
+  rows by `zIndex`), never to the moving row: tied to the row it shifted every frame (1.64-1.70). It exists only while
+  the card drops (`Arrival.cover`), never solid under the label (1.71 left a black block). Every path through `DropIn`
+  ends `started` and `landed`, motion or not (1.72-1.73 left a new row with no height under reduce motion). To prove
+  an animation, a temporary Robolectric test (`createAndroidComposeRule`, `mainClock.autoAdvance = false`, draw the
   window every 16 ms) prints frames as base64 in the log; remove it and its test dependencies after.
 - Online only for the update check, and only when tapped.
 - Outside the app, nothing animates: the notification has a static icon (ColorOS ignores timers and animation; paused
