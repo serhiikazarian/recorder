@@ -11,6 +11,26 @@ Version: `versionName` in `app/build.gradle.kts`.
   Offer other ideas separately; quote his feedback faithfully, never in words he did not use.
 - He wants a simple workflow, interactive buttons and automation wherever possible.
 
+## Screens and journey
+One screen (`RecorderScreen`), the round record button fixed at the bottom; turned sideways the controls stand in a
+column at the side. Every dialog is an `AppDialog` (rounded, follows the back swipe).
+- Library pane: title "Recorder" + ⋮ (Record with the screen off, Bookmarks only, Check for updates: always last);
+  background banner while setup is needed; day labels (Today, Yesterday, 2 December) over cards. Card: play disc
+  (red when current), name (+ yellow bookmark, loop sign), length, ⋮ (Loop, Overdub, Trim, Rename, Copy, Share,
+  Delete). Current card unfolds a seek bar with scrub sound and times. Swipe right: bookmark (tick, ding). Long-press:
+  selection mode, the bar slides over the title (count, select all, share, delete; back leaves). Tap empty space:
+  player closes. Bottom fade above the button.
+- Recording pane: pulsing RECORDING/PAUSED label, big timer, edge-to-edge live waveform; discard (asks) left,
+  stop (disc folds to square) centre, pause/resume right. Long-press record: 3-2-1 countdown veil, tap cancels.
+  Overdub keeps the library on screen, its backing card locked and marked.
+- Dialogs: Trim (waveform bar, two handles, red playhead dot, preview, Save/Cancel), Rename, Delete confirm,
+  Update (notes, download bar, install), screen-off setup guide (a row per setting), microphone permission.
+  Snackbars for errors.
+- Outside: notification (Pause/Resume, Stop; static icon), home-screen widget (record/stop), launcher shortcut.
+- Journey: record (tap, or long-press for 3-2-1) → stop → the card drops into Today with a bounce → tap to play,
+  scrub → ⋮ for Loop/Trim/Overdub/Rename/Copy/Share/Delete → swipe to bookmark, ⋮ Bookmarks only to filter →
+  long-press to select several, share or delete.
+
 ## Code
 - Search, read only around the hit: `rg -n` in `app/src`; history in `release-notes/` and `git log -S`, only for a
   why/when question or a likely regression. Skip reference pictures, `res/raw` and build output.

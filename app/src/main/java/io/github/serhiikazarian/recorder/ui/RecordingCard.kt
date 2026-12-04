@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -128,6 +129,12 @@ private const val BOOKMARK_START_SCALE = 0.4f
 
 /** How wide the soft fade is at the end of a sliding name too long to fit. */
 private val TitleFade = 32.dp
+
+/**
+ * The room around a menu item's text. A one-line item keeps its 48 dp height; one that wraps to two
+ * lines gets the same space above and below, instead of touching its neighbours.
+ */
+private val MenuItemPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp)
 
 /** How fast the play disc turns red and back. */
 private const val DISC_LIGHT_MS = 280
@@ -603,6 +610,7 @@ internal fun MenuItem(label: Int, icon: Int, checked: Boolean? = null, onClick: 
             null
         },
         onClick = onClick,
+        contentPadding = MenuItemPadding,
         // Read out as a switch, so "on" and "off" are announced.
         modifier = if (checked != null) {
             Modifier.semantics {
