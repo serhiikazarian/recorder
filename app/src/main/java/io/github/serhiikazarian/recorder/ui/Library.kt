@@ -55,7 +55,6 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -620,23 +619,21 @@ private fun DayHeader(day: Long, today: Long, first: Boolean, modifier: Modifier
 }
 
 /**
- * The label's backdrop, the same on every frame and at rest: solid [background] from the row gap above
- * the label down to [SAFE_ZONE_SOLID] under it, then a mist that clears exactly where the row below
+ * The label's backdrop, the same on every frame and at rest: solid [background] from the top of the
+ * label down to [SAFE_ZONE_SOLID] under it, then a mist that clears exactly where the row below
  * starts. Over a still list it is background on background, so nothing shows; a card dropping in
  * passes behind it and comes out from under the label softly.
  */
 private fun Modifier.safeZone(background: Color): Modifier = drawBehind {
-    val gap = ROW_GAP.toPx()
-    val top = -gap
-    val bottom = size.height + gap
-    val solidUntil = (size.height - DAY_LABEL_GAP.toPx() + SAFE_ZONE_SOLID.toPx() - top) / (bottom - top)
+    // From the label's own top, not the gap above it, so the row above is never touched.
+    val bottom = size.height + ROW_GAP.toPx()
+    val solidUntil = (size.height - DAY_LABEL_GAP.toPx() + SAFE_ZONE_SOLID.toPx()) / bottom
     val stops = SAFE_ZONE_MIST.map { (at, thickness) ->
         solidUntil + at * (1f - solidUntil) to background.copy(alpha = thickness)
     }
     drawRect(
-        brush = Brush.verticalGradient(*stops.toTypedArray(), startY = top, endY = bottom),
-        topLeft = Offset(0f, top),
-        size = Size(size.width, bottom - top),
+        brush = Brush.verticalGradient(*stops.toTypedArray(), startY = 0f, endY = bottom),
+        size = Size(size.width, bottom),
     )
 }
 
