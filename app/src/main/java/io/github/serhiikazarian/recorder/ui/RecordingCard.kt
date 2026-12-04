@@ -138,7 +138,6 @@ private const val BOOKMARK_GHOST_ALPHA = 0.3f
 /** How wide the soft fade is at the end of a sliding name too long to fit. */
 private val TitleFade = 32.dp
 
-
 /** How fast the play disc turns red and back. */
 private const val DISC_LIGHT_MS = 280
 
@@ -532,7 +531,8 @@ private fun CardMenu(
             )
         }
         AppMenu(expanded = open && enabled, onDismissRequest = { open = false }) {
-            MenuItem(R.string.action_loop, R.drawable.ic_repeat, looping, closing { actions.toggleLoop(recording) })
+            val loop = closing { actions.toggleLoop(recording) }
+            MenuItem(R.string.action_loop, R.drawable.ic_repeat, checked = looping, onClick = loop)
             MenuItem(R.string.action_overdub, R.drawable.ic_mic, onClick = closing { actions.overdub(recording) })
             // Without a known length the handles would have nothing to measure against.
             if (recording.durationMs > 0) MenuItem(R.string.action_trim, R.drawable.ic_cut, onClick = closing(onTrim))
