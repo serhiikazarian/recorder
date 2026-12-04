@@ -54,12 +54,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -75,6 +74,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
@@ -107,16 +107,16 @@ private const val BAR_SLIDE_OUT_MS = 200
 private val ROW_GAP = 10.dp
 
 /**
- * Extra space under each day label. With the row gap it is the label's safe zone: a dropping card
- * fades out across it on the way up, so it is gone before it reaches the label.
+ * Extra space under each day label. With the row gap below it, it is the label's safe zone: the label
+ * sits on a fixed backdrop of the background colour that a dropping card passes behind.
  */
 private val DAY_LABEL_GAP = 14.dp
 
-/** The top of the safe zone, right under the day label: solid background, where the mist below begins. */
+/** How far the safe zone stays solid under the label, before the mist below begins. */
 private val SAFE_ZONE_SOLID = 8.dp
 
 /**
- * How thick the mist under the solid band is, from where the band ends (0) to the card's place (1):
+ * How thick the mist under the solid band is, from where the band ends (0) to the row below (1):
  * solid at the top, clear at the bottom, on a smooth S-curve so there is no visible edge at either end.
  */
 private val SAFE_ZONE_MIST = listOf(
@@ -128,8 +128,8 @@ private val SAFE_ZONE_MIST = listOf(
     1f to 0f,
 )
 
-/** How far a dropping card may show past its sides and bottom, so its tilted corners are not cut. */
-private val ARRIVE_SPILL = 12.dp
+/** Day labels are drawn above the rows, so a dropping card passes behind the label's backdrop. */
+private const val DAY_LABEL_Z = 1f
 
 /** How fast a new recording fades into the list. */
 private const val ITEM_FADE_IN_MS = 260
@@ -143,8 +143,8 @@ private const val ITEM_FADE_OUT_MS = 180
 /** How long a just-saved recording waits, so the list has faded in before it drops into place. */
 private const val ARRIVE_DELAY_MS = 120L
 
-/** How far above its place a just-saved recording starts its drop. */
-private val ARRIVE_DROP = 56.dp
+/** How far above its place a just-saved recording starts its drop: no higher than its day label's backdrop. */
+private val ARRIVE_DROP = 40.dp
 
 /** How long a just-saved recording takes to fall into its place. */
 private const val ARRIVE_FALL_MS = 300
@@ -155,7 +155,7 @@ private const val ARRIVE_BOUNCE_MS = 220
 /** How long its second bounce lasts: quicker than the first, so the rhythm is uneven like a real drop. */
 private const val ARRIVE_REBOUND_MS = 110
 
-/** How high the first bounce goes, as a share of the drop (0.2 of 56 dp is about 11 dp). */
+/** How high the first bounce goes, as a share of the drop (0.2 of 40 dp is 8 dp). */
 private const val ARRIVE_BOUNCE_HEIGHT = 0.2f
 
 /** How high the second bounce goes, as a share of the drop. */
@@ -363,7 +363,7 @@ private fun LazyItemScope.ListedRecording(
         bookmarked = recording.bookmarked,
         enabled = !locked,
         onToggle = { actions.toggleBookmark(recording) },
-        modifier = listItem().dropIn(drop, MaterialTheme.colorScheme.background),
+        modifier = listItem().dropIn(drop),
     ) {
         RecordingCard(
             recording = recording,
@@ -583,30 +583,9 @@ private fun rock() = keyframes {
 
 /**
  * Draws the card where its [drop] has reached: above its place, tilted, fading in on the way down.
- * While it moves, the safe zone above its row is a solid band of the [background] under the day label,
- * then a soft mist: clear at the card's place, thickening smoothly into the band, where the card is cut off unseen. So
- * the card melts away as it rises toward the label and never covers it.
+ * It passes behind the day label's backdrop above it, which hides it until it comes out from under it.
  */
-private fun Modifier.dropIn(drop: DropIn, background: Color): Modifier = drawWithContent {
-    if (!drop.progress.isRunning && drop.progress.value >= 1f) {
-        drawContent()
-        return@drawWithContent
-    }
-    val spill = ARRIVE_SPILL.toPx()
-    val zone = (ROW_GAP + DAY_LABEL_GAP).toPx()
-    clipRect(-spill, -zone, size.width + spill, size.height + spill) {
-        this@drawWithContent.drawContent()
-    }
-    val solid = SAFE_ZONE_SOLID.toPx() / zone
-    val mist = SAFE_ZONE_MIST.map { (at, thickness) ->
-        solid + at * (1f - solid) to background.copy(alpha = thickness)
-    }
-    drawRect(
-        brush = Brush.verticalGradient(*mist.toTypedArray(), startY = -zone, endY = 0f),
-        topLeft = Offset(-spill, -zone),
-        size = Size(size.width + 2 * spill, zone),
-    )
-}.graphicsLayer {
+private fun Modifier.dropIn(drop: DropIn): Modifier = graphicsLayer {
     val p = drop.progress.value
     translationY = -(1f - p) * ARRIVE_DROP.toPx()
     rotationZ = drop.tilt.value
@@ -627,8 +606,32 @@ private fun DayHeader(day: Long, today: Long, first: Boolean, modifier: Modifier
         fontSize = 14.sp,
         fontWeight = FontWeight.Medium,
         modifier = modifier
+            .zIndex(DAY_LABEL_Z)
+            .fillMaxWidth()
+            .safeZone(MaterialTheme.colorScheme.background)
             .padding(start = 30.dp, end = 30.dp, top = if (first) 0.dp else 12.dp, bottom = DAY_LABEL_GAP)
             .semantics { heading() },
+    )
+}
+
+/**
+ * The label's backdrop, the same on every frame and at rest: solid [background] from the row gap above
+ * the label down to [SAFE_ZONE_SOLID] under it, then a mist that clears exactly where the row below
+ * starts. Over a still list it is background on background, so nothing shows; a card dropping in
+ * passes behind it and comes out from under the label softly.
+ */
+private fun Modifier.safeZone(background: Color): Modifier = drawBehind {
+    val gap = ROW_GAP.toPx()
+    val top = -gap
+    val bottom = size.height + gap
+    val solidUntil = (size.height - DAY_LABEL_GAP.toPx() + SAFE_ZONE_SOLID.toPx() - top) / (bottom - top)
+    val stops = SAFE_ZONE_MIST.map { (at, thickness) ->
+        solidUntil + at * (1f - solidUntil) to background.copy(alpha = thickness)
+    }
+    drawRect(
+        brush = Brush.verticalGradient(*stops.toTypedArray(), startY = top, endY = bottom),
+        topLeft = Offset(0f, top),
+        size = Size(size.width, bottom - top),
     )
 }
 
