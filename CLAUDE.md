@@ -101,6 +101,12 @@ column at the side. Every dialog is an `AppDialog` (rounded, follows the back sw
   `commit()` and checked before the risky step; a discard is noted before the recorder stops. Delete or forget only
   what is confirmed gone; anything unsure (provider down, null descriptor) stays for the next start. A trim note
   must reach the disk before the overwrite; the spare goes only after the note is crossed out.
+- An MP4's index is written only on stop, so a take left open plays nothing. An uncaught error closes it first
+  (2.01: `RecorderApp.saveRecordingOnCrash` calls `RecordingService.saveOnCrash` on the dying thread; the recorder
+  lives in the service's companion for that). A hard kill (ColorOS, dead battery) still loses the take. A recorder
+  that will not stop cleanly is no proof of an empty file: `Recordings.salvage` looks before it removes.
+- Out of view (`MainViewModel.inView`) the list ignores MediaStore changes and the player's position is not
+  polled; `onStart` reads the list afresh (2.02). Nothing may loop per frame or per second while hidden.
 - The waveform reader steps through audio with `MediaExtractor.advance()`, never seeks (1.38: the waveform never
   finished). Trim's cut may seek once, to where the cut starts.
 - Hidden overlays leave composition (`AnimatedVisibility`): an invisible clickable one swallows touches (1.31).
