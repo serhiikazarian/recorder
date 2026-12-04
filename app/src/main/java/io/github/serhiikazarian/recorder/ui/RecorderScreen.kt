@@ -56,13 +56,6 @@ import io.github.serhiikazarian.recorder.RecState
 import io.github.serhiikazarian.recorder.Recording
 import io.github.serhiikazarian.recorder.formatClock
 
-/** The live waveform's height; lower on a short screen (sideways), so Mark keeps a margin below it. */
-private val WaveHeight = 168.dp
-private val WaveHeightShort = 112.dp
-
-/** A screen shorter than this, in dp, gets the lower waveform. */
-private const val SHORT_SCREEN_DP = 600
-
 /** Room kept under the waveform for the "Too loud" light. */
 private val ClipWarningHeight = 32.dp
 
@@ -117,8 +110,6 @@ data class PlaybackUi(
     val overdubId: Long? = null,
     /** Playback speed, 1 = normal. */
     val speed: Float = 1f,
-    /** Moments marked while the current recording was made, in ms from its start. */
-    val markers: List<Long> = emptyList(),
 ) {
     /** This moment of playback, held still: the position no longer follows the player. */
     fun frozen(): PlaybackUi {
@@ -136,8 +127,6 @@ class RecorderActions(
     val pause: () -> Unit,
     val resume: () -> Unit,
     val discard: () -> Unit,
-    /** Marks this moment of the recording in progress. */
-    val mark: () -> Unit,
     val togglePlay: (Recording) -> Unit,
     /** Plays a recording from a point, opening it first if needed; the trim preview's play button. */
     val playFrom: (Recording, Long) -> Unit,
@@ -146,8 +135,6 @@ class RecorderActions(
     val scrub: (Recording, Long) -> Unit,
     /** Makes playback pause by itself at a point (the trim's end handle); null plays on. */
     val stopAt: (Long?) -> Unit,
-    /** Jumps the current recording forward, or back when negative, by milliseconds. */
-    val skip: (Long) -> Unit,
     /** Steps playback to the next speed. */
     val cycleSpeed: () -> Unit,
     val toggleLoop: (Recording) -> Unit,
@@ -261,7 +248,7 @@ private fun Panes(
             label = "pane",
         ) { shown ->
             if (shown != null) {
-                RecordingPane(shown, levels, actions.mark)
+                RecordingPane(shown, levels)
             } else {
                 LibraryPane(recordings, playback, background, actions, arrival, initialSelection)
             }
@@ -279,7 +266,7 @@ private fun Panes(
 }
 
 @Composable
-private fun RecordingPane(active: RecState.Active, levels: () -> FloatArray, onMark: () -> Unit) {
+private fun RecordingPane(active: RecState.Active, levels: () -> FloatArray) {
     // No side margins: the waveform runs to the edges of the screen and fades into them.
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
         Spacer(Modifier.weight(1f))
@@ -300,20 +287,16 @@ private fun RecordingPane(active: RecState.Active, levels: () -> FloatArray, onM
             tween(WAVE_DIM_MS, easing = EaseOutSoft),
             label = "wave",
         )
-        val short = LocalConfiguration.current.screenHeightDp < SHORT_SCREEN_DP
-        val waveHeight = if (short) WaveHeightShort else WaveHeight
         Waveform(
             levels = levels,
             color = waveColor,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(waveHeight),
+                .height(168.dp),
         )
         Spacer(Modifier.height(12.dp))
         // Keeps its room while dark, so the waveform does not jump when it lights.
         Box(Modifier.height(ClipWarningHeight), contentAlignment = Alignment.Center) { ClipWarning(active.uri, levels) }
-        Spacer(Modifier.height(12.dp))
-        MarkButton(active.marks, onMark)
         Spacer(Modifier.weight(1f))
     }
 }

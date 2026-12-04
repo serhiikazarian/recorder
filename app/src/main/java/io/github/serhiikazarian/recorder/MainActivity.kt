@@ -82,7 +82,6 @@ class MainActivity : ComponentActivity() {
         val player = viewModel.player
         val position = remember(player) { { player.positionMs } }
         val snackbar = remember { SnackbarHostState() }
-        val markers by remember { Markers.all(this) }.collectAsStateWithLifecycle()
 
         LaunchedEffect(Unit) {
             // Only while visible: otherwise the service falls back to a toast.
@@ -109,7 +108,6 @@ class MainActivity : ComponentActivity() {
                 looped = player.looped,
                 overdubId = (state as? RecState.Active)?.backingId,
                 speed = player.speed,
-                markers = player.currentId?.let { markers[it] }.orEmpty(),
             ),
             snackbar = snackbar,
             actions = remember { recorderActions() },
@@ -126,13 +124,11 @@ class MainActivity : ComponentActivity() {
             pause = { Recorder.pause(this) },
             resume = { Recorder.resume(this) },
             discard = { Recorder.discard(this) },
-            mark = { Recorder.mark(this) },
             togglePlay = { if (viewModel.usable(it)) player.toggle(it) },
             playFrom = { recording, ms -> if (viewModel.usable(recording)) player.playFrom(recording, ms) },
             seek = player::seekTo,
             scrub = viewModel::scrub,
             stopAt = player::stopAt,
-            skip = player::skip,
             cycleSpeed = player::cycleSpeed,
             toggleLoop = player::toggleLoop,
             overdub = ::overdub,

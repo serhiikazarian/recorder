@@ -64,18 +64,18 @@ class FormatTest {
     }
 
     @Test
-    fun speedButtonStepsUpThenWrapsToSlow() {
+    fun speedButtonStepsUpThenWrapsToNormal() {
         var speed = 1f
-        val seen = List(6) { speed.also { speed = nextSpeed(it) } }
-        assertEquals(listOf(1f, 1.25f, 1.5f, 2f, 0.75f, 1f), seen)
+        val seen = List(5) { speed.also { speed = nextSpeed(it) } }
+        assertEquals(listOf(1f, 1.3f, 1.5f, 2f, 1f), seen)
         assertEquals(1f, nextSpeed(3f), 0f)
     }
 
     @Test
     fun speedReadsWithoutTrailingZeros() {
         assertEquals("1×", formatSpeed(1f))
-        assertEquals("1.25×", formatSpeed(1.25f))
+        assertEquals("1.3×", formatSpeed(1.3f))
         assertEquals("1.5×", formatSpeed(1.5f))
-        assertEquals("0.75×", formatSpeed(0.75f))
+        assertEquals("2×", formatSpeed(2f))
     }
 }
