@@ -37,7 +37,8 @@ column at the side. Every dialog is an `AppDialog` (rounded, follows the back sw
   why/when question or a likely regression. Skip reference pictures, `res/raw` and build output.
 - Edit the file that owns the behaviour: `Recorder` (state), `RecordingService` (service, notification),
   `BackingTrack` (overdub), `Player`, `AudioFocus` (speaker, unplugged headphones), `Recordings` (MediaStore: save,
-  rename, copy, delete, trim; bookmark = `IS_FAVORITE`), `Peaks`/`Waveforms`, `Updater`, `Sounds` (UI sounds;
+  rename, copy, delete, trim; bookmark = `IS_FAVORITE`), `Recovery` (crash rules, pure: per-file `Journal`, `settle`,
+  `trimInSteps`; `RecoveryTest` injects failures), `Peaks`/`Waveforms`, `Updater`, `Sounds` (UI sounds;
   `ScrubGrains` paces the scrub), `RecorderWidget`, `Format` (times, names), `BackgroundSetup` (battery and background
   checks), `AudioInput` (chosen mic, raw sound), `Markers` (marked moments, app-private, by recording id), `RecorderApp` (startup, jobs that outlive screens), `MainActivity`/`MainViewModel` (wiring, screen state).
   `ui/`: `RecorderScreen` (panes, recording pane), `Controls` (record, pause, discard), `Library` (list, day labels,
@@ -84,6 +85,10 @@ column at the side. Every dialog is an `AppDialog` (rounded, follows the back sw
 - Trim is crash-safe: a spare file and a `TrimNote` first, so a crash mid-trim is finished on the next start. Never set
   `IS_PENDING` on a saved recording, only on a new one (`insertPending`). 1.40 lost every trim that way; `LessonsTest`
   guards it.
+- Recovery (1.86): every recording file has its own journal entry (RECORDING, PUBLISH, DELETE), written with
+  `commit()` and checked before the risky step; a discard is noted before the recorder stops. Delete or forget only
+  what is confirmed gone; anything unsure (provider down, null descriptor) stays for the next start. A trim note
+  must reach the disk before the overwrite; the spare goes only after the note is crossed out.
 - The waveform reader steps through audio with `MediaExtractor.advance()`, never seeks (1.38: the waveform never
   finished). Trim's cut may seek once, to where the cut starts.
 - Hidden overlays leave composition (`AnimatedVisibility`): an invisible clickable one swallows touches (1.31).
