@@ -136,7 +136,10 @@ column at the side. Every dialog is an `AppDialog` (rounded, follows the back sw
 - UI sounds: about -24 dBFS, normal ringer mode only, never while recording.
 - The player's position is read 20 times a second (`MainActivity`), never per frame. The seek bar's thumb and Trim's
   dot move between the reads with the clock (`PlayheadGlide`, at the playback speed); the seek bar redraws no oftener
-  than half a pixel of travel (`glideWaitMs`), so a long recording costs what it did before 2.12.
+  than half a pixel of travel (`glideWaitMs`), so a long recording costs what it did before 2.12. The glide never
+  goes back but in a jump (a seek, a loop's turn): a player a little behind is waited for, and for 0.7 s after a
+  change of speed a position that reads behind is not believed (2.16: the phone misreads it and the thumb jumped
+  back; not measured on the phone, so the size of the misreading is a guess).
 - The seek bar's scrub is a fake sound (`Sounds.scrub`); the player only pauses once per drag. Calls into
   `MediaPlayer` on every drag step made the drag lag (1.60-1.61).
 - A mask that hides a moving row belongs to the still thing it protects (the top day label's `cover`, drawn above the

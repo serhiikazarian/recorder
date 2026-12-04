@@ -39,6 +39,33 @@ class GlideTest {
         val glide = PlayheadGlide()
         glide.at(0, reported = 1_000f, end = 60_000f)
         assertEquals(30_000f, glide.at(FRAME_MS, reported = 30_000f, end = 60_000f), 0f)
+        assertEquals(2_000f, glide.at(2 * FRAME_MS, reported = 2_000f, end = 60_000f), 0f)
+    }
+
+    /** Serj on 2.12: "When changing playback speed ползунок немного скачет назад иногда". The phone misreads then. */
+    @Test
+    fun aChangeOfSpeedNeverTakesTheThumbBack() {
+        val glide = PlayheadGlide()
+        var sound = 0f
+        val drawn = (0L until 300).map { it * FRAME_MS }.map { frame ->
+            val speed = if (frame < 1_000) 1f else 1.3f
+            // For 400 ms after the change the player reads 300 ms behind the sound.
+            val misread = if (frame in 1_000 until 1_400) 300f else 0f
+            glide.at(frame, reported = sound - misread, end = 60_000f, speed = speed).also { sound += FRAME_MS * speed }
+        }
+        assertTrue("$drawn", drawn.zipWithNext().all { (a, b) -> b > a })
+        assertEquals(sound, drawn.last(), 20f)
+    }
+
+    /** A player a little behind the thumb, as after a seek, is waited for: the thumb goes on slowly, never back. */
+    @Test
+    fun aPlayerALittleBehindIsWaitedFor() {
+        val glide = PlayheadGlide()
+        val drawn = (0L until 200).map { it * FRAME_MS }.map { frame ->
+            glide.at(frame, reported = frame - if (frame < 400) 0f else 200f, end = 60_000f)
+        }
+        assertTrue("$drawn", drawn.zipWithNext().all { (a, b) -> b > a })
+        assertEquals(199 * FRAME_MS - 200f, drawn.last(), 20f)
     }
 
     /** A short recording is drawn every frame; a long one waits, but never so long that the time counts unevenly. */
