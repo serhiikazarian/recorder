@@ -56,9 +56,11 @@ Version: `versionName` in `app/build.gradle.kts`.
 - UI sounds: about -24 dBFS, normal ringer mode only, never while recording.
 - The seek bar's scrub is a fake sound (`Sounds.scrub`); the player only pauses once per drag. Calls into
   `MediaPlayer` on every drag step made the drag lag (1.60-1.61).
-- A mask that hides a moving row belongs to the still thing it protects (the day label's backdrop, `safeZone`, drawn
-  above the rows by `zIndex`), never to the moving row: tied to the row it shifted every frame (1.64-1.70). Check
-  animation frames with temporary previews that freeze the drop, then remove them.
+- A mask that hides a moving row belongs to the still thing it protects (the top day label's `cover`, drawn above
+  the rows by `zIndex`), never to the moving row: tied to the row it shifted every frame (1.64-1.70). It exists only
+  while the card drops (`Arrival.cover`), never solid under the label (1.71 left a black block). To prove an
+  animation, a temporary Robolectric test (`createAndroidComposeRule`, `mainClock.autoAdvance = false`, draw the
+  window every 16 ms) prints frames as base64 in the log; remove it and its test dependencies after.
 - Online only for the update check, and only when tapped.
 - Outside the app, nothing animates: the notification has a static icon (ColorOS ignores timers and animation; paused
   shows the time), and the widget records via `PendingIntent.getForegroundService`, so the launcher plays none. The
