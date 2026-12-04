@@ -276,7 +276,6 @@ private fun RoundAction(icon: Int, label: String, onClick: () -> Unit) {
                 onClickLabel = label,
                 onClick = onClick,
             )
-            .swipeUp(onSwipeUp != null, timedLabel) { swipe.value?.invoke() }
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
