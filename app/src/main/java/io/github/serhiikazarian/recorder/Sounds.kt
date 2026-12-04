@@ -52,6 +52,9 @@ class Sounds(context: Context) {
     /** A dry wooden tick, 70 ms long (res/raw/click.ogg, made from a few fast-fading tones). */
     private val click = pool.load(context, R.raw.click, 1)
 
+    /** A small bright bell, 0.6 s long (res/raw/ding.ogg, made from four bell-like tones fading out). */
+    private val ding = pool.load(context, R.raw.ding, 1)
+
     /** A grain of tape noise, 40 ms long (res/raw/scrub.ogg, made from band-passed pink noise). */
     private val scrub = pool.load(context, R.raw.scrub, 1)
     private var scrubbedAt = 0L
@@ -60,6 +63,9 @@ class Sounds(context: Context) {
 
     /** Played as deleted recordings leave the list. */
     fun whoosh() = play(whoosh)
+
+    /** Played as a recording gets a bookmark. */
+    fun ding() = play(ding)
 
     /** Played with each number of the 3, 2, 1 countdown; over well before recording starts. */
     fun click() = play(click)

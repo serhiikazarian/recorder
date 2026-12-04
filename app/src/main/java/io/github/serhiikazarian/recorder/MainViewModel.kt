@@ -104,6 +104,7 @@ class MainViewModel(private val app: Application) : AndroidViewModel(app) {
         val on = !recording.bookmarked
         refreshJob?.cancel() // A list loaded before the change must not bring the old mark back.
         recordings = recordings?.map { if (it.id == recording.id) it.copy(bookmarked = on) else it }
+        if (on) sounds.ding()
         viewModelScope.launch {
             val ok = withContext(Dispatchers.IO) { Recordings.bookmark(app, recording.uri, on) }
             if (!ok) Recorder.notify(app, R.string.error_bookmark)
