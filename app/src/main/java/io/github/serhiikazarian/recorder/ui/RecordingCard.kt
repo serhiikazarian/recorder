@@ -6,6 +6,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.keyframes
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -21,6 +22,8 @@ import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -64,6 +67,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -98,6 +103,12 @@ private const val GLIDE_STEP_PX = 0.5f
 
 /** The longest the seek bar waits between two redraws, so the time under it still counts evenly. */
 private const val GLIDE_WAIT_MAX_MS = 50L
+
+/** How much bigger the seek bar's thumb is drawn while a finger holds it: Serj chose "Only the round knob" (2.12). */
+private const val THUMB_HELD_SCALE = 1.35f
+
+/** How springy the seek bar's thumb grows and shrinks back (1 = no bounce). */
+private const val THUMB_DAMPING = 0.6f
 
 /** The space on each side of a card. */
 private val CardInset = 16.dp
@@ -608,9 +619,44 @@ private fun Glide(playback: PlaybackUi, on: Boolean, glided: MutableState<Float?
     }
 }
 
+/** Tells [onHeld] whether a finger is down on this. It only watches: the touch goes on to what is under it. */
+private fun Modifier.watchHeld(onHeld: (Boolean) -> Unit) = pointerInput(Unit) {
+    awaitEachGesture {
+        awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+        onHeld(true)
+        try {
+            do {
+                val event = awaitPointerEvent(PointerEventPass.Initial)
+            } while (event.changes.any { it.pressed })
+        } finally {
+            onHeld(false)
+        }
+    }
+}
+
+/** The seek bar's round thumb, bigger while [held]: only drawn bigger, so the bar and its card keep their size. */
+@Composable
+private fun SeekThumb(held: Boolean) {
+    val scale by animateFloatAsState(
+        if (held) THUMB_HELD_SCALE else 1f,
+        if (reduceMotion()) snap() else spring(dampingRatio = THUMB_DAMPING, stiffness = Spring.StiffnessMedium),
+        label = "thumbScale",
+    )
+    Box(
+        Modifier
+            .size(22.dp)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .background(MaterialTheme.colorScheme.onSurface, CircleShape),
+    )
+}
+
 /**
  * The seek bar and times under the current recording; dragging it plays a scrub sound. While playing, the
  * thumb glides (see [Glide]); a drag stops the glide, and letting go starts it afresh from the new place.
+ * The thumb grows while a finger is on the bar.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -618,6 +664,7 @@ private fun SeekRow(playback: PlaybackUi, enabled: Boolean, actions: RecorderAct
     var dragged by remember { mutableStateOf<Float?>(null) }
     val glided = remember { mutableStateOf<Float?>(null) }
     var trackPx by remember { mutableIntStateOf(0) }
+    var held by remember { mutableStateOf(false) }
     Glide(playback, on = playback.playing && !playback.still && dragged == null, glided) { trackPx }
     val duration = playback.durationMs.coerceAtLeast(1).toFloat()
     val position = dragged ?: (glided.value ?: playback.positionMs().toFloat()).coerceIn(0f, duration)
@@ -637,17 +684,11 @@ private fun SeekRow(playback: PlaybackUi, enabled: Boolean, actions: RecorderAct
                 dragged = null
                 glided.value = null
             },
-            modifier = Modifier.onSizeChanged { trackPx = it.width },
+            modifier = Modifier.onSizeChanged { trackPx = it.width }.watchHeld { held = it },
             enabled = enabled,
             valueRange = 0f..duration,
             colors = colors,
-            thumb = {
-                Box(
-                    Modifier
-                        .size(22.dp)
-                        .background(MaterialTheme.colorScheme.onSurface, CircleShape),
-                )
-            },
+            thumb = { SeekThumb(held && enabled) },
             track = { state ->
                 SliderDefaults.Track(
                     sliderState = state,

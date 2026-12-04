@@ -2,10 +2,10 @@ package io.github.serhiikazarian.recorder
 
 import io.github.serhiikazarian.recorder.ui.PlayheadGlide
 import io.github.serhiikazarian.recorder.ui.glideWaitMs
+import kotlin.math.abs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import kotlin.math.abs
 
 /** One frame of a 120 Hz screen, near enough. */
 private const val FRAME_MS = 8L

@@ -22,7 +22,7 @@ column at the side. Every dialog is an `AppDialog` (rounded, follows the back sw
   background banner while setup is needed; day labels (Today, Yesterday, 2 December) over cards. Card: play disc
   (red when current; its play sign turns into the pause sign and back, the disc dipping a touch; a press anywhere on a
   card shows only as a shade round the disc, never across the card), name (+ yellow bookmark, loop sign), length, ⋮ (Loop, Overdub, Trim, Rename, Copy, Share,
-  Delete). Current card unfolds a seek bar (its thumb glides while playing) with scrub sound, times and a speed pill (outlined, centred on the times' line)
+  Delete). Current card unfolds a seek bar (its thumb glides while playing and is drawn bigger while a finger is on the bar) with scrub sound, times and a speed pill (outlined, centred on the times' line)
   (1×, 1.3×, 1.5×, 2×, each springing in). Swipe right: bookmark (tick, ding). Long-press:
   selection mode, the bar slides over the title (count, select all, share, delete; back leaves). Tap empty space:
   player closes. Bottom fade above the button.
