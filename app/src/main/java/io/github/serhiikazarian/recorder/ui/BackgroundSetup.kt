@@ -121,7 +121,6 @@ fun BackgroundSetupDialog(status: BackgroundStatus, actions: BackgroundActions) 
                 )
                 SetupRow(
                     title = stringResource(R.string.background_activity_title),
-                    text = stringResource(R.string.background_activity_text),
                     // ColorOS does not report its own switch, only Android's "restricted" mode.
                     done = if (status.backgroundRestricted) false else null,
                     onClick = actions.appInfo,
@@ -157,22 +156,22 @@ fun BackgroundSetupDialog(status: BackgroundStatus, actions: BackgroundActions) 
                 onClick = actions.dismiss,
                 colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
             ) {
-                Text(stringResource(R.string.background_later), fontSize = 16.sp)
+                Text(stringResource(R.string.background_back), fontSize = 16.sp)
             }
         },
     )
 }
 
 /**
- * One setting. [done] true shows a quiet "On"; false a button to fix it; null (the app
- * cannot tell) a button to go and check.
+ * One setting, with an optional line of [text] under its [title]. [done] true shows a quiet "On"; false a button to
+ * fix it; null (the app cannot tell) a button to go and check.
  */
 @Composable
-private fun SetupRow(title: String, text: String, done: Boolean?, onClick: () -> Unit) {
+private fun SetupRow(title: String, done: Boolean?, onClick: () -> Unit, text: String? = null) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
-            Text(text, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (text != null) Text(text, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Spacer(Modifier.width(12.dp))
         if (done == true) {
