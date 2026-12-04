@@ -17,7 +17,8 @@ class LessonsTest {
 
     /** Where the function [name] sits in [text], up to the brace that closes it. */
     private fun span(text: String, name: String): IntRange {
-        val start = text.indexOf("fun $name(")
+        // Not a step of a trim, which has the same name as the function that does it.
+        val start = Regex("""(?<!override )fun $name\(""").find(text)?.range?.first ?: -1
         assertTrue("fun $name is gone; update this test", start >= 0)
         return start until text.indexOf("\n    }\n", start)
     }
