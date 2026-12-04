@@ -22,17 +22,19 @@ private const val RIPPLE_IN_MS = 80
 /** How fast the press shade fades once the finger lifts. */
 private const val RIPPLE_OUT_MS = 200
 
-/** How strong the press shade is at its fullest (1 = solid). */
+/** How strong the press shade round a button is at its fullest (1 = solid). */
 private const val RIPPLE_ALPHA = 0.1f
 
+/** How strong the even press shade across a whole surface is at its fullest: fainter, there is far more of it. */
+private const val SURFACE_ALPHA = 0.07f
+
 /**
- * A press shade in one even [color]: a ring that spreads from the edge of the round button it is set on
- * out to [reach] from the button's middle, behind the button. The presses may come from a larger surface
- * around it (a card), which then never flashes whole (2.10). It is drawn here instead of by the system:
- * Android draws its own ripple with a sparkle of noise, which looks like a grainy glitch on a card held
- * down (1.93).
+ * A press shade in one even [color], under the content of what it is set on. With a [reach] it is a ring that
+ * spreads from the edge of a round button out to [reach] from the button's middle; without one it lies evenly
+ * across the whole surface, all at once. It is drawn here instead of by the system: Android draws its own
+ * ripple with a sparkle of noise, which looks like a grainy glitch on a card held down (1.93).
  */
-internal data class PlainRipple(val color: Color, val reach: Dp) : IndicationNodeFactory {
+internal data class PlainRipple(val color: Color, val reach: Dp? = null) : IndicationNodeFactory {
     override fun create(interactionSource: InteractionSource): DelegatableNode =
         PlainRippleNode(interactionSource, this)
 }
@@ -42,6 +44,7 @@ private class PlainRippleNode(private val interactions: InteractionSource, priva
     DrawModifierNode {
     private val spread = Animatable(0f)
     private val shade = Animatable(0f)
+    private val full = if (look.reach == null) SURFACE_ALPHA else RIPPLE_ALPHA
 
     override fun onAttach() {
         coroutineScope.launch {
@@ -52,12 +55,12 @@ private class PlainRippleNode(private val interactions: InteractionSource, priva
                             spread.snapTo(0f)
                             spread.animateTo(1f, tween(RIPPLE_SPREAD_MS, easing = EaseOutSoft))
                         }
-                        launch { shade.animateTo(RIPPLE_ALPHA, tween(RIPPLE_IN_MS)) }
+                        launch { shade.animateTo(full, tween(RIPPLE_IN_MS)) }
                     }
 
                     // Full first, so even the quickest tap shows before it fades.
                     is PressInteraction.Release, is PressInteraction.Cancel -> launch {
-                        shade.snapTo(RIPPLE_ALPHA)
+                        shade.snapTo(full)
                         shade.animateTo(0f, tween(RIPPLE_OUT_MS))
                     }
                 }
@@ -66,9 +69,12 @@ private class PlainRippleNode(private val interactions: InteractionSource, priva
     }
 
     override fun ContentDrawScope.draw() {
-        if (shade.value > 0f) {
+        val reach = look.reach
+        if (shade.value > 0f && reach == null) {
+            drawRect(look.color, alpha = shade.value)
+        } else if (shade.value > 0f && reach != null) {
             val edge = size.minDimension / 2f
-            drawCircle(look.color, radius = edge + (look.reach.toPx() - edge) * spread.value, alpha = shade.value)
+            drawCircle(look.color, radius = edge + (reach.toPx() - edge) * spread.value, alpha = shade.value)
         }
         drawContent()
     }

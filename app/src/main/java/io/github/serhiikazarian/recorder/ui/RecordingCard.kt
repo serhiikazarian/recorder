@@ -24,9 +24,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.indication
-import androidx.compose.foundation.interaction.InteractionSource
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -74,6 +71,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -171,7 +169,7 @@ private const val DISC_LIGHT_MS = 280
 /** How far the play disc shrinks in the middle of its change between play and pause (0.08 = by 8%). */
 private const val DISC_DIP = 0.08f
 
-/** How far from the play disc's middle a press's shade reaches: just past its edge, short of the card's. */
+/** How far from the play disc's middle the shade of a press on it reaches: just past its edge, short of the card's. */
 private val PressReach = 36.dp
 
 /** How fast the card's menu button fades. */
@@ -202,14 +200,17 @@ internal fun RecordingCard(
     val selecting = selection != null
     val checked = selection == true
     val playing = playback?.playing == true
-    // The card takes the press; the play disc shows it.
-    val presses = remember { MutableInteractionSource() }
+    val shade = MaterialTheme.colorScheme.onSurface
+    val onPlay: () -> Unit = { actions.togglePlay(recording) }
 
     CardSurface(
         checked = checked,
         modifier = modifier,
-        interaction = cardTaps(selection, playing, locked, presses, { actions.togglePlay(recording) }, onToggleSelect),
+        interaction = cardTaps(selection, playing, locked, PlainRipple(shade), onPlay, onToggleSelect),
     ) {
+        // The same taps again on the play disc, which takes its own presses to show them as a ring round itself.
+        // To a screen reader the card stays one thing.
+        val discTaps = cardTaps(selection, playing, locked, PlainRipple(shade, PressReach), onPlay, onToggleSelect)
         CardHeader(
             recording = recording,
             playback = playback,
@@ -217,7 +218,7 @@ internal fun RecordingCard(
             overdubbing = overdubbing,
             locked = locked,
             selection = selection,
-            presses = presses,
+            discTaps = Modifier.clearAndSetSemantics { }.then(discTaps),
             actions = actions,
             onRename = onRename,
             onTrim = onTrim,
@@ -229,14 +230,14 @@ internal fun RecordingCard(
 
 /**
  * A card's taps: in selection mode a tap ticks it, otherwise it plays or pauses with a toggle's tick. A long press
- * selects it; on a card already selected it leaves it selected.
+ * selects it; on a card already selected it leaves it selected. A press shows as [look].
  */
 @Composable
 private fun cardTaps(
     selection: Boolean?,
     playing: Boolean,
     locked: Boolean,
-    presses: MutableInteractionSource,
+    look: PlainRipple,
     onPlay: () -> Unit,
     onToggleSelect: () -> Unit,
 ): Modifier {
@@ -245,8 +246,8 @@ private fun cardTaps(
     return Modifier
         .semantics { if (selecting) selected = selection == true }
         .combinedClickable(
-            interactionSource = presses,
-            indication = null,
+            interactionSource = null,
+            indication = look,
             enabled = !locked,
             onClickLabel = when {
                 selecting -> null
@@ -328,7 +329,7 @@ private fun CardHeader(
     overdubbing: Boolean,
     locked: Boolean,
     selection: Boolean?,
-    presses: InteractionSource,
+    discTaps: Modifier,
     actions: RecorderActions,
     onRename: () -> Unit,
     onTrim: () -> Unit,
@@ -352,7 +353,7 @@ private fun CardHeader(
             },
             playing = playing,
             lit = if (selecting) checked else current || overdubbing,
-            presses = presses,
+            taps = discTaps,
         )
         Spacer(Modifier.width(14.dp))
         CardTitle(
@@ -506,10 +507,10 @@ private enum class Disc { PlayPause, Overdub, Unchecked, Checked }
  * The round disc at the start of a card. It turns glossy red when [lit]: its recording is the
  * current one, or, in selection mode, it is checked (a check box that turns red with a white tick).
  * Its play sign turns into the pause sign and back with [playing], the disc dipping in a touch on the way.
- * A press on the card ([presses]) shows as a shade round the disc.
+ * It takes its own presses ([taps]), so that they show as a shade round it and not across the card.
  */
 @Composable
-private fun PlayDisc(disc: Disc, playing: Boolean, lit: Boolean, presses: InteractionSource) {
+private fun PlayDisc(disc: Disc, playing: Boolean, lit: Boolean, taps: Modifier) {
     val toPause by animateFloatAsState(if (playing) 1f else 0f, spring(ICON_DAMPING, ICON_STIFFNESS), label = "toPause")
     val red by animateFloatAsState(if (lit) 1f else 0f, tween(DISC_LIGHT_MS, easing = EaseOutSoft), label = "red")
     val plain = MaterialTheme.colorScheme.surfaceContainerHighest
@@ -521,7 +522,7 @@ private fun PlayDisc(disc: Disc, playing: Boolean, lit: Boolean, presses: Intera
     Box(
         Modifier
             .size(52.dp)
-            .indication(presses, PlainRipple(MaterialTheme.colorScheme.onSurface, PressReach))
+            .then(taps)
             .graphicsLayer {
                 // Smallest half-way through the change; the spring's overshoot swells it a touch after.
                 val scale = 1f - DISC_DIP * 4f * toPause * (1f - toPause)
