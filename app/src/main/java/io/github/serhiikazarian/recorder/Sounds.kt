@@ -57,9 +57,7 @@ class Sounds(context: Context) {
 
     /** A grain of tape noise, 40 ms long (res/raw/scrub.ogg, made from band-passed pink noise). */
     private val scrub = pool.load(context, R.raw.scrub, 1)
-    private var scrubbedAt = 0L
-    private var scrubbedTo = 0f
-    private var scrubTouchedAt = 0L
+    private val grains = ScrubGrains()
 
     /** Played as deleted recordings leave the list. */
     fun whoosh() = play(whoosh)
@@ -77,22 +75,9 @@ class Sounds(context: Context) {
      * Cheap enough to keep the drag smooth, unlike moving the real player.
      */
     fun scrub(fraction: Float, loudness: Float) {
-        val now = SystemClock.uptimeMillis()
-        val resting = now - scrubTouchedAt > SCRUB_RESTART_MS
-        scrubTouchedAt = now
-        if (resting) {
-            scrubbedAt = now
-            scrubbedTo = fraction
-            return
-        }
-        val moved = abs(fraction - scrubbedTo)
-        val since = now - scrubbedAt
-        if (moved < SCRUB_STEP || since < SCRUB_GAP_MS) return
-        val barsPerSecond = moved * 1000f / since
-        scrubbedAt = now
-        scrubbedTo = fraction
+        val pitch = grains.next(fraction, SystemClock.uptimeMillis()) ?: return
         val level = SCRUB_QUIET_LEVEL + (1 - SCRUB_QUIET_LEVEL) * loudness.coerceIn(0f, 1f)
-        play(scrub, VOLUME * level, (1 + barsPerSecond * SCRUB_PITCH_RISE).coerceAtMost(SCRUB_PITCH_MAX))
+        play(scrub, VOLUME * level, pitch)
     }
 
     private fun play(sound: Int, volume: Float = VOLUME, rate: Float = 1f) {
@@ -102,4 +87,36 @@ class Sounds(context: Context) {
     }
 
     fun release() = pool.release()
+}
+
+/**
+ * When the scrub's grains fall: one each time the finger has moved [SCRUB_STEP] of the seek bar since
+ * the last, so their number follows the distance and their pace the speed, but never closer together
+ * than [SCRUB_GAP_MS]. A drag that rests for [SCRUB_RESTART_MS] starts counting afresh, silently.
+ */
+internal class ScrubGrains {
+    private var grainAt = 0L
+    private var grainTo = 0f
+    private var touchedAt = 0L
+
+    /**
+     * The finger is at [fraction] of the bar at [now] ms: the pitch of the grain to play (1 at rest,
+     * higher the faster the finger moves), or null while it stays quiet.
+     */
+    fun next(fraction: Float, now: Long): Float? {
+        val resting = now - touchedAt > SCRUB_RESTART_MS
+        touchedAt = now
+        if (resting) {
+            grainAt = now
+            grainTo = fraction
+            return null
+        }
+        val moved = abs(fraction - grainTo)
+        val since = now - grainAt
+        if (moved < SCRUB_STEP || since < SCRUB_GAP_MS) return null
+        val barsPerSecond = moved * 1000f / since
+        grainAt = now
+        grainTo = fraction
+        return (1 + barsPerSecond * SCRUB_PITCH_RISE).coerceAtMost(SCRUB_PITCH_MAX)
+    }
 }
