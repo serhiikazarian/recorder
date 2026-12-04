@@ -73,6 +73,7 @@
     <string name="error_bookmark">Не вдалося змінити закладку</string>
     <string name="error_delete">Не вдалося видалити</string>
     <string name="error_trim">Не вдалося обрізати</string>
+    <string name="busy_trimming">Ще обрізається, зачекайте мить</string>
     <string name="error_copy">Не вдалося скопіювати</string>
     <string name="error_play">Не вдалося відтворити цей запис</string>
     <string name="error_overdub">Не вдалося почати овердаб</string>

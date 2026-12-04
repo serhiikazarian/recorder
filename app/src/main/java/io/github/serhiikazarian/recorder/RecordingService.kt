@@ -121,7 +121,8 @@ class RecordingService : Service() {
             val (uri, name) = Recordings.create(this)
             created = uri
             // From here on, should the process die before finish(), the next start deals with the file.
-            Recordings.rememberInProgress(this, uri)
+            // Without that note on disk, a file cut off now could never be found again: do not record.
+            check(Recordings.rememberInProgress(this, uri)) { "Could not note the new recording" }
             openRecorder(uri)
             // Opened alongside the recorder, so the two start together.
             backing = overdub?.let { BackingTrack(this, it.uri, it.loop, ::backingInterrupted) }
@@ -140,7 +141,7 @@ class RecordingService : Service() {
             Log.e(TAG, "Could not start recording", e)
             releaseBacking()
             releaseRecorder()
-            created?.let { uri -> Recordings.deleteInBackground(this, uri) { Recordings.forgetInProgress(this, uri) } }
+            created?.let { Recordings.discard(this, it) }
             Recorder.notify(this, if (overdub != null) R.string.error_overdub else R.string.error_start)
             stopForeground(STOP_FOREGROUND_REMOVE)
             return
@@ -177,7 +178,10 @@ class RecordingService : Service() {
                 val fd = contentResolver.openFileDescriptor(uri, "rwt")
                     ?: error("Cannot open $uri for writing")
                 output = fd
-                recorder = MediaRecorder(this).apply {
+                // Kept before it is set up, so a setup that throws still has it released below.
+                val candidate = MediaRecorder(this)
+                recorder = candidate
+                candidate.apply {
                     setAudioSource(AudioInput.source(this@RecordingService))
                     setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
                     setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
@@ -272,6 +276,9 @@ class RecordingService : Service() {
         jobs?.cancel()
         jobs = null
         releaseBacking()
+        // A discard is noted before the file is closed, so a process that dies from here on still
+        // removes it on the next start instead of bringing it back.
+        if (!keep) Recordings.noteDiscard(this, active.uri)
 
         var valid = true
         try {
@@ -285,18 +292,11 @@ class RecordingService : Service() {
         val saved = keep && valid
         if (saved) {
             // Makes the finished file visible to other apps and to the list. Quick, so it
-            // happens here, before the service lets go. Should MediaStore refuse, it is tried
-            // again in the background, and the file stays marked in progress until it works.
-            val uri = active.uri
-            if (Recordings.publish(this, uri)) {
-                Recordings.forgetInProgress(this, uri)
-            } else {
-                Recordings.publishInBackground(this, uri) { Recordings.forgetInProgress(this, uri) }
-            }
+            // happens here, before the service lets go; retried later should MediaStore refuse.
+            Recordings.finishRecording(this, active.uri)
         } else {
-            // Deleting can take a moment; nothing waits for it. The file is still marked
-            // in progress until it is gone, so a process killed meanwhile cleans it up later.
-            Recordings.deleteInBackground(this, active.uri) { Recordings.forgetInProgress(this, active.uri) }
+            // Discarded, or nothing playable was captured. Deleting can take a moment; nothing waits for it.
+            Recordings.discard(this, active.uri)
         }
 
         mutableLevels.value = FloatArray(0)

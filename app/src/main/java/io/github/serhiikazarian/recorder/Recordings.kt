@@ -45,7 +45,9 @@ object Recordings {
     private const val TAG = "Recordings"
     private const val MIME = "audio/mp4"
     private const val PREFS = "recordings"
+    /** 1.81 and before: the one recording in progress; read once, then replaced by [KEY_OPS]. */
     private const val KEY_IN_PROGRESS = "in_progress"
+    private const val KEY_OPS = "ops"
     private const val KEY_TRIM = "trim"
     private val FOLDER = Environment.DIRECTORY_RECORDINGS + "/Recorder/"
     private val NAME_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH.mm", Locale.US)
@@ -169,33 +171,25 @@ object Recordings {
         false
     }
 
-    /** Retries [publish] a few times in the background, then runs [then] there if it worked. */
-    fun publishInBackground(context: Context, uri: Uri, then: () -> Unit) {
-        val app = context.applicationContext
-        appScope.launch {
-            repeat(5) {
-                delay(2_000)
-                if (publish(app, uri)) {
-                    then()
-                    return@launch
-                }
-            }
-        }
-    }
-
     fun delete(context: Context, uri: Uri): Boolean = try {
         context.contentResolver.delete(uri, null, null) > 0
     } catch (e: RuntimeException) {
         false
     }
 
-    /** [delete] in the background, then [then] there too. For callers on the main thread. */
-    fun deleteInBackground(context: Context, uri: Uri, then: () -> Unit) {
-        val app = context.applicationContext
-        appScope.launch {
-            delete(app, uri)
-            then()
+    /**
+     * Whether MediaStore still lists [uri], finished, pending or in the trash; null when it cannot
+     * tell right now. Only a confirmed false counts as gone.
+     */
+    private fun exists(context: Context, uri: Uri): Boolean? = try {
+        val args = Bundle().apply {
+            putInt(MediaStore.QUERY_ARG_MATCH_PENDING, MediaStore.MATCH_INCLUDE)
+            putInt(MediaStore.QUERY_ARG_MATCH_TRASHED, MediaStore.MATCH_INCLUDE)
         }
+        context.contentResolver.query(uri, arrayOf(MediaStore.Audio.Media._ID), args, null)?.use { it.count > 0 }
+    } catch (e: RuntimeException) {
+        Log.w(TAG, "Could not tell whether $uri is still there", e)
+        null
     }
 
     /**
@@ -213,31 +207,35 @@ object Recordings {
             // so the note that lets it finish later is never overwritten.
             if (!finishInterruptedTrim(context)) return false
             val prefs = prefs(context)
-            val cut = try {
+            val spare = try {
                 File.createTempFile("trim", EXTENSION, trimDir(context))
             } catch (e: IOException) {
                 Log.w(TAG, "No room for a spare file to trim into", e)
                 return false
             }
-            try {
-                cutAudio(context, uri, cut, startMs * 1000, endMs * 1000)
-                prefs.edit().putString(KEY_TRIM, TrimNote(uri.toString(), cut.name).encode()).commit()
-            } catch (e: Exception) {
-                Log.w(TAG, "Could not cut $uri", e)
-                cut.delete()
-                return false
+            val ops = object : TrimOps {
+                override fun cut() = cutAudio(context, uri, spare, startMs * 1000, endMs * 1000)
+
+                override fun note() =
+                    prefs.edit().putString(KEY_TRIM, TrimNote(uri.toString(), spare.name).encode()).commit()
+
+                override fun copyBack() = this@Recordings.copyBack(context, spare, uri)
+
+                override fun clearNote() = prefs.edit().remove(KEY_TRIM).commit()
+
+                override fun dropCut() {
+                    spare.delete()
+                }
             }
-            try {
-                copyBack(context, cut, uri)
+            val trimmed = try {
+                trimInSteps(ops)
             } catch (e: Exception) {
-                // The recording may be half written: the note and the cut stay, so it is finished later.
-                Log.w(TAG, "Could not overwrite $uri with its trimmed copy", e)
-                return false
+                // Either untouched, or half written with the note and the spare kept to finish it later.
+                Log.w(TAG, "Could not trim $uri", e)
+                false
             }
-            prefs.edit().remove(KEY_TRIM).commit()
-            cut.delete()
-            noteTrimmedLength(context, uri)
-            return true
+            if (trimmed) noteTrimmedLength(context, uri)
+            return trimmed
         }
     }
 
@@ -253,17 +251,23 @@ object Recordings {
         if (note != null) {
             val cut = File(dir, note.cutName)
             val uri = Uri.parse(note.uri)
-            try {
-                if (cut.length() > 0) copyBack(context, cut, uri)
-                noteTrimmedLength(context, uri)
-            } catch (e: FileNotFoundException) {
-                Log.w(TAG, "The recording an interrupted trim was writing is gone: ${note.uri}", e)
-            } catch (e: Exception) {
-                Log.w(TAG, "Could not finish an interrupted trim of ${note.uri}", e)
+            val done = finishTrim(
+                object : InterruptedTrimOps {
+                    override fun cutReady() = cut.length() > 0
+
+                    override fun copyBack() = this@Recordings.copyBack(context, cut, uri)
+
+                    override fun targetExists() = this@Recordings.exists(context, uri)
+                },
+            )
+            if (!done) {
+                Log.w(TAG, "Could not finish an interrupted trim of ${note.uri}; trying again later")
                 return@synchronized false
             }
+            noteTrimmedLength(context, uri)
         }
-        prefs.edit().remove(KEY_TRIM).commit()
+        // The spare files go only once nothing points to them.
+        if (prefs.contains(KEY_TRIM) && !prefs.edit().remove(KEY_TRIM).commit()) return@synchronized false
         dir.listFiles()?.forEach { it.delete() }
         true
     }
@@ -340,55 +344,124 @@ object Recordings {
         }
     }
 
-    /** Notes the file being written, so it can be dealt with if the process dies mid-recording. */
-    fun rememberInProgress(context: Context, uri: Uri) {
-        synchronized(this) {
-            prefs(context).edit().putString(KEY_IN_PROGRESS, uri.toString()).apply()
+    /**
+     * What is owed to each recording file should the process die (see [Step]): one entry per file, so
+     * a new recording never pushes out an older one still unfinished. Saved with commit(), whose
+     * answer says whether the entry reached the disk.
+     */
+    private fun journal(context: Context): Journal = synchronized(this) {
+        journalInstance ?: run {
+            val prefs = prefs(context)
+            Journal(
+                // 1.81 and before kept a single recording in progress.
+                load = {
+                    prefs.getString(KEY_OPS, null) ?: prefs.getString(KEY_IN_PROGRESS, null)?.let { "RECORDING $it" }
+                },
+                save = { text ->
+                    val edit = prefs.edit().remove(KEY_IN_PROGRESS)
+                    if (text == null) edit.remove(KEY_OPS) else edit.putString(KEY_OPS, text)
+                    edit.commit()
+                },
+            ).also { journalInstance = it }
         }
     }
 
-    /** Forgets [uri] as the file in progress, unless a newer recording has taken its place. */
-    fun forgetInProgress(context: Context, uri: Uri) {
-        val prefs = prefs(context)
-        synchronized(this) {
-            if (prefs.getString(KEY_IN_PROGRESS, null) == uri.toString()) {
-                prefs.edit().remove(KEY_IN_PROGRESS).apply()
+    private var journalInstance: Journal? = null
+
+    /**
+     * Notes the file about to be recorded into, so it is dealt with if the process dies mid-recording.
+     * False when the note did not reach the disk: then recording should not start.
+     */
+    fun rememberInProgress(context: Context, uri: Uri): Boolean = journal(context).set(uri.toString(), Step.RECORDING)
+
+    /**
+     * A recording stopped properly: marks it finished, so it shows up everywhere. Should MediaStore
+     * refuse, it is tried again a few times in the background, and failing that on the next start.
+     */
+    fun finishRecording(context: Context, uri: Uri) {
+        val journal = journal(context)
+        // Should this not stick, the RECORDING entry still gets the file published on the next start.
+        if (!journal.set(uri.toString(), Step.PUBLISH)) Log.w(TAG, "Could not note $uri as stopped")
+        if (publish(context, uri)) {
+            journal.clear(uri.toString())
+            return
+        }
+        val app = context.applicationContext
+        appScope.launch {
+            repeat(5) {
+                delay(2_000)
+                if (publish(app, uri)) {
+                    journal.clear(uri.toString())
+                    return@launch
+                }
             }
         }
     }
 
     /**
-     * The file a recording was being written to when the process last died, if any. Only
-     * meaningful in a fresh process, before it starts recording. It stays noted until
-     * [settleInterrupted] has dealt with it.
+     * Removes a recording that was discarded or captured nothing. Noted first, so a process that
+     * dies before the file is gone still removes it on the next start rather than bringing it back.
+     * The note is crossed out only once the file is confirmed gone.
      */
-    fun interrupted(context: Context): Uri? = prefs(context).getString(KEY_IN_PROGRESS, null)?.let(Uri::parse)
+    fun discard(context: Context, uri: Uri) {
+        val journal = journal(context)
+        noteDiscard(context, uri)
+        val app = context.applicationContext
+        appScope.launch {
+            if (settle(Step.DELETE, fileOps(app, uri))) journal.clear(uri.toString())
+        }
+    }
+
+    /** The first half of [discard], for a file still being written: it is removed later, whatever happens. */
+    fun noteDiscard(context: Context, uri: Uri) {
+        if (!journal(context).set(uri.toString(), Step.DELETE)) Log.w(TAG, "Could not note $uri as discarded")
+    }
 
     /**
-     * Deals with a file left behind by a recording that never finished, then forgets it. Such a
-     * file has no index (MediaRecorder writes it on stop), so no player can open it and it would
-     * only sit in the list as a broken entry. A file that does play is published and kept. One that
-     * cannot be read or changed right now (storage still mounting after a reboot) stays noted, so
-     * the next start tries again. Blocking: call off the main thread.
+     * Every file still owed something from an earlier run. Only meaningful in a fresh process, read
+     * before it starts recording.
      */
-    fun settleInterrupted(context: Context, uri: Uri) {
+    fun unfinished(context: Context): Map<Uri, Step> = journal(context).all().mapKeys { Uri.parse(it.key) }
+
+    /**
+     * Finishes what [step] says is owed to [uri], left by a process that died (see [settle]). A file
+     * left mid-recording has no index (MediaRecorder writes it on stop), so it is removed if it plays
+     * nothing; one that plays is published. Anything that cannot be told for certain right now
+     * (storage still mounting after a reboot) stays noted for the next start. Blocking: call off the
+     * main thread.
+     */
+    fun settleUnfinished(context: Context, uri: Uri, step: Step) {
+        if (settle(step, fileOps(context, uri))) {
+            journal(context).clear(uri.toString())
+        } else {
+            Log.w(TAG, "Left $uri (${step.name}) for the next start")
+        }
+    }
+
+    private fun fileOps(context: Context, uri: Uri) = object : FileOps {
+        override fun look() = this@Recordings.look(context, uri)
+
+        override fun exists() = this@Recordings.exists(context, uri)
+
+        override fun publish() = this@Recordings.publish(context, uri)
+
+        override fun delete() = this@Recordings.delete(context, uri)
+    }
+
+    /** Opens [uri] and reads its length, telling a file that is gone from one that is only out of reach. */
+    private fun look(context: Context, uri: Uri): FileState {
         val fd = try {
             context.contentResolver.openFileDescriptor(uri, "r")
         } catch (e: FileNotFoundException) {
-            null // already gone
+            return if (exists(context, uri) == false) FileState.MISSING else FileState.UNKNOWN
         } catch (e: Exception) {
-            Log.w(TAG, "Leftover recording not readable now; trying again next time", e)
-            return
+            Log.w(TAG, "$uri not readable now", e)
+            return FileState.UNKNOWN
         }
-        val settled = when {
-            fd == null -> true
-            fd.use { probeDuration(it.fileDescriptor) > 0 } -> publish(context, uri)
-            else -> {
-                Log.w(TAG, "Removing an unfinished recording left by a killed process: $uri")
-                delete(context, uri)
-            }
-        }
-        if (settled) forgetInProgress(context, uri)
+        // Null when the media provider has just crashed, not when the file is gone.
+        fd ?: return FileState.UNKNOWN
+        // The file is open, so a length that cannot be read is in the file itself.
+        return fd.use { if (probeDuration(it.fileDescriptor) > 0) FileState.PLAYABLE else FileState.BROKEN }
     }
 
     private fun prefs(context: Context) = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)

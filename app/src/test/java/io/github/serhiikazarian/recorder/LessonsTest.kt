@@ -57,4 +57,32 @@ class LessonsTest {
         assertFalse(Regex("""\bseekTo\(""").containsMatchIn(peaks))
         assertTrue("it steps instead", peaks.contains(".advance()"))
     }
+
+    /** 1.81 kept a new recorder only once prepare() worked, so one that failed was never released. */
+    @Test
+    fun aRecorderIsKeptBeforeItIsPrepared() {
+        val open = body(source("RecordingService.kt"), "openRecorder")
+        val kept = open.indexOf("recorder = ")
+        val prepared = open.indexOf("prepare()")
+        assertTrue("openRecorder keeps and prepares the recorder", kept >= 0 && prepared >= 0)
+        assertTrue("kept first", kept < prepared)
+    }
+
+    /** 1.81 noted a discard only in memory: a process killed before the delete brought the file back. */
+    @Test
+    fun aDiscardIsNotedBeforeTheRecorderStops() {
+        val finish = body(source("RecordingService.kt"), "finish")
+        val noted = finish.indexOf("noteDiscard(")
+        val stopped = finish.indexOf("recorder?.stop()")
+        assertTrue("finish notes the discard and stops the recorder", noted >= 0 && stopped >= 0)
+        assertTrue("noted first", noted < stopped)
+    }
+
+    /** 1.81 overwrote the recording even when the trim note had not reached the disk. */
+    @Test
+    fun trimGoesThroughTheSafeSteps() {
+        val trim = body(source("Recordings.kt"), "trim")
+        assertTrue(trim.contains("trimInSteps("))
+        assertFalse("no bare copy outside the steps", Regex("""\bcopyBack\(context""").findAll(trim).count() > 1)
+    }
 }

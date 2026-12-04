@@ -70,6 +70,7 @@
     <string name="error_bookmark">Couldn’t change the bookmark</string>
     <string name="error_delete">Couldn’t delete</string>
     <string name="error_trim">Couldn’t trim</string>
+    <string name="busy_trimming">Still trimming, one moment</string>
     <string name="error_copy">Couldn’t copy</string>
     <string name="error_play">Couldn’t play this recording</string>
     <string name="error_overdub">Couldn’t start the overdub</string>

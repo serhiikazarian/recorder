@@ -25,7 +25,13 @@ object Waveforms {
     const val SLICES = 90
 
     private const val TAG = "Waveforms"
-    private val memory = LruCache<String, FloatArray>(256)
+
+    /** Waveforms kept in memory. */
+    private const val MEMORY_SIZE = 256
+
+    /** The newest recordings preload brings into memory; older ones only onto disk, never pushing these out. */
+    private const val PRELOAD_TO_MEMORY = 200
+    private val memory = LruCache<String, FloatArray>(MEMORY_SIZE)
 
     /** Recordings that could not be decoded in this run, so the background never retries them. */
     private val failed = Collections.synchronizedSet(HashSet<String>())
@@ -45,7 +51,10 @@ object Waveforms {
      * The waveform from memory or disk, decoding it only when neither has it. Blocking: call off the
      * main thread. Throws if the recording cannot be decoded.
      */
-    suspend fun load(context: Context, recording: Recording): FloatArray {
+    suspend fun load(context: Context, recording: Recording): FloatArray = load(context, recording, toMemory = true)
+
+    /** With [toMemory] false, only makes sure it is on disk, leaving memory to newer recordings. */
+    private suspend fun load(context: Context, recording: Recording, toMemory: Boolean): FloatArray {
         val key = waveformKey(recording.id, recording.durationMs)
         memory[key]?.let { return it }
         val file = File(dir(context), key)
@@ -55,13 +64,14 @@ object Waveforms {
             null
         }
         val peaks = kept ?: readPeaks(context, recording.uri, SLICES).also { save(file, it) }
-        memory.put(key, peaks)
+        if (toMemory) memory.put(key, peaks)
         return peaks
     }
 
     /**
-     * Brings every listed recording's waveform into memory, newest first: from disk when kept there,
-     * which is quick, otherwise by reading the recording. Stops the moment a recording starts, so it
+     * Brings the newest [PRELOAD_TO_MEMORY] recordings' waveforms into memory, newest first: from
+     * disk when kept there, which is quick, otherwise by reading the recording. Older ones are only
+     * read onto disk, so a long list never pushes the newest out of memory. Stops the moment a recording starts, so it
      * never competes with the microphone. [recordings] is asked again after each one, so recordings
      * that arrive meanwhile are included. Waveforms of recordings no longer listed are removed.
      */
@@ -70,12 +80,15 @@ object Waveforms {
         dir(context).listFiles()?.forEach { if (it.name !in listed) it.delete() }
         val seen = HashSet<String>()
         while (Recorder.state.value !is RecState.Active) {
-            val next = recordings().firstOrNull { waveformKey(it.id, it.durationMs) !in seen } ?: break
+            val listed = recordings()
+            val at = listed.indexOfFirst { waveformKey(it.id, it.durationMs) !in seen }
+            if (at < 0) break
+            val next = listed[at]
             val key = waveformKey(next.id, next.durationMs)
             seen += key
             if (key in failed) continue
             try {
-                load(context, next)
+                load(context, next, toMemory = at < PRELOAD_TO_MEMORY)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
