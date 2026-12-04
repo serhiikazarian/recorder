@@ -15,6 +15,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
@@ -58,6 +59,12 @@ private val SpeedPadding = 12.dp
 /** Thickness of the pill's outline. */
 private val SpeedOutline = 1.dp
 
+/**
+ * How far right the speed sits from the pill's centre, so it looks centred: the digits carry the weight on the left
+ * and the light × the right, so centred by its box it looked off to the left (Serj on 2.27, measured on his picture).
+ */
+private val SpeedOpticalShift = 1.dp
+
 /** The playback speed under the current recording's seek bar, in a pill outline; each tap springs in the next one. */
 @Composable
 internal fun SpeedButton(speed: Float, onClick: () -> Unit, modifier: Modifier = Modifier) {
@@ -90,6 +97,7 @@ internal fun SpeedButton(speed: Float, onClick: () -> Unit, modifier: Modifier =
                         ).togetherWith(slideOutVertically(tween(SPEED_OUT_MS)) { -it } + fadeOut(tween(SPEED_OUT_MS)))
                 }
             },
+            modifier = Modifier.offset(x = SpeedOpticalShift),
             label = "speed",
         ) { shown ->
             Text(
