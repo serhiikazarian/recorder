@@ -1,5 +1,6 @@
 package io.github.serhiikazarian.recorder
 
+import io.github.serhiikazarian.recorder.ui.DotTicks
 import io.github.serhiikazarian.recorder.ui.Grip
 import io.github.serhiikazarian.recorder.ui.MIN_LENGTH_MS
 import io.github.serhiikazarian.recorder.ui.gripAt
@@ -82,5 +83,23 @@ class TrimTest {
         // It has read the trimmed file; a few milliseconds' difference in rounding is the same length.
         assertFalse(lengthOutdated(storedMs = 45_000, trimmedMs = 45_000))
         assertFalse(lengthOutdated(storedMs = 45_021, trimmedMs = 45_000))
+    }
+
+    /** Serj's choice in 1.58: the dragged dot ticks once on each arrival at a handle, not while it stays. */
+    @Test
+    fun theDotTicksOnArrivingAtAHandle() {
+        val range = 10_000f..50_000f
+        val ticks = DotTicks()
+        assertFalse(ticks.movedTo(30_000f, range))
+        assertTrue(ticks.movedTo(50_000f, range))
+        assertFalse(ticks.movedTo(50_000f, range))
+        assertFalse(ticks.movedTo(40_000f, range))
+        assertTrue(ticks.movedTo(10_000f, range))
+    }
+
+    /** The touch has ticked already, so a dot touched on a handle does not tick again there. */
+    @Test
+    fun aDotTouchedOnAHandleTicksOnlyOnce() {
+        assertFalse(DotTicks().movedTo(10_000f, 10_000f..50_000f))
     }
 }
