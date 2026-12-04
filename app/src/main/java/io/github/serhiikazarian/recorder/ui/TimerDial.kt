@@ -53,7 +53,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextLayoutResult
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -95,6 +94,12 @@ private val DomeLow = Color(0xFF0E0E10)
 
 /** The dome's foot, where it meets the plate. */
 private val DomeShade = Color(0xFF030304)
+
+/** The readout's digits in the knob. */
+private val ReadoutSize = 42.sp
+
+/** The readout's digits when they are longer: hours and minutes. */
+private val ReadoutLongSize = 30.sp
 
 /** The pointer line and the time on the knob. */
 private val KnobInk = Color(0xFFF4F4F5)
@@ -367,8 +372,8 @@ private fun dialWords(): List<TextLayoutResult> {
     val measurer = rememberTextMeasurer()
     val other = stringResource(R.string.timer_other)
     return remember(measurer, other) {
-        val big = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.Medium)
-        val small = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.6.sp)
+        val big = NameType.copy(fontWeight = FontWeight.Medium)
+        val small = SmallType.copy(fontWeight = FontWeight.Medium, letterSpacing = 0.6.sp)
         PRESET_MINUTES.map { measurer.measure(it.toString(), big) } + measurer.measure(other.uppercase(), small)
     }
 }
@@ -409,14 +414,14 @@ private fun Readout(text: ReadoutText, modifier: Modifier = Modifier) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
                 shown.big,
-                style = TextStyle(fontFeatureSettings = "tnum"),
+                style = Digits,
                 color = KnobInk,
-                fontSize = if (shown.big.length > 3) 30.sp else 42.sp,
+                fontSize = if (shown.big.length > 3) ReadoutLongSize else ReadoutSize,
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
             )
             if (shown.unit.isNotEmpty()) {
-                Text(shown.unit, color = KnobInkSoft, fontSize = 13.sp, maxLines = 1)
+                Text(shown.unit, color = KnobInkSoft, style = SmallType, maxLines = 1)
             }
         }
     }

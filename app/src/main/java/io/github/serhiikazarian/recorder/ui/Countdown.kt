@@ -36,10 +36,8 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import io.github.serhiikazarian.recorder.R
@@ -188,7 +186,7 @@ fun CountdownOverlay(countdown: Countdown) {
                         // Sized in dp, like the timer, so a large system font cannot overflow it.
                         fontSize = with(LocalDensity.current) { 160.dp.toSp() },
                         fontWeight = FontWeight.SemiBold,
-                        style = TextStyle(fontFeatureSettings = "tnum"),
+                        style = Digits,
                         maxLines = 1,
                     )
                 }
@@ -199,7 +197,7 @@ fun CountdownOverlay(countdown: Countdown) {
                     .align(Alignment.BottomCenter)
                     .padding(bottom = 24.dp),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontSize = 14.sp,
+                style = NoteType,
             )
         }
     }

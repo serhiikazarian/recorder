@@ -26,13 +26,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import io.github.serhiikazarian.recorder.BackgroundStatus
 import io.github.serhiikazarian.recorder.R
+
+/** From this system font size up, a setting's button stands under its words. */
+private const val STACK_FONT_SCALE = 1.5f
 
 /** What the guide's buttons do; kept apart from [RecorderActions] so previews stay simple. */
 class BackgroundActions(
@@ -79,22 +82,21 @@ internal fun BackgroundBanner(status: BackgroundStatus, onClick: () -> Unit, mod
             Text(
                 text = stringResource(R.string.background_banner_title),
                 color = MaterialTheme.colorScheme.onSurface,
-                fontSize = 17.sp,
-                fontWeight = FontWeight.SemiBold,
+                style = NameType,
             )
             Text(
                 text = stringResource(
                     if (status.allSet) R.string.background_banner_check else R.string.background_banner_fix,
                 ),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontSize = 14.sp,
+                style = NoteType,
             )
         }
         Spacer(Modifier.width(8.dp))
         Text(
             text = stringResource(R.string.background_set_up),
             color = MaterialTheme.colorScheme.onSurface,
-            fontSize = 15.sp,
+            style = BodyType,
             fontWeight = FontWeight.SemiBold,
             modifier = Modifier.padding(end = 6.dp),
         )
@@ -112,7 +114,7 @@ fun BackgroundSetupDialog(status: BackgroundStatus, actions: BackgroundActions) 
                 Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                Text(stringResource(R.string.background_intro), fontSize = 15.sp)
+                Text(stringResource(R.string.background_intro), style = BodyType)
                 SetupRow(
                     title = stringResource(R.string.background_battery_title),
                     text = stringResource(R.string.background_battery_text),
@@ -142,13 +144,13 @@ fun BackgroundSetupDialog(status: BackgroundStatus, actions: BackgroundActions) 
                 Text(
                     text = stringResource(R.string.background_lock_tip),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 14.sp,
+                    style = NoteType,
                 )
             }
         },
         confirmButton = {
             TextButton(onClick = actions.done) {
-                Text(stringResource(R.string.background_done), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.background_done), style = BodyType, fontWeight = FontWeight.SemiBold)
             }
         },
         dismissButton = {
@@ -156,7 +158,7 @@ fun BackgroundSetupDialog(status: BackgroundStatus, actions: BackgroundActions) 
                 onClick = actions.dismiss,
                 colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
             ) {
-                Text(stringResource(R.string.background_back), fontSize = 16.sp)
+                Text(stringResource(R.string.background_back), style = BodyType)
             }
         },
     )
@@ -164,33 +166,57 @@ fun BackgroundSetupDialog(status: BackgroundStatus, actions: BackgroundActions) 
 
 /**
  * One setting, with an optional line of [text] under its [title]. [done] true shows a quiet "On"; false a button to
- * fix it; null (the app cannot tell) a button to go and check.
+ * fix it; null (the app cannot tell) a button to go and check. With a large system font the button goes under the
+ * words, so they are not squeezed into a narrow column.
  */
 @Composable
 private fun SetupRow(title: String, done: Boolean?, onClick: () -> Unit, text: String? = null) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text(title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
-            if (text != null) Text(text, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    if (LocalDensity.current.fontScale >= STACK_FONT_SCALE) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            SetupWords(title, text)
+            SetupState(done, onClick)
         }
-        Spacer(Modifier.width(12.dp))
-        if (done == true) {
+    } else {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            SetupWords(title, text, Modifier.weight(1f))
+            Spacer(Modifier.width(12.dp))
+            SetupState(done, onClick)
+        }
+    }
+}
+
+/** A setting's name and its optional line of explanation. */
+@Composable
+private fun SetupWords(title: String, text: String?, modifier: Modifier = Modifier) {
+    Column(modifier) {
+        Text(title, style = BodyType, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+        if (text != null) Text(text, style = NoteType, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** A setting's quiet "On", or the button that fixes or checks it. */
+@Composable
+private fun SetupState(done: Boolean?, onClick: () -> Unit) {
+    if (done == true) {
+        Text(
+            text = stringResource(R.string.background_on),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = NoteType,
+            fontWeight = FontWeight.SemiBold,
+        )
+    } else {
+        FilledTonalButton(
+            onClick = onClick,
+            colors = ButtonDefaults.filledTonalButtonColors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                contentColor = MaterialTheme.colorScheme.onSurface,
+            ),
+        ) {
             Text(
-                text = stringResource(R.string.background_on),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontSize = 15.sp,
+                stringResource(if (done == false) R.string.background_turn_on else R.string.background_open),
+                style = NoteType,
                 fontWeight = FontWeight.SemiBold,
             )
-        } else {
-            FilledTonalButton(
-                onClick = onClick,
-                colors = ButtonDefaults.filledTonalButtonColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                    contentColor = MaterialTheme.colorScheme.onSurface,
-                ),
-            ) {
-                Text(stringResource(if (done == false) R.string.background_turn_on else R.string.background_open))
-            }
         }
     }
 }

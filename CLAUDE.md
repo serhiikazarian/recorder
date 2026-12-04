@@ -60,12 +60,15 @@ column at the side. Every dialog is an `AppDialog` (rounded, follows the back sw
   `BackPreview`, `Waveform` (live waveform; its heights and colour steps in `WaveShape`), `MicrophoneDialog`, `SpeedButton`, `Menu` (`AppMenu`, `MenuItem`, `MenuTicks`, `toggle`: the on/off haptic of Music mode, WAV, play/pause),
   `PlainRipple` (a press's shade: a ring round the play disc, or even across a card; the system ripple draws a sparkle
   of noise, grainy on a held card), `PlayPauseGlyph` (the play sign turning into the pause sign),
-  `Theme` (colours), `Motion` (easing, `reduceMotion()`, red gloss).
+  `Theme` (colours), `Type` (text styles: Title, Heading, Name, Body, Note, Small; `Digits`), `Motion` (easing,
+  `reduceMotion()`, red gloss).
   Release key: `SIGNING.md`.
 - Tuning numbers are named constants at the top of their file, with a one-line comment: `SCREAMING_CASE` for a
   `const val`, `PascalCase` for sizes and colours (`RowGap`). Never retype shared values: colours from
-  `MaterialTheme.colorScheme` or `RecordRed` and its shades or `BookmarkYellow` in `ui/Theme.kt`, easing from
-  `ui/Motion.kt`. Decorative motion is off under `reduceMotion()`. Every word on screen is a string in both `values/`
+  `MaterialTheme.colorScheme` or `RecordRed` and its shades or `BookmarkYellow` in `ui/Theme.kt`, text styles from
+  `ui/Type.kt` (no `fontSize` at a call site; the dp-sized clock digits excepted), easing from `ui/Motion.kt`. Small
+  icons need no 48 dp padding: Compose widens their tap area by itself. The `LargeFont` pictures (font 2×) must show
+  every word whole. Decorative motion is off under `reduceMotion()`. Every word on screen is a string in both `values/`
   and `values-uk/`.
 
 ## Check and ship

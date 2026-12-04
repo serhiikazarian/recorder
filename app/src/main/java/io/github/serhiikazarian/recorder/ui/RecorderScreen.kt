@@ -45,7 +45,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -278,8 +277,7 @@ private fun RecordingPane(active: RecState.Active, levels: () -> FloatArray) {
             Text(
                 stringResource(R.string.recording_stops_at, formatClock(active.limitMs)),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontSize = 16.sp,
-                style = TextStyle(fontFeatureSettings = "tnum"),
+                style = BodyType.merge(Digits),
             )
         }
         Spacer(Modifier.weight(0.8f))
@@ -337,7 +335,7 @@ private fun StatusLabel(paused: Boolean) {
             Text(
                 text = stringResource(if (isPaused) R.string.state_paused else R.string.state_recording).uppercase(),
                 color = color,
-                fontSize = 14.sp,
+                style = NoteType,
                 fontWeight = FontWeight.SemiBold,
                 letterSpacing = 2.2.sp,
             )
@@ -378,7 +376,7 @@ private fun BigTimer(active: RecState.Active) {
         color = MaterialTheme.colorScheme.onSurface,
         fontSize = size,
         fontWeight = FontWeight.SemiBold,
-        style = TextStyle(fontFeatureSettings = "tnum"),
+        style = Digits,
         letterSpacing = (-2).sp,
         maxLines = 1,
     )

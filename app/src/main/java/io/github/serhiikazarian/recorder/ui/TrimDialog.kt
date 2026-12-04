@@ -32,7 +32,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import io.github.serhiikazarian.recorder.R
 import io.github.serhiikazarian.recorder.Recording
 import io.github.serhiikazarian.recorder.Waveforms
@@ -120,7 +119,7 @@ internal fun TrimDialog(recording: Recording, playback: PlaybackUi, actions: Rec
                 },
                 enabled = changed,
             ) {
-                Text(stringResource(R.string.action_save), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.action_save), style = BodyType, fontWeight = FontWeight.SemiBold)
             }
         },
         dismissButton = { NeutralButton(stringResource(R.string.action_cancel), close) },
@@ -163,7 +162,7 @@ private fun TrimLayout(
         Text(
             text = name,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            fontSize = 15.sp,
+            style = NoteType,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )

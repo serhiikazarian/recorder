@@ -141,6 +141,10 @@ private annotation class PhoneLight
 @Preview(locale = "uk", uiMode = UI_MODE_NIGHT_YES, widthDp = 915, heightDp = 412)
 private annotation class PhoneSideways
 
+/** The largest system font: every word must still fit, none broken mid-word. */
+@Preview(locale = "uk", uiMode = UI_MODE_NIGHT_YES, widthDp = 412, heightDp = 915, fontScale = 2f)
+private annotation class PhoneLargeFont
+
 @PreviewTest
 @PhoneDark
 @Composable
@@ -229,6 +233,19 @@ fun SetupGuide() {
 @PhoneLight
 @Composable
 fun SetupGuideLight() {
+    Screen(background = unsetPhone)
+    RecorderTheme { BackgroundSetupDialog(unsetPhone, BackgroundActions()) }
+}
+
+@PreviewTest
+@PhoneLargeFont
+@Composable
+fun LibraryLargeFont() = Screen(playback = PlaybackUi(1, true, { 1_012_000 }, 2_734_000))
+
+@PreviewTest
+@PhoneLargeFont
+@Composable
+fun SetupGuideLargeFont() {
     Screen(background = unsetPhone)
     RecorderTheme { BackgroundSetupDialog(unsetPhone, BackgroundActions()) }
 }

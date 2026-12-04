@@ -42,7 +42,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import io.github.serhiikazarian.recorder.R
 
 /**
@@ -135,7 +134,7 @@ internal fun MenuItem(label: Int, icon: Int, checked: Boolean? = null, lit: Bool
     val tint = if (glowing) RecordRed else MaterialTheme.colorScheme.onSurface
     val switch = checked ?: lit
     DropdownMenuItem(
-        text = { Text(stringResource(label), fontSize = 16.sp, color = tint) },
+        text = { Text(stringResource(label), style = BodyType, color = tint) },
         leadingIcon = {
             Icon(
                 painterResource(icon),
