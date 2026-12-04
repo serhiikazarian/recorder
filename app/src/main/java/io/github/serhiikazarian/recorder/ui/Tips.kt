@@ -40,8 +40,6 @@ private val TIPS = listOf(
     R.string.tip_countdown,
     R.string.tip_timer,
     R.string.tip_bookmark,
-    R.string.tip_select,
-    R.string.tip_menu_slide,
 )
 
 /** How much of the screen's width the card takes, leaving a strip at each side as other dialogs do. */
