@@ -55,12 +55,11 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Paint
-import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -112,6 +111,19 @@ private val ROW_GAP = 10.dp
  * fades out across it on the way up, so it is gone before it reaches the label.
  */
 private val DAY_LABEL_GAP = 6.dp
+
+/**
+ * How thick the mist over the safe zone is, from just under the day label (0) to the card's place (1):
+ * solid at the top, clear at the bottom, on a smooth S-curve so there is no visible edge at either end.
+ */
+private val SAFE_ZONE_MIST = listOf(
+    0f to 1f,
+    0.2f to 0.9f,
+    0.4f to 0.65f,
+    0.6f to 0.35f,
+    0.8f to 0.1f,
+    1f to 0f,
+)
 
 /** How far a dropping card may show past its sides and bottom, so its tilted corners are not cut. */
 private val ARRIVE_SPILL = 12.dp
@@ -300,6 +312,7 @@ private fun RecordingList(
     val days = remember(list) { list.groupBy { epochDay(it.addedAtMs) } }
     val today = rememberToday()
     val haptics = LocalHapticFeedback.current
+    val background = MaterialTheme.colorScheme.background
 
     LazyColumn(
         // A tap on empty space, not on a card or button, puts the playing recording away.
@@ -340,7 +353,7 @@ private fun RecordingList(
                     onRename = { onDialog(ListDialog.Rename(recording.id)) },
                     onTrim = { onDialog(ListDialog.Trim(recording.id)) },
                     onDelete = { onDialog(ListDialog.Delete(setOf(recording.id))) },
-                    modifier = listItem().dropIn(drop),
+                    modifier = listItem().dropIn(drop, background),
                 )
             }
         }
@@ -545,28 +558,26 @@ private fun rock() = keyframes {
 
 /**
  * Draws the card where its [drop] has reached: above its place, tilted, fading in on the way down.
- * While it moves, whatever rises into the safe zone above its row fades out softly toward the day label,
- * so the label is never covered.
+ * While it moves, the safe zone above its row is a soft mist of the [background]: clear at the card's
+ * place, thickening smoothly to solid just under the day label, where the card is cut off unseen. So
+ * the card melts away as it rises toward the label and never covers it.
  */
-private fun Modifier.dropIn(drop: DropIn): Modifier = drawWithContent {
+private fun Modifier.dropIn(drop: DropIn, background: Color): Modifier = drawWithContent {
     if (!drop.progress.isRunning && drop.progress.value >= 1f) {
         drawContent()
         return@drawWithContent
     }
     val spill = ARRIVE_SPILL.toPx()
     val zone = (ROW_GAP + DAY_LABEL_GAP).toPx()
-    val area = Rect(-spill, -zone, size.width + spill, size.height + spill)
-    drawIntoCanvas { canvas ->
-        canvas.saveLayer(area, Paint())
-        drawContent()
-        drawRect(
-            brush = Brush.verticalGradient(listOf(Color.Transparent, Color.Black), startY = -zone, endY = 0f),
-            topLeft = area.topLeft,
-            size = area.size,
-            blendMode = BlendMode.DstIn,
-        )
-        canvas.restore()
+    clipRect(-spill, -zone, size.width + spill, size.height + spill) {
+        this@drawWithContent.drawContent()
     }
+    val mist = SAFE_ZONE_MIST.map { (at, thickness) -> at to background.copy(alpha = thickness) }.toTypedArray()
+    drawRect(
+        brush = Brush.verticalGradient(*mist, startY = -zone, endY = 0f),
+        topLeft = Offset(-spill, -zone),
+        size = Size(size.width + 2 * spill, zone),
+    )
 }.graphicsLayer {
     val p = drop.progress.value
     translationY = -(1f - p) * ARRIVE_DROP.toPx()
