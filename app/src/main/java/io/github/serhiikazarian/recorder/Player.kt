@@ -65,8 +65,14 @@ class Player(context: Context) {
     fun toggleLoop(recording: Recording) {
         val on = recording.id !in looped
         looped = if (on) looped + recording.id else looped - recording.id
-        if (currentId == recording.id) media?.isLooping = on
+        if (currentId == recording.id) media?.isLooping = loops()
     }
+
+    /**
+     * Whether the current recording should repeat. Never during the trim preview: a loop could
+     * jump back to the start before the stop at the end handle is checked, and play on.
+     */
+    private fun loops() = currentId in looped && stopAtMs == null
 
     /** Plays [recording] from [ms], opening it first if it is not the current one. */
     fun playFrom(recording: Recording, ms: Long) {
@@ -116,6 +122,7 @@ class Player(context: Context) {
     /** Playback pauses by itself on reaching [ms], to the millisecond; null plays on to the end. */
     fun stopAt(ms: Long?) {
         stopAtMs = ms
+        media?.isLooping = loops()
         scheduleStop()
     }
 
@@ -142,7 +149,7 @@ class Player(context: Context) {
     fun close() {
         release()
         currentId = null
-        stopAtMs = null
+        // stopAtMs stays: it belongs to the open Trim window, which clears it when it closes.
         positionMs = 0
         durationMs = 0
     }
@@ -192,7 +199,7 @@ class Player(context: Context) {
         media = player
         try {
             player.setAudioAttributes(AudioFocus.ATTRIBUTES)
-            player.isLooping = recording.id in looped
+            player.isLooping = loops()
             player.setDataSource(context, recording.uri)
             player.setOnPreparedListener {
                 if (media !== it) return@setOnPreparedListener

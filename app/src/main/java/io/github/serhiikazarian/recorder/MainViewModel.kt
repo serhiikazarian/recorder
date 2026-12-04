@@ -27,6 +27,13 @@ class MainViewModel(private val app: Application) : AndroidViewModel(app) {
     var recordings by mutableStateOf<List<Recording>?>(null)
         private set
 
+    /**
+     * Recordings being rewritten by Trim, by id. Until it is done, nothing else may open them: playing,
+     * copying, sharing, deleting or overdubbing would read a half-written file.
+     */
+    var busy by mutableStateOf(emptySet<Long>())
+        private set
+
     val player = Player(app)
     private val sounds = Sounds(app)
 
@@ -69,7 +76,8 @@ class MainViewModel(private val app: Application) : AndroidViewModel(app) {
                     }
                 }
                 if (loaded != null) {
-                    recordings = loaded
+                    // A bookmark still being written shows as asked, not as the file still has it.
+                    recordings = loaded.withWishes()
                     preloadWaveforms()
                     break
                 }
@@ -99,20 +107,44 @@ class MainViewModel(private val app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Bookmarks a recording or takes the bookmark off; the list shows it at once, before the file is marked. */
+    private val marks = MarkWrites()
+
+    /**
+     * Bookmarks a recording or takes the bookmark off; the list shows it at once, before the file is
+     * marked. One write at a time per recording, always of the newest wish, so quick taps end as the
+     * last one asked.
+     */
     fun toggleBookmark(recording: Recording) {
         val on = !recording.bookmarked
-        refreshJob?.cancel() // A list loaded before the change must not bring the old mark back.
-        recordings = recordings?.map { if (it.id == recording.id) it.copy(bookmarked = on) else it }
+        val startWriter = marks.want(recording.id, on)
+        recordings = recordings?.withWishes()
         if (on) sounds.ding()
+        if (!startWriter) return // the write under way picks up the new wish when it ends
         viewModelScope.launch {
-            val ok = withContext(Dispatchers.IO) { Recordings.bookmark(app, recording.uri, on) }
-            if (!ok) Recorder.notify(app, R.string.error_bookmark)
+            var failed = false
+            while (true) {
+                val wanted = marks.next(recording.id) ?: break
+                val ok = withContext(Dispatchers.IO) { Recordings.bookmark(app, recording.uri, wanted) }
+                if (!ok) failed = true
+                marks.written(recording.id, wanted)
+            }
+            if (failed) Recorder.notify(app, R.string.error_bookmark)
             refresh()
         }
     }
 
+    /** This list as the user asked it to be, bookmarks not yet written included. */
+    private fun List<Recording>.withWishes() = map { r -> marks.wish(r.id)?.let { r.copy(bookmarked = it) } ?: r }
+
+    /** False, with a word to the user, while [recording] is being trimmed. */
+    fun usable(recording: Recording): Boolean {
+        if (recording.id !in busy) return true
+        Recorder.notify(app, R.string.busy_trimming)
+        return false
+    }
+
     fun copy(recording: Recording) {
+        if (!usable(recording)) return
         viewModelScope.launch {
             val name = app.getString(R.string.copy_name, recording.name)
             val ok = withContext(Dispatchers.IO) { Recordings.copy(app, recording.uri, name) }
@@ -122,14 +154,17 @@ class MainViewModel(private val app: Application) : AndroidViewModel(app) {
     }
 
     fun trim(recording: Recording, startMs: Long, endMs: Long) {
+        if (!usable(recording)) return
         // The file is about to be rewritten under the player.
         if (recording.id == player.currentId) player.close()
+        busy = busy + recording.id
         viewModelScope.launch {
             val ok = withContext(Dispatchers.IO) {
                 // Its sound changes, so its waveform goes, before and after, in case one is being read.
                 Waveforms.forget(app, recording.id)
                 Recordings.trim(app, recording.uri, startMs, endMs).also { Waveforms.forget(app, recording.id) }
             }
+            busy = busy - recording.id
             if (ok) Markers.trimmed(app, recording.id, startMs, endMs) else Recorder.notify(app, R.string.error_trim)
             refresh()
         }
@@ -142,6 +177,7 @@ class MainViewModel(private val app: Application) : AndroidViewModel(app) {
     fun overdub(recording: Recording) {
         // The list is hidden or locked while recording, so this is only a safeguard.
         if (Recorder.state.value is RecState.Active) return
+        if (!usable(recording)) return
         Recorder.overdub(app, recording, loop = recording.id in player.looped)
     }
 
@@ -157,7 +193,11 @@ class MainViewModel(private val app: Application) : AndroidViewModel(app) {
     /** Each number of the countdown before recording clicks. */
     fun countdownTick() = sounds.click()
 
-    fun delete(recordings: List<Recording>) {
+    fun delete(chosen: List<Recording>) {
+        // One being trimmed stays; the rest go.
+        val recordings = chosen.filter { it.id !in busy }
+        if (recordings.size < chosen.size) Recorder.notify(app, R.string.busy_trimming)
+        if (recordings.isEmpty()) return
         if (recordings.any { it.id == player.currentId }) player.close()
         viewModelScope.launch {
             // Each file is tried even if an earlier one fails; one message covers them all.
@@ -252,4 +292,36 @@ class MainViewModel(private val app: Application) : AndroidViewModel(app) {
         const val TAG = "MainViewModel"
         const val PRELOAD_DELAY_MS = 1_500L
     }
+}
+
+/**
+ * Bookmark writes, one at a time per recording: taps while one is being written only change the
+ * wish, and the writer goes round again until the file holds the newest one. Main thread only.
+ */
+internal class MarkWrites {
+    /** The newest wish for each recording not yet written, by id. */
+    private val wanted = HashMap<Long, Boolean>()
+
+    /** Recordings with a write under way. */
+    private val writing = HashSet<Long>()
+
+    /** Notes a tap. True when no write is under way for [id], so the caller starts one. */
+    fun want(id: Long, on: Boolean): Boolean {
+        wanted[id] = on
+        return writing.add(id)
+    }
+
+    /** What to write next for [id]; null when the file holds the newest wish, and the writer stops. */
+    fun next(id: Long): Boolean? = wanted[id] ?: run {
+        writing.remove(id)
+        null
+    }
+
+    /** [on] was written (or tried) for [id]; the wish goes unless a newer tap changed it meanwhile. */
+    fun written(id: Long, on: Boolean) {
+        if (wanted[id] == on) wanted.remove(id)
+    }
+
+    /** The newest wish for [id] not yet written, if any. */
+    fun wish(id: Long): Boolean? = wanted[id]
 }

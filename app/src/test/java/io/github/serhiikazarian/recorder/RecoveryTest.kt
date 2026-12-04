@@ -1,0 +1,231 @@
+package io.github.serhiikazarian.recorder
+
+import java.io.FileNotFoundException
+import java.io.IOException
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * The crash-safety rules, run with failures injected: journal writes that do not stick, files that
+ * cannot be read right now, deletes that do not happen, a process that dies between two steps.
+ */
+class RecoveryTest {
+    /** A journal over a string, whose writes can be made to fail. */
+    private class Disk {
+        var text: String? = null
+        var failing = false
+        val journal = Journal(
+            load = { text },
+            save = { new ->
+                if (!failing) text = new
+                !failing
+            },
+        )
+    }
+
+    private class FakeFile(val state: FileState, val deletable: Boolean = true, val publishable: Boolean = true) :
+        FileOps {
+        val did = mutableListOf<String>()
+        var listed: Boolean? = state != FileState.MISSING
+
+        override fun look() = state
+
+        override fun exists() = listed
+
+        override fun publish() = publishable.also { did += "publish" }
+
+        override fun delete() = deletable.also {
+            did += "delete"
+            if (it) listed = false
+        }
+    }
+
+    @Test
+    fun aNewRecordingNeverPushesOutAnUnfinishedOne() {
+        val disk = Disk()
+        assertTrue(disk.journal.set("a", Step.PUBLISH))
+        assertTrue(disk.journal.set("b", Step.RECORDING))
+        assertEquals(mapOf("a" to Step.PUBLISH, "b" to Step.RECORDING), disk.journal.all())
+        assertTrue(disk.journal.clear("b"))
+        assertEquals(mapOf("a" to Step.PUBLISH), disk.journal.all())
+    }
+
+    @Test
+    fun aJournalWriteThatDoesNotStickSaysSo() {
+        val disk = Disk()
+        disk.journal.set("a", Step.RECORDING)
+        disk.failing = true
+        assertFalse(disk.journal.set("b", Step.RECORDING))
+        assertFalse(disk.journal.clear("a"))
+        assertEquals(mapOf("a" to Step.RECORDING), disk.journal.all())
+    }
+
+    @Test
+    fun theJournalSurvivesBeingWrittenDownAndSkipsDamage() {
+        val entries = mapOf("content://media/1" to Step.DELETE, "content://media/2" to Step.PUBLISH)
+        assertEquals(entries, decodeJournal(encodeJournal(entries)))
+        assertEquals(mapOf("x" to Step.RECORDING), decodeJournal("RECORDING x\nNONSENSE y\nDELETE \n"))
+        assertEquals(emptyMap<String, Step>(), decodeJournal(null))
+    }
+
+    /** Process killed between Stop on a discard and the delete: the file must not come back. */
+    @Test
+    fun aDiscardedRecordingIsRemovedNotPublished() {
+        val file = FakeFile(FileState.PLAYABLE)
+        assertTrue(settle(Step.DELETE, file))
+        assertEquals(listOf("delete"), file.did)
+    }
+
+    @Test
+    fun aDeleteThatFailsKeepsItsEntry() {
+        val file = FakeFile(FileState.PLAYABLE, deletable = false)
+        assertFalse(settle(Step.DELETE, file))
+        file.listed = null // cannot tell either
+        assertFalse(settle(Step.DELETE, file))
+        file.listed = false // turns out to be gone already
+        assertTrue(settle(Step.DELETE, file))
+    }
+
+    @Test
+    fun aFileOutOfReachIsLeftAlone() {
+        for (step in listOf(Step.RECORDING, Step.PUBLISH)) {
+            val file = FakeFile(FileState.UNKNOWN)
+            assertFalse(settle(step, file))
+            assertEquals(emptyList<String>(), file.did)
+        }
+    }
+
+    @Test
+    fun aMissingFileIsForgotten() {
+        assertTrue(settle(Step.RECORDING, FakeFile(FileState.MISSING)))
+    }
+
+    @Test
+    fun anInterruptedRecordingIsPublishedIfItPlaysAndRemovedIfNot() {
+        val playable = FakeFile(FileState.PLAYABLE)
+        assertTrue(settle(Step.RECORDING, playable))
+        assertEquals(listOf("publish"), playable.did)
+        val broken = FakeFile(FileState.BROKEN)
+        assertTrue(settle(Step.RECORDING, broken))
+        assertEquals(listOf("delete"), broken.did)
+    }
+
+    @Test
+    fun aRecordingStoppedProperlyIsNeverDeleted() {
+        val file = FakeFile(FileState.BROKEN)
+        assertTrue(settle(Step.PUBLISH, file))
+        assertEquals(listOf("publish"), file.did)
+        val refused = FakeFile(FileState.PLAYABLE, publishable = false)
+        assertFalse(settle(Step.PUBLISH, refused))
+    }
+
+    /** Records what a trim did, and can fail at any step. */
+    private class FakeTrim(
+        val cutFails: Boolean = false,
+        val noteSticks: Boolean = true,
+        val copyFails: Boolean = false,
+        val clearSticks: Boolean = true,
+    ) : TrimOps {
+        val did = mutableListOf<String>()
+
+        override fun cut() {
+            did += "cut"
+            if (cutFails) throw IOException("cut")
+        }
+
+        override fun note() = noteSticks.also { did += "note" }
+
+        override fun copyBack() {
+            did += "copyBack"
+            if (copyFails) throw IOException("killed")
+        }
+
+        override fun clearNote() = clearSticks.also { did += "clearNote" }
+
+        override fun dropCut() {
+            did += "dropCut"
+        }
+    }
+
+    private fun run(trim: FakeTrim) = runCatching { trimInSteps(trim) }
+
+    @Test
+    fun aTrimRunsInTheSafeOrder() {
+        val trim = FakeTrim()
+        assertTrue(run(trim).getOrThrow())
+        assertEquals(listOf("cut", "note", "copyBack", "clearNote", "dropCut"), trim.did)
+    }
+
+    @Test
+    fun aTrimNoteThatDoesNotStickLeavesTheRecordingUntouched() {
+        val trim = FakeTrim(noteSticks = false)
+        assertTrue(run(trim).isFailure)
+        assertEquals(listOf("cut", "note", "dropCut"), trim.did)
+    }
+
+    @Test
+    fun aFailedCutLeavesTheRecordingUntouched() {
+        val trim = FakeTrim(cutFails = true)
+        assertTrue(run(trim).isFailure)
+        assertEquals(listOf("cut", "dropCut"), trim.did)
+    }
+
+    @Test
+    fun aTrimCutOffMidCopyKeepsTheNoteAndTheSpare() {
+        val trim = FakeTrim(copyFails = true)
+        assertTrue(run(trim).isFailure)
+        assertFalse("the spare stays", "dropCut" in trim.did)
+        assertFalse("the note stays", "clearNote" in trim.did)
+    }
+
+    @Test
+    fun theSpareStaysUntilTheNoteIsCrossedOut() {
+        val trim = FakeTrim(clearSticks = false)
+        assertTrue(run(trim).getOrThrow())
+        assertFalse("dropCut" in trim.did)
+    }
+
+    private class FakeInterrupted(val ready: Boolean, val error: Exception?, val exists: Boolean?) :
+        InterruptedTrimOps {
+        override fun cutReady() = ready
+
+        override fun copyBack() {
+            error?.let { throw it }
+        }
+
+        override fun targetExists() = exists
+    }
+
+    @Test
+    fun anInterruptedTrimIsFinished() {
+        assertTrue(finishTrim(FakeInterrupted(ready = true, error = null, exists = true)))
+    }
+
+    @Test
+    fun anInterruptedTrimWaitsWhenTheRecordingOnlySeemsMissing() {
+        val notFound = FileNotFoundException("provider restarting")
+        assertFalse(finishTrim(FakeInterrupted(ready = true, error = notFound, exists = true)))
+        assertFalse(finishTrim(FakeInterrupted(ready = true, error = notFound, exists = null)))
+        assertTrue(finishTrim(FakeInterrupted(ready = true, error = notFound, exists = false)))
+        assertFalse(finishTrim(FakeInterrupted(ready = true, error = IOException("full"), exists = true)))
+    }
+
+    @Test
+    fun quickBookmarkTapsEndAsTheLastOne() {
+        val marks = MarkWrites()
+        assertTrue("first tap starts a writer", marks.want(1, true))
+        val first = marks.next(1)
+        assertEquals(true, first)
+        // Tapped again while the first write is under way.
+        assertFalse("no second writer", marks.want(1, false))
+        marks.written(1, first!!)
+        assertEquals("the writer goes round for the newest wish", false, marks.next(1))
+        marks.written(1, false)
+        assertNull(marks.next(1))
+        assertNull(marks.wish(1))
+        assertTrue("a later tap starts a new writer", marks.want(1, true))
+    }
+}

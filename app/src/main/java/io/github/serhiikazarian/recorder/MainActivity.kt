@@ -126,8 +126,8 @@ class MainActivity : ComponentActivity() {
             resume = { Recorder.resume(this) },
             discard = { Recorder.discard(this) },
             mark = { Recorder.mark(this) },
-            togglePlay = player::toggle,
-            playFrom = player::playFrom,
+            togglePlay = { if (viewModel.usable(it)) player.toggle(it) },
+            playFrom = { recording, ms -> if (viewModel.usable(recording)) player.playFrom(recording, ms) },
             seek = player::seekTo,
             scrub = viewModel::scrub,
             stopAt = player::stopAt,
@@ -268,6 +268,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun share(recordings: List<Recording>) {
+        if (!recordings.all(viewModel::usable)) return
         val first = recordings.firstOrNull() ?: return
         val base = if (recordings.size == 1) {
             Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_STREAM, first.uri)
