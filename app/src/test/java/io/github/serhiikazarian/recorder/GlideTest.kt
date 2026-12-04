@@ -71,6 +71,20 @@ class GlideTest {
         assertEquals(30_400f, at(400), 0f)
     }
 
+    /**
+     * Serj on 2.26, at 2×: the card "stutters for a second" as a play ends. Readings trailing far behind at the end
+     * never pull the thumb back: it reaches the end and waits there.
+     */
+    @Test
+    fun theThumbWaitsAtTheEndForATrailingPlayer() {
+        val glide = SeekGlide(start = 9_800f)
+        val drawn = (0L until 100).map { it * FRAME_MS }.map { frame ->
+            glide.at(frame, reported = 7_300f + frame / 50 * 100f, end = 10_000f, speed = 2f)
+        }
+        assertTrue(drawn.zipWithNext().all { (a, b) -> b >= a })
+        assertEquals(10_000f, drawn.last(), 0f)
+    }
+
     @Test
     fun trimsDotJumpsToASeekAtOnce() {
         val glide = PlayheadGlide()

@@ -39,8 +39,8 @@ private const val SEEK_HOLD_MS = 500f
  * it [start]s, and no reading of the player ever moves it: the phone reads the position unevenly at speeds other
  * than 1×, and wrongly for a moment after a start or a change of speed (Serj on 2.16: "jumps back sometimes after
  * being paused and resumed jitters"). A reading only bends the thumb's pace towards the player, by [SEEK_BEND] at
- * most, so the thumb never goes back and never stutters. It jumps only to a player that stays far off, and a
- * looped recording's thumb turns back to the start by itself.
+ * most, so the thumb never goes back and never stutters. It jumps only to a player that stays far off (never
+ * back from the end), and a looped recording's thumb turns back to the start by itself.
  */
 internal class SeekGlide(start: Float) {
     private var shown = start.toDouble()
@@ -71,7 +71,8 @@ internal class SeekGlide(start: Float) {
             abs(gap) <= SEEK_JUMP_MS -> farSince = null
             farSince == null -> farSince = frameMs
         }
-        val jump = farSince?.let { frameMs - it >= SEEK_JUMP_AFTER_MS } ?: false
+        // An unlooped thumb at the end waits there for the player: a jump back just before the card folds is a stutter.
+        val jump = (turns || shown < end) && (farSince?.let { frameMs - it >= SEEK_JUMP_AFTER_MS } ?: false)
         val most = (SEEK_BEND * speed).toDouble()
         shown = if (jump) player else moved + elapsed * (gap / SEEK_EASE_MS).coerceIn(-most, most)
         shown = if (turns) shown.mod(end.toDouble()) else shown.coerceIn(0.0, max(end, reported).toDouble())

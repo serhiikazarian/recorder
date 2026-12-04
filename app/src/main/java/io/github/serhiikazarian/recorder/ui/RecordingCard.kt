@@ -81,14 +81,17 @@ import io.github.serhiikazarian.recorder.formatClock
 /** How softly the playback row opens under a card (1 = no bounce). */
 private const val SEEK_ROW_DAMPING = 0.9f
 
-/** How fast the playback row fades in and folds away. */
+/** How fast the playback row fades in. */
 private const val SEEK_ROW_MS = 220
 
 /** How long the playback row waits to fade in, so it opens first. */
 private const val SEEK_ROW_FADE_DELAY_MS = 60
 
-/** How fast the playback row fades out. */
-private const val SEEK_ROW_FADE_OUT_MS = 120
+/** How long the playback row takes to fold away: slow enough to read as one soft move, also when a play ends. */
+private const val SEEK_ROW_FOLD_MS = 380
+
+/** How fast the playback row fades out as it folds. */
+private const val SEEK_ROW_FADE_OUT_MS = 240
 
 /** How much bigger the seek bar's thumb is drawn while a finger holds it: Serj chose "Only the round knob" (2.12). */
 private const val THUMB_HELD_SCALE = 1.35f
@@ -264,13 +267,19 @@ private fun ColumnScope.PlaybackRow(
     locked: Boolean,
     actions: RecorderActions,
 ) {
+    // Folding away once closed, the row still shows its recording, not an empty bar at 0:00.
+    var shown by remember { mutableStateOf(playback ?: PlaybackUi()) }
+    if (playback != null) shown = playback
     AnimatedVisibility(
         visible = visible,
         enter = expandVertically(spring(dampingRatio = SEEK_ROW_DAMPING, stiffness = Spring.StiffnessMediumLow)) +
             fadeIn(tween(SEEK_ROW_MS, delayMillis = SEEK_ROW_FADE_DELAY_MS)),
-        exit = shrinkVertically(tween(SEEK_ROW_MS, easing = EaseOutSoft)) + fadeOut(tween(SEEK_ROW_FADE_OUT_MS)),
+        exit = shrinkVertically(tween(SEEK_ROW_FOLD_MS, easing = EaseInOutSoft)) +
+            fadeOut(tween(SEEK_ROW_FADE_OUT_MS, easing = EaseOutSoft)),
     ) {
-        SeekRow(playback ?: PlaybackUi(), enabled = !locked, actions = actions) { actions.scrub(recording, it) }
+        SeekRow(shown, closed = playback == null, enabled = !locked, actions = actions) {
+            actions.scrub(recording, it)
+        }
     }
 }
 
@@ -631,14 +640,24 @@ private fun SeekThumb(held: Boolean) {
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SeekRow(playback: PlaybackUi, enabled: Boolean, actions: RecorderActions, onScrub: (Long) -> Unit) {
+private fun SeekRow(
+    playback: PlaybackUi,
+    closed: Boolean,
+    enabled: Boolean,
+    actions: RecorderActions,
+    onScrub: (Long) -> Unit,
+) {
     var dragged by remember { mutableStateOf<Float?>(null) }
     val glided = remember { mutableStateOf<Float?>(null) }
     var trackPx by remember { mutableIntStateOf(0) }
     var held by remember { mutableStateOf(false) }
-    SeekGlideEffect(playback, on = playback.playing && !playback.still && dragged == null, glided) { trackPx }
+    val on = playback.playing && !playback.still && dragged == null && !closed
+    SeekGlideEffect(playback, on, glided) { trackPx }
     val duration = playback.durationMs.coerceAtLeast(1).toFloat()
-    val position = dragged ?: (glided.value ?: playback.positionMs().toFloat()).coerceIn(0f, duration)
+    val live = dragged ?: (glided.value ?: playback.positionMs().toFloat()).coerceIn(0f, duration)
+    // Its player closed, the thumb stays where it last was while the row folds away.
+    val kept = remember(closed) { live }
+    val position = if (closed) kept else live
     val haptics = LocalHapticFeedback.current
     Column(Modifier.offset(y = -SeekRowLift).padding(start = 18.dp, end = 18.dp, bottom = 14.dp)) {
         val colors = SliderDefaults.colors(

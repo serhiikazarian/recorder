@@ -125,9 +125,16 @@ class Player(context: Context) {
         scheduleStop()
     }
 
-    /** Refreshes [positionMs]; the UI calls this while something is playing. */
+    /**
+     * Refreshes [positionMs]; the UI calls this while something is playing. A recording read at its end is let go
+     * of here, unless it loops or the trim preview stops it: the phone's own word that it ended can come late at
+     * speeds other than 1×, and the card waited on it (Serj: "stutters for a second").
+     */
     fun tick() {
-        if (prepared && playing) positionMs = media?.currentPosition?.toLong() ?: positionMs
+        val player = media ?: return
+        if (!prepared || !playing) return
+        positionMs = player.currentPosition.toLong()
+        if (durationMs > 0 && positionMs >= durationMs && !loops() && stopAtMs == null) finish()
     }
 
     fun pause() {
@@ -213,12 +220,8 @@ class Player(context: Context) {
             }
             play()
         }
-        // Not called while looping. Otherwise the row lets go of the finished recording,
-        // and the next play starts at normal speed; a looped one (ending only in a trim preview) keeps it.
-        player.setOnCompletionListener {
-            if (currentId !in looped) speed = 1f
-            close()
-        }
+        // Not called while looping.
+        player.setOnCompletionListener { finish() }
         player.setOnErrorListener { _, _, _ ->
             fail()
             true
@@ -233,6 +236,15 @@ class Player(context: Context) {
                 handler.post { if (media === player) fail() }
             }
         }
+    }
+
+    /**
+     * Played to its end: the row lets go of the recording, and the next play starts at normal speed; a looped one
+     * (ending only in a trim preview) keeps it.
+     */
+    private fun finish() {
+        if (currentId !in looped) speed = 1f
+        close()
     }
 
     private fun fail() {
