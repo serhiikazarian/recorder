@@ -6,10 +6,9 @@ import android.os.SystemClock
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.ui.graphics.asAndroidBitmap
-import androidx.compose.ui.test.captureToImage
-import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onRoot
+import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import android.graphics.Canvas
 import io.github.serhiikazarian.recorder.ui.LocalClock
 import io.github.serhiikazarian.recorder.ui.PlaybackUi
 import io.github.serhiikazarian.recorder.ui.RecorderActions
@@ -28,7 +27,7 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], qualifiers = "w412dp-h915dp-night-hdpi")
 class TempDropFramesTest {
-    @get:Rule val rule = createComposeRule()
+    @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
 
     private val now = 1_796_200_000_000L
     private val old = listOf(
@@ -71,7 +70,9 @@ class TempDropFramesTest {
         state.value = RecState.Idle
         var t = 0L
         fun shot() {
-            val bmp = rule.onRoot().captureToImage().asAndroidBitmap()
+            val view = rule.activity.window.decorView
+            val bmp = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+            view.draw(Canvas(bmp))
             val top = Bitmap.createBitmap(bmp, 0, 0, bmp.width, minOf(bmp.height, bmp.height * 45 / 100))
             File(dir, "f%04d.png".format(t)).outputStream().use { top.compress(Bitmap.CompressFormat.PNG, 100, it) }
         }
