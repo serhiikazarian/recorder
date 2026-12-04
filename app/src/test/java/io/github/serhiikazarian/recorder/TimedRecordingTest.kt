@@ -2,10 +2,11 @@ package io.github.serhiikazarian.recorder
 
 import kotlin.math.abs
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** The timed recording dial (1.87): turning, stops, the free timer's minutes, the 5-hour cap, the double tap. */
+/** The timed recording dial (1.87; half a dial since 1.92): turning, stops, the free timer, the 5-hour cap. */
 class TimedRecordingTest {
     @Test
     fun anglesRunClockwiseFromTwelve() {
@@ -25,16 +26,33 @@ class TimedRecordingTest {
     @Test
     fun theKnobRestsOnTheNearestStop() {
         assertEquals(0, nearestStop(-170f))
-        assertEquals(1, nearestStop(-110f))
-        assertEquals(3, nearestStop(10f))
-        assertEquals(5, nearestStop(90f))
+        assertEquals(1, nearestStop(-50f))
+        assertEquals(3, nearestStop(5f))
+        assertEquals(5, nearestStop(45f))
         assertEquals(OTHER_STOP, nearestStop(140f))
     }
 
     @Test
-    fun thePresetDialGivesOnlyALittlePastItsEnds() {
-        assertTrue(presetAngle(-400f) > -180f)
-        assertTrue(presetAngle(400f) < 180f)
+    fun theKnobHoldsItsStopUntilClearlyPastHalfway() {
+        assertEquals(3, heldStop(3, 14f))
+        assertEquals(4, heldStop(3, 16f))
+        // Back the same way it stays on the new stop: no flicker at the edge.
+        assertEquals(4, heldStop(4, 10f))
+        assertEquals(3, heldStop(4, 8f))
+        assertEquals(5, heldStop(3, 47f))
+    }
+
+    @Test
+    fun aTurnNearTheMiddleOfTheKnobCountsForLess() {
+        assertEquals(40f, calmTurn(40f, 1.4f), 0.01f)
+        assertEquals(20f, calmTurn(40f, 0.5f), 0.01f)
+        assertEquals(0f, calmTurn(180f, 0f), 0.01f)
+    }
+
+    @Test
+    fun thePresetDialGivesOnlyALittlePastItsEndsAndStaysInTheTopHalf() {
+        assertTrue(presetAngle(-400f) > -90f)
+        assertTrue(presetAngle(400f) < 90f)
         assertEquals(0f, presetAngle(0f), 0f)
     }
 
@@ -45,16 +63,28 @@ class TimedRecordingTest {
     }
 
     @Test
-    fun theFreeTimerStartsAtAnHourWithThePointerAtTwelve() {
-        assertEquals(360f, OTHER_START_MINUTES * DEGREES_PER_MINUTE, 0f)
+    fun theFreeTimerAddsAnHourAHalfTurnAndHoldsBetweenAMinuteAndFiveHours() {
+        assertEquals(60, freeMinutes(180f))
+        assertEquals(85, freeMinutes(85 * DEGREES_PER_MINUTE + 1f))
+        assertEquals(1, freeMinutes(freeAngle(-100f)))
+        assertEquals(300, freeMinutes(freeAngle(99_999f)))
     }
 
     @Test
-    fun theFreeTimerAddsAnHourARoundAndHoldsBetweenAMinuteAndFiveHours() {
-        assertEquals(60, freeMinutes(360f))
-        assertEquals(85, freeMinutes(85 * 6f + 2f))
-        assertEquals(1, freeMinutes(freeAngle(-100f)))
-        assertEquals(300, freeMinutes(freeAngle(99_999f)))
+    fun theFreeTimerHoldsItsMinuteUntilClearlyPastHalfway() {
+        assertEquals(60, heldMinute(60, 60.6f * DEGREES_PER_MINUTE))
+        assertEquals(61, heldMinute(60, 60.8f * DEGREES_PER_MINUTE))
+        assertEquals(61, heldMinute(61, 60.4f * DEGREES_PER_MINUTE))
+        assertEquals(60, heldMinute(61, 60.2f * DEGREES_PER_MINUTE))
+        assertEquals(1, heldMinute(2, freeAngle(-100f)))
+    }
+
+    @Test
+    fun aFastSweepTicksButDoesNotBuzz() {
+        val ticks = DialTicks()
+        assertTrue(ticks.due(1_000))
+        assertFalse(ticks.due(1_010))
+        assertTrue(ticks.due(1_040))
     }
 
     @Test

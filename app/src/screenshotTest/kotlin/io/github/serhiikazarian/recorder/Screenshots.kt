@@ -4,9 +4,15 @@ import android.content.res.Configuration.UI_MODE_NIGHT_NO
 import android.content.res.Configuration.UI_MODE_NIGHT_YES
 import android.net.Uri
 import android.os.SystemClock
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.tooling.preview.Preview
 import com.android.tools.screenshot.PreviewTest
 import io.github.serhiikazarian.recorder.ui.BackgroundActions
@@ -19,7 +25,8 @@ import io.github.serhiikazarian.recorder.ui.PlaybackUi
 import io.github.serhiikazarian.recorder.ui.RecorderActions
 import io.github.serhiikazarian.recorder.ui.RecorderScreen
 import io.github.serhiikazarian.recorder.ui.RecorderTheme
-import io.github.serhiikazarian.recorder.ui.TimerDialog
+import io.github.serhiikazarian.recorder.ui.TimerDialState
+import io.github.serhiikazarian.recorder.ui.TimerPanel
 import io.github.serhiikazarian.recorder.ui.rememberTimerDial
 import kotlin.math.abs
 import kotlin.math.sin
@@ -217,13 +224,26 @@ fun SetupGuideLight() {
     RecorderTheme { BackgroundSetupDialog(unsetPhone, BackgroundActions()) }
 }
 
-/** A double tap on record: the timed recording dial at 2 minutes. */
+/**
+ * The timer's panel where its sheet puts it, at the bottom over the dimmed screen. Drawn without the sheet itself:
+ * a still picture cannot wait for it to slide in.
+ */
+@Composable
+private fun TimerPicture(dial: TimerDialState) {
+    Screen()
+    RecorderTheme {
+        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.32f)), Alignment.BottomCenter) {
+            TimerPanel(dial, {}, {})
+        }
+    }
+}
+
+/** A swipe up from record: the timed recording dial at 5 minutes. */
 @PreviewTest
 @PhoneDark
 @Composable
 fun TimerDialPresets() {
-    Screen()
-    RecorderTheme { TimerDialog({}, {}) }
+    TimerPicture(rememberTimerDial())
 }
 
 /** The dial turned to Other and on to 1 hour 25 minutes, in the light theme. */
@@ -231,8 +251,7 @@ fun TimerDialPresets() {
 @PhoneLight
 @Composable
 fun TimerDialOtherLight() {
-    Screen()
-    RecorderTheme { TimerDialog({}, {}, rememberTimerDial(otherMinutes = 85)) }
+    TimerPicture(rememberTimerDial(otherMinutes = 85))
 }
 
 /** A timed recording: the time it stops at shows under the timer. */

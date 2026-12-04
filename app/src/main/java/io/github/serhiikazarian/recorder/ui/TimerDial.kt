@@ -1,5 +1,6 @@
 package io.github.serhiikazarian.recorder.ui
 
+import android.os.SystemClock
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
@@ -16,7 +17,9 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -33,8 +36,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
@@ -50,23 +53,26 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextLayoutResult
-import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.serhiikazarian.recorder.DEGREES_PER_MINUTE
 import io.github.serhiikazarian.recorder.DIAL_STOPS
+import io.github.serhiikazarian.recorder.DialTicks
 import io.github.serhiikazarian.recorder.OTHER_START_MINUTES
 import io.github.serhiikazarian.recorder.OTHER_STOP
 import io.github.serhiikazarian.recorder.PRESET_MINUTES
 import io.github.serhiikazarian.recorder.R
+import io.github.serhiikazarian.recorder.calmTurn
 import io.github.serhiikazarian.recorder.dialAngle
 import io.github.serhiikazarian.recorder.dialTurn
 import io.github.serhiikazarian.recorder.freeAngle
-import io.github.serhiikazarian.recorder.freeMinutes
+import io.github.serhiikazarian.recorder.heldMinute
+import io.github.serhiikazarian.recorder.heldStop
 import io.github.serhiikazarian.recorder.nearestStop
 import io.github.serhiikazarian.recorder.presetAngle
 import kotlin.math.PI
@@ -77,17 +83,17 @@ import kotlin.math.sin
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
-/** The black ball where the light falls on it, up and to the left. */
-private val BallLit = Color(0xFF5E6066)
+/** The black dome at its top, nearest the eye and the light. */
+private val DomeLit = Color(0xFF56585E)
 
-/** The black ball between its lit side and its shade. */
-private val BallMid = Color(0xFF222326)
+/** The dome's slope, a little way down from the top. */
+private val DomeMid = Color(0xFF2A2B2F)
 
-/** The black ball turned away from the light. */
-private val BallShade = Color(0xFF040405)
+/** The dome's steep side. */
+private val DomeLow = Color(0xFF0E0E10)
 
-/** The faint light the ball catches from below, which shows its round lower edge. */
-private val BallBounce = Color(0x2EFFFFFF)
+/** The dome's foot, where it meets the plate. */
+private val DomeShade = Color(0xFF030304)
 
 /** The pointer line and the time on the knob. */
 private val KnobInk = Color(0xFFF4F4F5)
@@ -95,30 +101,40 @@ private val KnobInk = Color(0xFFF4F4F5)
 /** The unit under the time on the knob. */
 private val KnobInkSoft = Color(0xFF9D9DA6)
 
+/** The gap under the time on the knob, above the screen's edge or its gesture bar. */
+private val ReadoutFoot = 4.dp
+
 /** The knob's radius, as a share of the dial's. */
-private const val KNOB = 0.6f
+private const val KNOB = 0.62f
 
 /** Where the ring's words sit, as a share of the dial's radius. */
-private const val LABEL_RING = 0.84f
+private const val LABEL_RING = 0.87f
 
 /** Where the marks around the knob begin, as a share of the dial's radius. */
-private const val RING_INNER = 0.68f
+private const val RING_INNER = 0.69f
+
+/** How long and how thick the mark at each quick choice is, as shares of the dial's radius. */
+private const val MARK_LENGTH = 0.034f
+private const val MARK_WIDTH = 0.0125f
 
 /** Where the pointer line starts and ends on the knob, as shares of the knob's radius. */
-private const val POINTER_FROM = 0.66f
-private const val POINTER_TO = 0.9f
+private const val POINTER_FROM = 0.8f
+private const val POINTER_TO = 0.95f
 
 /** How far from a stop, in degrees, its word starts to light as the pointer nears. */
-private const val LIGHT_REACH = 36f
+private const val LIGHT_REACH = 16f
 
 /** How springy the knob settles on a stop (1 = no bounce). */
-private const val SETTLE_DAMPING = 0.52f
+private const val SETTLE_DAMPING = 1f
 
-/** How briskly the knob settles on a stop. */
-private const val SETTLE_STIFFNESS = 260f
+/** How briskly the knob clicks over to a stop and settles there. */
+private const val SETTLE_STIFFNESS = 900f
+
+/** How far the knob leans after the finger while it sits in a stop, as a share of the finger's turn. */
+private const val LEAN = 0.2f
 
 /** How far back the knob starts as the dial opens, to swing into place, in degrees. */
-private const val WIND_IN = 80f
+private const val WIND_IN = 40f
 
 /** How springy the opening swing is (1 = no bounce). */
 private const val WIND_DAMPING = 0.6f
@@ -145,7 +161,7 @@ class TimerDialState(
     private val freeState: MutableState<Boolean>,
     private val minutesState: MutableIntState,
 ) {
-    /** The stop the pointer is at or nearest to. */
+    /** The stop the knob sits in. */
     var stop by stopState
         private set
 
@@ -157,7 +173,7 @@ class TimerDialState(
     var otherMinutes by minutesState
         private set
 
-    /** The knob's turn in degrees clockwise from 12 o'clock; past 360 for the free timer's extra hours. */
+    /** The knob's turn in degrees clockwise from 12 o'clock; the free timer's grows with its minutes. */
     val angle = Animatable(restingAngle())
 
     /** Where a finger has turned the knob to; the knob follows. */
@@ -178,20 +194,26 @@ class TimerDialState(
         angle.animateTo(restingAngle(), spring(WIND_DAMPING, WIND_STIFFNESS))
     }
 
-    /** A finger turned the knob by [degrees]; [tick] for each stop or minute passed. */
+    /**
+     * A finger turned the knob by [degrees]; one [tick] for each stop or minute it clicks to. Among the quick
+     * choices the knob sits in its stop, only leans after the finger, and clicks over to the next; the free timer
+     * follows the finger.
+     */
     suspend fun turn(degrees: Float, tick: () -> Unit) {
         if (free) {
             target = freeAngle(target + degrees)
-            val now = freeMinutes(target)
+            val now = heldMinute(otherMinutes, target)
             if (now != otherMinutes) tick()
             otherMinutes = now
+            angle.snapTo(target)
         } else {
             target = presetAngle(target + degrees)
-            val now = nearestStop(target)
+            val now = heldStop(stop, target)
             if (now != stop) tick()
             stop = now
+            val leaning = DIAL_STOPS[stop] + (target - DIAL_STOPS[stop]) * LEAN
+            angle.animateTo(leaning, spring(SETTLE_DAMPING, SETTLE_STIFFNESS))
         }
-        angle.snapTo(target)
     }
 
     /** Let go: the knob settles on the nearest stop or minute. */
@@ -210,10 +232,10 @@ class TimerDialState(
         angle.animateTo(target, spring(SETTLE_DAMPING, SETTLE_STIFFNESS))
     }
 
-    /** The finger came down: the knob stops where it is and follows from there. */
+    /** The finger came down: the turn counts from the knob's stop, or, as a free timer, from where it is caught. */
     suspend fun hold() {
-        angle.stop()
-        target = angle.value
+        if (free) angle.stop()
+        target = if (free) angle.value else restingAngle()
     }
 }
 
@@ -227,20 +249,23 @@ fun rememberTimerDial(otherMinutes: Int? = null): TimerDialState {
 }
 
 /**
- * A round black knob shaded like a ball, with plain marks around it, turned with a finger: 1, 3, 5, 15, 30, 55 minutes
- * and Other around it. At Other the ring shows minutes, and each full turn of the knob adds an hour.
+ * The top half of a black knob shaded like a sphere, standing on the bottom edge, turned with a finger: 1, 3, 5, 15,
+ * 30, 55 minutes and Other fan out over it. At Other the ring's minute marks turn with the knob under a red mark,
+ * and a sweep across the half dial adds an hour. [width] is the whole dial's; the time on the knob keeps [clear]
+ * of the bottom.
  */
 @Composable
-fun TimerDial(dial: TimerDialState, size: Dp, modifier: Modifier = Modifier) {
+fun TimerDial(dial: TimerDialState, width: Dp, clear: Dp, modifier: Modifier = Modifier) {
     val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
     // Still under reduce motion, and in the screen pictures, which show it settled.
     val still = reduceMotion() || LocalInspectionMode.current
     LaunchedEffect(dial) { if (!still) dial.windIn() }
+    val ticks = remember { DialTicks() }
     val tick = remember(haptics, dial) {
         {
             val type = if (dial.free) HapticFeedbackType.SegmentFrequentTick else HapticFeedbackType.SegmentTick
-            haptics.performHapticFeedback(type)
+            if (ticks.due(SystemClock.uptimeMillis())) haptics.performHapticFeedback(type)
         }
     }
     val scale by animateFloatAsState(
@@ -253,80 +278,67 @@ fun TimerDial(dial: TimerDialState, size: Dp, modifier: Modifier = Modifier) {
     val label = stringResource(R.string.timer_dial)
     Box(
         modifier
-            .size(size)
+            .size(width, width / 2)
+            // Turning near the screen's sides must not start the back swipe.
+            .systemGestureExclusion()
             .semantics {
                 contentDescription = label
                 stateDescription = "${readout.big} ${readout.unit}"
             }
             .dialGestures(dial, scope, tick),
-        contentAlignment = Alignment.Center,
+        contentAlignment = Alignment.BottomCenter,
     ) {
         val ink = DialInk(MaterialTheme.colorScheme.onSurface, MaterialTheme.colorScheme.outline)
-        Canvas(Modifier.fillMaxSize()) {
+        Canvas(Modifier.fillMaxSize().clipToBounds()) {
             drawRing(words, ink, dial.angle.value, scale)
-            drawKnob(dial.angle.value)
+            drawKnob(dial.angle.value, pointer = 1f - scale)
         }
-        Readout(readout)
+        Readout(readout, Modifier.padding(bottom = clear + ReadoutFoot))
     }
 }
 
 /** Turning with a finger anywhere on the dial; a tap on the ring turns it to the choice there. */
 private fun Modifier.dialGestures(dial: TimerDialState, scope: CoroutineScope, tick: () -> Unit): Modifier = this
     .pointerInput(dial) {
-        val centre = Offset(size.width / 2f, size.height / 2f)
-        // Near the very centre the angle swings wildly with tiny moves, so it is left alone there.
-        val dead = size.width * 0.1f
-        var last: Float? = null
-
-        fun angleAt(at: Offset): Float? {
-            val d = at - centre
-            return if (hypot(d.x, d.y) > dead) dialAngle(d.x, d.y) else null
-        }
-
+        val hub = Offset(size.width / 2f, size.height.toFloat())
+        val knob = size.height * KNOB
+        var last = 0f
         detectDragGestures(
             onDragStart = { at ->
-                last = angleAt(at)
+                last = dialAngle(at.x - hub.x, at.y - hub.y)
                 scope.launch { dial.hold() }
             },
             onDragEnd = { scope.launch { dial.release() } },
             onDragCancel = { scope.launch { dial.release() } },
         ) { change, _ ->
             change.consume()
-            val now = angleAt(change.position)
-            val before = last
-            if (now != null && before != null) {
-                val degrees = dialTurn(before, now)
-                scope.launch { dial.turn(degrees, tick) }
-            }
-            last = now ?: before
+            val d = change.position - hub
+            val now = dialAngle(d.x, d.y)
+            val degrees = calmTurn(dialTurn(last, now), hypot(d.x, d.y) / knob)
+            last = now
+            scope.launch { dial.turn(degrees, tick) }
         }
     }
     .pointerInput(dial) {
-        val centre = Offset(size.width / 2f, size.height / 2f)
+        val hub = Offset(size.width / 2f, size.height.toFloat())
         detectTapGestures { at ->
-            val d = at - centre
-            if (dial.free || hypot(d.x, d.y) < size.width / 2f * KNOB) return@detectTapGestures
+            val d = at - hub
+            if (dial.free || hypot(d.x, d.y) < size.height * KNOB) return@detectTapGestures
             val index = nearestStop(dialAngle(d.x, d.y))
             if (index != dial.stop) tick()
             scope.launch { dial.settle(index) }
         }
     }
 
-/** The words around the ring, measured once: the quick choices, and the minute scale for the free timer. */
-private class DialWords(val stops: List<TextLayoutResult>, val minutes: List<TextLayoutResult>)
-
+/** The words around the ring, measured once: the quick choices and Other. */
 @Composable
-private fun dialWords(): DialWords {
-    val measurer: TextMeasurer = rememberTextMeasurer()
+private fun dialWords(): List<TextLayoutResult> {
+    val measurer = rememberTextMeasurer()
     val other = stringResource(R.string.timer_other)
     return remember(measurer, other) {
         val big = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.Medium)
         val small = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.6.sp)
-        DialWords(
-            stops = PRESET_MINUTES.map { measurer.measure(it.toString(), big) } +
-                measurer.measure(other.uppercase(), small),
-            minutes = listOf("0", "15", "30", "45").map { measurer.measure(it, small) },
-        )
+        PRESET_MINUTES.map { measurer.measure(it.toString(), big) } + measurer.measure(other.uppercase(), small)
     }
 }
 
@@ -350,9 +362,10 @@ private fun readoutText(dial: TimerDialState): ReadoutText {
 
 /** The readout: quick choices roll in like a counter, up or down with the turn. */
 @Composable
-private fun Readout(text: ReadoutText) {
+private fun Readout(text: ReadoutText, modifier: Modifier = Modifier) {
     AnimatedContent(
         targetState = text,
+        modifier = modifier,
         contentKey = { it.key },
         transitionSpec = {
             val up = targetState.key > initialState.key
@@ -378,21 +391,25 @@ private fun Readout(text: ReadoutText) {
     }
 }
 
-/** A point at [radius] from the centre, [degrees] clockwise from 12 o'clock. */
+/** The dial's centre, the middle of the canvas's bottom edge: only the top half of the dial shows. */
+private val DrawScope.hub: Offset
+    get() = Offset(size.width / 2f, size.height)
+
+/** A point at [radius] from the hub, [degrees] clockwise from 12 o'clock. */
 private fun DrawScope.onDial(degrees: Float, radius: Float): Offset {
     val a = degrees * PI.toFloat() / 180f
-    return center + Offset(radius * sin(a), -radius * cos(a))
+    return hub + Offset(radius * sin(a), -radius * cos(a))
 }
 
 /** The theme's colours for the lines and words around the knob, so they read on light and dark. */
 private class DialInk(val strong: Color, val faint: Color)
 
-/** A thin circle around the knob with a mark and a word for each choice, or the minute scale for the free timer. */
-private fun DrawScope.drawRing(words: DialWords, ink: DialInk, angle: Float, scale: Float) {
-    val r = size.minDimension / 2f
-    drawCircle(ink.faint, r * RING_INNER, style = Stroke(r * 0.006f))
-    if (scale < 1f) drawStops(words.stops, ink, angle, r, 1f - scale)
-    if (scale > 0f) drawMinuteScale(words.minutes, ink, angle, r, scale)
+/** A thin arc around the knob with a mark and a word for each choice, or the minute marks for the free timer. */
+private fun DrawScope.drawRing(words: List<TextLayoutResult>, ink: DialInk, angle: Float, scale: Float) {
+    val r = size.height
+    drawCircle(ink.faint, r * RING_INNER, hub, style = Stroke(r * 0.004f))
+    if (scale < 1f) drawStops(words, ink, angle, r, 1f - scale)
+    if (scale > 0f) drawMinuteMarks(ink, angle, r, scale)
 }
 
 /** The quick choices around the ring; the one under the pointer turns red. */
@@ -403,70 +420,70 @@ private fun DrawScope.drawStops(words: List<TextLayoutResult>, ink: DialInk, ang
         val word = words[i]
         drawText(word, color = colour, topLeft = onDial(at, r * LABEL_RING) - word.half(), alpha = alpha)
         val from = onDial(at, r * RING_INNER)
-        val to = onDial(at, r * (RING_INNER + 0.07f))
-        drawLine(colour.copy(alpha = alpha), from, to, r * 0.014f, StrokeCap.Round)
+        val to = onDial(at, r * (RING_INNER + MARK_LENGTH))
+        drawLine(colour.copy(alpha = alpha), from, to, r * MARK_WIDTH, StrokeCap.Round)
     }
 }
 
-/** The free timer's ring: a mark a minute, minute numbers, and a red arc for the minutes past the hour. */
-private fun DrawScope.drawMinuteScale(
-    words: List<TextLayoutResult>,
-    ink: DialInk,
-    angle: Float,
-    r: Float,
-    alpha: Float,
-) {
-    for (m in 0 until 60) {
+/** The free timer's ring: a mark a minute, turning with the knob under a red mark that stays at the top. */
+private fun DrawScope.drawMinuteMarks(ink: DialInk, angle: Float, r: Float, alpha: Float) {
+    for (m in 0 until (360 / DEGREES_PER_MINUTE).toInt()) {
         val long = m % 5 == 0
-        val from = onDial(m * DEGREES_PER_MINUTE, r * (RING_INNER + 0.025f))
-        val to = onDial(m * DEGREES_PER_MINUTE, r * (RING_INNER + if (long) 0.08f else 0.045f))
-        if (m % 15 != 0) drawLine(ink.faint.copy(alpha = alpha), from, to, r * if (long) 0.01f else 0.006f)
+        val at = angle + m * DEGREES_PER_MINUTE
+        val from = onDial(at, r * (RING_INNER + 0.017f))
+        val to = onDial(at, r * (RING_INNER + if (long) 0.05f else 0.03f))
+        val colour = if (long) ink.strong else ink.faint
+        drawLine(colour.copy(alpha = alpha), from, to, r * if (long) 0.008f else 0.005f)
     }
-    words.forEachIndexed { i, word ->
-        drawText(word, color = ink.strong, topLeft = onDial(i * 90f, r * LABEL_RING) - word.half(), alpha = alpha)
-    }
-    // The arc runs on the ring; a whole hour shows as a full circle rather than none.
-    val sweep = ((angle - 0.01f) % 360f + 0.01f).coerceAtLeast(0f)
-    val arcR = r * RING_INNER
-    drawArc(
-        RecordRed.copy(alpha = alpha),
-        startAngle = -90f,
-        sweepAngle = sweep,
-        useCenter = false,
-        topLeft = center - Offset(arcR, arcR),
-        size = Size(arcR * 2, arcR * 2),
-        style = Stroke(r * 0.018f, cap = StrokeCap.Round),
-    )
+    val from = onDial(0f, r * (RING_INNER + 0.075f))
+    val to = onDial(0f, r * (RING_INNER + 0.075f + MARK_LENGTH))
+    drawLine(RecordRed.copy(alpha = alpha), from, to, r * MARK_WIDTH, StrokeCap.Round)
 }
 
-/** The knob as a glossy black ball: a shadow under it, light from the upper left, a gleam and a white pointer. */
-private fun DrawScope.drawKnob(angle: Float) {
-    val r = size.minDimension / 2f * KNOB
-    val drop = center + Offset(0f, r * 0.12f)
-    val shade = Brush.radialGradient(
-        0.7f to Color.Black.copy(alpha = 0.5f),
+/**
+ * The knob as half a black sphere standing on the bottom edge: lit from above, dark round its foot. Its white
+ * line shows as far as [pointer]: it points at a quick choice, and the free timer has none.
+ */
+private fun DrawScope.drawKnob(angle: Float, pointer: Float) {
+    val r = size.height * KNOB
+    // The shadow starts at the dome's foot and falls away from the light.
+    val cast = hub + Offset(r * 0.05f, r * 0.08f)
+    val shadow = Brush.radialGradient(
+        0.82f to Color.Black.copy(alpha = 0.6f),
         1f to Color.Transparent,
-        center = drop,
-        radius = r * 1.2f,
+        center = cast,
+        radius = r * 1.12f,
     )
-    drawCircle(shade, r * 1.2f, drop)
-    val lit = center + Offset(-r * 0.35f, -r * 0.45f)
-    val body = Brush.radialGradient(0f to BallLit, 0.45f to BallMid, 1f to BallShade, center = lit, radius = r * 1.6f)
-    drawCircle(body, r)
-    // Light thrown back from below rounds off the lower edge.
-    val bounce = center + Offset(0f, r * 1.1f)
-    drawCircle(Brush.radialGradient(listOf(BallBounce, Color.Transparent), bounce, r * 0.9f), r)
-    // The gleam: a soft patch of light and a small bright spot in it.
-    val gleam = center + Offset(-r * 0.38f, -r * 0.48f)
-    glow(gleam, r * 0.42f, 0.32f)
-    glow(gleam, r * 0.09f, 0.75f)
-    drawLine(KnobInk, onDial(angle, r * POINTER_FROM), onDial(angle, r * POINTER_TO), r * 0.045f, StrokeCap.Round)
+    drawCircle(shadow, r * 1.12f, cast)
+    // The top is nearest the eye and the light; the sides fall dark all round, most on the far side.
+    val body = Brush.radialGradient(
+        0f to DomeLit,
+        0.42f to DomeMid,
+        0.8f to DomeLow,
+        1f to DomeShade,
+        center = hub + Offset(-r * 0.16f, -r * 0.22f),
+        radius = r * 1.22f,
+    )
+    drawCircle(body, r, hub)
+    // A wide soft sheen on the lit slope, with a brighter patch in it.
+    sheen(hub + Offset(-r * 0.3f, -r * 0.4f), r * 0.62f, 0.2f, r)
+    sheen(hub + Offset(-r * 0.34f, -r * 0.44f), r * 0.2f, 0.28f, r)
+    // A hairline of light where the lit side meets the plate.
+    val rim = Brush.linearGradient(
+        0f to Color.White.copy(alpha = 0.28f),
+        0.5f to Color.Transparent,
+        start = hub - Offset(r * 0.7f, r * 0.7f),
+        end = hub + Offset(r * 0.5f, r * 0.5f),
+    )
+    drawCircle(rim, r * 0.994f, hub, style = Stroke(r * 0.012f))
+    val ink = KnobInk.copy(alpha = pointer)
+    drawLine(ink, onDial(angle, r * POINTER_FROM), onDial(angle, r * POINTER_TO), r * 0.03f, StrokeCap.Round)
 }
 
-/** A soft round patch of white light at [at], fading out by [radius]. */
-private fun DrawScope.glow(at: Offset, radius: Float, strength: Float) {
+/** A soft patch of white light at [at], fading out by [radius], drawn only on the knob, of radius [knob]. */
+private fun DrawScope.sheen(at: Offset, radius: Float, strength: Float, knob: Float) {
     val light = Brush.radialGradient(listOf(Color.White.copy(alpha = strength), Color.Transparent), at, radius)
-    drawCircle(light, radius, at)
+    drawCircle(light, knob, hub)
 }
 
 /** Half a text layout's size, to centre it on a point. */

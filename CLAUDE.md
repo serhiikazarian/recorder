@@ -13,7 +13,7 @@ Version: `versionName` in `app/build.gradle.kts`.
 
 ## Screens and journey
 One screen (`RecorderScreen`), the round record button fixed at the bottom; turned sideways the controls stand in a
-column at the side. Every dialog is an `AppDialog` (rounded, follows the back swipe).
+column at the side. Every dialog is an `AppDialog` (rounded, follows the back swipe); the timer alone is a bottom sheet.
 - Library pane: title "Recorder" + ⋮ (Record with the screen off, Microphone, Bookmarks only, Check for updates: always last);
   background banner while setup is needed; day labels (Today, Yesterday, 2 December) over cards. Card: play disc
   (red when current), name (+ yellow bookmark, loop sign), length, ⋮ (Loop, Overdub, Trim, Rename, Copy, Share,
@@ -26,8 +26,9 @@ column at the side. Every dialog is an `AppDialog` (rounded, follows the back sw
   Long-press record: 3-2-1 countdown veil, tap cancels. Swipe up from the record button (idle): the timer dial opens;
   a tap always records at once. A timed recording shows "Stops after" under the timer. Every recording stops and saves itself at 5 hours (paused time not counted).
   Overdub keeps the library on screen, its backing card locked and marked.
-- Dialogs: Timer (a glossy black ball-like knob, white pointer line, stops 1, 3, 5, 15, 30, 55 min and Other; at Other (from 1 h) a minute scale, a turn an
-  hour, up to 5 h; Record/Cancel), Microphone (Automatic or a wired/USB mic), Trim (waveform bar, two handles, red playhead dot, preview, Save/Cancel), Rename, Delete confirm,
+- Dialogs: Timer (a bottom sheet: title with Cancel/Record, and the top half of a black dome standing on the screen's
+  bottom edge; white pointer line, click-stops 1, 3, 5, 15, 30, 55 min and Other fanned over it; at Other (from 1 h)
+  minute marks turn under a red mark, a sweep across adds an hour, up to 5 h), Microphone (Automatic or a wired/USB mic), Trim (waveform bar, two handles, red playhead dot, preview, Save/Cancel), Rename, Delete confirm,
   Update (notes, download bar, install), screen-off setup guide (a row per setting), microphone permission.
   Snackbars for errors.
 - Outside: notification (Pause/Resume, Stop; static icon), home-screen widget (record/stop), launcher shortcut.
@@ -46,7 +47,7 @@ column at the side. Every dialog is an `AppDialog` (rounded, follows the back sw
   checks), `AudioInput` (chosen mic), `RecorderApp` (startup, jobs that outlive screens), `MainActivity`/`MainViewModel` (wiring, screen state).
   `ui/`: `RecorderScreen` (panes, recording pane), `Controls` (record, pause, discard; swipe up for the timer), `Library` (list, day labels,
   dialogs, "Bookmarks only" filter), `Arrival` (a new recording's drop and the day label's cover), `SelectionBar`,
-  `RecordingCard` (row, seek bar, menu), `SwipeToBookmark` (row swipe), `TrimDialog` (window, preview), `TimerDialog` (dial dialog), `TimerDial` (knob: state, turning, drawing), `TrimBar`
+  `RecordingCard` (row, seek bar, menu), `SwipeToBookmark` (row swipe), `TrimDialog` (window, preview), `TimerDialog` (the timer's sheet and panel), `TimerDial` (half-dome knob: state, click-stops, drawing; its maths in `TimedRecording`), `TrimBar`
   (handles, dot, `DotTicks`, `PlayheadGlide`, drawing), `Dialogs`, `UpdateDialog`, `BackgroundSetup`, `Countdown`,
   `BackPreview`, `Waveform` (live waveform, clip light), `MicrophoneDialog`, `SpeedButton`,
   `Theme` (colours), `Motion` (easing, `reduceMotion()`, red gloss).
@@ -61,7 +62,7 @@ column at the side. Every dialog is an `AppDialog` (rounded, follows the back sw
 - No Android SDK here: CI is the only build. Every push runs `check.yml` as one Gradle run (`--continue`, configuration
   cache), so one push reports every failure: function length (none of 68+ lines, `tools/long-functions.py [N]`, split
   by meaning), unit tests (lean: pure logic only, no Android or Compose; fragile timing and gesture rules live in small
-  classes for that, `ScrubGrains`, `DotTicks`, `dropRowHeight`), lint (skips test code and the release build's repeat
+  classes for that, `ScrubGrains`, `DotTicks`, `DialTicks`, `heldStop`, `dropRowHeight`), lint (skips test code and the release build's repeat
   pass), debug build, ktlint (`android_studio`, 120 columns, a blank line around a local `fun`), screen pictures. Main
   saves the Gradle cache; every run restores the newest. On main the signed APK builds alongside, so a release is out
   ~2½ min after the push.
@@ -98,7 +99,8 @@ column at the side. Every dialog is an `AppDialog` (rounded, follows the back sw
 - The waveform reader steps through audio with `MediaExtractor.advance()`, never seeks (1.38: the waveform never
   finished). Trim's cut may seek once, to where the cut starts.
 - Hidden overlays leave composition (`AnimatedVisibility`): an invisible clickable one swallows touches (1.31).
-- `BackPreview.Follow()` must be composed inside the dialog window, so every dialog goes through `AppDialog`.
+- `BackPreview.Follow()` must be composed inside the dialog window, so every dialog goes through `AppDialog`. The timer's
+  `ModalBottomSheet` follows the back swipe by itself; its picture draws `TimerPanel` without the sheet.
 - UI sounds: about -24 dBFS, normal ringer mode only, never while recording.
 - The seek bar's scrub is a fake sound (`Sounds.scrub`); the player only pauses once per drag. Calls into
   `MediaPlayer` on every drag step made the drag lag (1.60-1.61).
