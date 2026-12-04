@@ -67,7 +67,10 @@ internal class SeekGlide(start: Float) {
         var gap = player - moved
         // Round a loop the short way: just after the turn the two are a whole recording apart, and yet together.
         if (turns) gap -= end * round(gap / end)
-        if (abs(gap) <= SEEK_JUMP_MS) farSince = null else if (farSince == null) farSince = frameMs
+        when {
+            abs(gap) <= SEEK_JUMP_MS -> farSince = null
+            farSince == null -> farSince = frameMs
+        }
         val jump = farSince?.let { frameMs - it >= SEEK_JUMP_AFTER_MS } ?: false
         val most = (SEEK_BEND * speed).toDouble()
         shown = if (jump) player else moved + elapsed * (gap / SEEK_EASE_MS).coerceIn(-most, most)
