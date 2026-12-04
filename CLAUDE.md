@@ -34,7 +34,7 @@ column at the side. Every dialog is an `AppDialog` (rounded, follows the back sw
   Overdub keeps the library on screen, its backing card locked and marked.
 - Dialogs: Timer (a bottom sheet: Record alone and centred, no title or Cancel (a tap outside or Back closes it), "Turn the dial", and the top half of a black dome standing on the screen's
   bottom edge; white pointer line, click-stops 1, 3, 5, 15, 30, 55 min and Other fanned over it; at Other (from 1 h)
-  minute marks turn under a red mark, a sweep across adds an hour, up to 5 h), Microphone options (Automatic or a wired/USB mic; a plain WAV switch), Trim (waveform bar, two handles, red playhead dot, preview, Save/Cancel), Rename, Delete confirm,
+  minute marks turn under a red mark, a sweep across adds an hour, up to 5 h; pushed past 5 h it knocks once, firmer than a click, and bounces a touch: `atFreeLimit`, `DialFeel`), Microphone options (Automatic or a wired/USB mic; a plain WAV switch), Trim (waveform bar, two handles, red playhead dot, preview, Save/Cancel), Rename, Delete confirm,
   Update (notes, download bar, install), screen-off setup guide (a row per setting), microphone permission.
   Snackbars for errors.
 - Outside: notification (Pause/Resume, Stop; static icon), home-screen widget (record/stop), launcher shortcut.
@@ -57,7 +57,7 @@ column at the side. Every dialog is an `AppDialog` (rounded, follows the back sw
   list's scroll through it, where a let-go scroll rests), `SelectionBar`,
   `RecordingCard` (row, seek bar and its glide, menu), `SwipeToBookmark` (row swipe), `TrimDialog` (window, preview), `TimerDialog` (the timer's sheet and panel), `TimerDial` (half-dome knob: state, click-stops, drawing; its maths in `TimedRecording`), `TrimBar`
   (handles, dot, `DotTicks`, `PlayheadGlide`, drawing), `Dialogs`, `UpdateDialog`, `BackgroundSetup`, `Countdown`,
-  `BackPreview`, `Waveform` (live waveform; its heights and colour steps in `WaveShape`), `MicrophoneDialog`, `SpeedButton`, `Menu` (`AppMenu`, `MenuItem`, `MenuTicks`),
+  `BackPreview`, `Waveform` (live waveform; its heights and colour steps in `WaveShape`), `MicrophoneDialog`, `SpeedButton`, `Menu` (`AppMenu`, `MenuItem`, `MenuTicks`, `toggle`: the on/off haptic of Music mode, WAV, play/pause),
   `PlainRipple` (a card's press shade, a ring round its play disc; the system ripple draws a sparkle of noise, grainy
   on a held card), `PlayPauseGlyph` (the play sign turning into the pause sign),
   `Theme` (colours), `Motion` (easing, `reduceMotion()`, red gloss).
