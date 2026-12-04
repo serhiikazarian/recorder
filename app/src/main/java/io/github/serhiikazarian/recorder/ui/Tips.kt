@@ -98,30 +98,33 @@ internal fun TipsCard(onDismiss: () -> Unit) {
 
 @Composable
 private fun Tip(text: Int) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = CardPadding)) {
-        Icon(
-            painterResource(R.drawable.ic_bulb),
-            contentDescription = null,
-            tint = BookmarkYellow,
-            modifier = Modifier.size(BulbSize),
-        )
-        // Every tip is laid out, only this one shown, so each page is as tall as the longest tip and the card
-        // keeps one size as it is swiped, whatever the phone's font size.
-        Box(Modifier.padding(start = BulbGap)) {
-            TIPS.forEach { tip ->
-                val shown = tip == text
-                Text(
-                    text = withRecordDots(stringResource(tip)),
-                    inlineContent = RecordDotContent,
-                    style = BodyType,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    minLines = TIP_LINES,
-                    modifier = if (shown) Modifier else Modifier.alpha(0f).clearAndSetSemantics {},
-                )
-            }
+    Box(Modifier.fillMaxWidth().padding(horizontal = CardPadding), contentAlignment = Alignment.CenterStart) {
+        // Every tip is laid out unseen, so each page is as tall as the longest tip and the card keeps one size as it
+        // is swiped, whatever the phone's font size; the tip shown sits halfway down that height (Serj).
+        Box(Modifier.padding(start = BulbSize + BulbGap)) {
+            TIPS.forEach { tip -> TipText(tip, Modifier.alpha(0f).clearAndSetSemantics {}, minLines = TIP_LINES) }
+        }
+        Row {
+            Icon(
+                painterResource(R.drawable.ic_bulb),
+                contentDescription = null,
+                tint = BookmarkYellow,
+                modifier = Modifier.size(BulbSize),
+            )
+            TipText(text, Modifier.padding(start = BulbGap))
         }
     }
 }
+
+@Composable
+private fun TipText(text: Int, modifier: Modifier, minLines: Int = 1) = Text(
+    text = withRecordDots(stringResource(text)),
+    inlineContent = RecordDotContent,
+    style = BodyType,
+    color = MaterialTheme.colorScheme.onSurface,
+    minLines = minLines,
+    modifier = modifier,
+)
 
 /** The tip with each ● drawn as the record button's red disc, the same on every phone. */
 private fun withRecordDots(text: String) = buildAnnotatedString {
