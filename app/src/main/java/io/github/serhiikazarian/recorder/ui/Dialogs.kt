@@ -28,7 +28,6 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import io.github.serhiikazarian.recorder.R
 import io.github.serhiikazarian.recorder.Recordings
 
@@ -51,7 +50,7 @@ internal fun AppDialog(
         title = {
             // Composed inside the dialog's own window, where its back gestures arrive.
             back.Follow(onBack = onDismissRequest)
-            Text(title, fontWeight = FontWeight.SemiBold)
+            Text(title, style = HeadingType)
         },
         text = text,
         confirmButton = confirmButton,
@@ -72,9 +71,9 @@ internal fun ConfirmDialog(
     AppDialog(
         onDismissRequest = onDismiss,
         title = title,
-        text = { Text(text, fontSize = 16.sp) },
+        text = { Text(text, style = BodyType) },
         confirmButton = {
-            TextButton(onClick = onConfirm) { Text(confirm, fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }
+            TextButton(onClick = onConfirm) { Text(confirm, style = BodyType, fontWeight = FontWeight.SemiBold) }
         },
         dismissButton = { NeutralButton(stringResource(R.string.action_cancel), onDismiss) },
     )
@@ -117,7 +116,7 @@ internal fun RenameDialog(initial: String, onConfirm: (String) -> Unit, onDismis
         },
         confirmButton = {
             TextButton(onClick = { onConfirm(clean) }, enabled = clean.isNotEmpty()) {
-                Text(stringResource(R.string.action_save), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.action_save), style = BodyType, fontWeight = FontWeight.SemiBold)
             }
         },
         dismissButton = { NeutralButton(stringResource(R.string.action_cancel), onDismiss) },
@@ -141,6 +140,6 @@ internal fun NeutralButton(label: String, onClick: () -> Unit) {
         onClick = onClick,
         colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
     ) {
-        Text(label, fontSize = 16.sp)
+        Text(label, style = BodyType)
     }
 }

@@ -25,10 +25,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import io.github.serhiikazarian.recorder.R
 
 /** The whole dial's width where the screen allows it; only its top half shows. */
@@ -36,9 +34,6 @@ private val DialWidth = 412.dp
 
 /** A navigation bar taller than this has buttons, not the gesture line: the dial then stands on top of it. */
 private val GestureBarMax = 32.dp
-
-/** The Record button's word: 16 sp, made 15% larger, as it stands alone over the dial. */
-private val RecordTextSize = 18.4.sp
 
 /** How fast the hint over the dial changes. */
 private const val HINT_SWAP_MS = 220
@@ -87,7 +82,7 @@ internal fun TimerPanel(dial: TimerDialState, onStart: (Long) -> Unit) {
                     stringResource(if (free) R.string.timer_hint_other else R.string.timer_hint_presets),
                     Modifier.padding(horizontal = 24.dp),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 14.sp,
+                    style = NoteType,
                     textAlign = TextAlign.Center,
                 )
             }
@@ -104,6 +99,6 @@ private fun RecordButton(minutes: Int?, onStart: (Long) -> Unit) {
         modifier = Modifier.padding(top = 12.dp, bottom = 4.dp),
         enabled = minutes != null,
     ) {
-        Text(stringResource(R.string.timer_start), fontSize = RecordTextSize, fontWeight = FontWeight.SemiBold)
+        Text(stringResource(R.string.timer_start), style = NameType)
     }
 }

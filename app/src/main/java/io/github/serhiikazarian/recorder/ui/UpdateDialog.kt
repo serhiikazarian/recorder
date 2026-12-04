@@ -12,7 +12,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import io.github.serhiikazarian.recorder.R
 import io.github.serhiikazarian.recorder.Release
 
@@ -61,7 +60,7 @@ fun UpdateDialog(state: UpdateUi, actions: UpdateActions) {
         confirmButton = {
             if (confirm != null) {
                 TextButton(onClick = confirm.second) {
-                    Text(confirm.first, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                    Text(confirm.first, style = BodyType, fontWeight = FontWeight.SemiBold)
                 }
             }
         },
@@ -122,7 +121,7 @@ private fun updateSpec(state: UpdateUi, actions: UpdateActions): Spec {
 @Composable
 private fun UpdateText(text: String?, progress: Float?) {
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        if (text != null) Text(text, fontSize = 16.sp)
+        if (text != null) Text(text, style = BodyType)
         if (progress != null) {
             val modifier = Modifier.fillMaxWidth()
             val color = MaterialTheme.colorScheme.onSurface

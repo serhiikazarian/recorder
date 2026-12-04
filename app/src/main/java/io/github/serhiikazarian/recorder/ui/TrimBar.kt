@@ -43,7 +43,6 @@ import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import io.github.serhiikazarian.recorder.formatClock
 import kotlin.math.abs
 import kotlin.math.exp
@@ -392,12 +391,7 @@ private fun trimBarLook(): TrimBarLook {
         handle = colors.onSurface,
         track = colors.surfaceContainerHighest,
         dot = colors.primary,
-        flagText = TextStyle(
-            color = colors.onPrimary,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.SemiBold,
-            fontFeatureSettings = "tnum",
-        ),
+        flagText = SmallType.merge(Digits).copy(color = colors.onPrimary, fontWeight = FontWeight.SemiBold),
         measurer = measurer,
     )
 }

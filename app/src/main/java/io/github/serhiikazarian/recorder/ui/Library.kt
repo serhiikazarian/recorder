@@ -55,7 +55,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -332,7 +331,7 @@ private fun NoBookmarks(modifier: Modifier) {
     Text(
         text = stringResource(R.string.bookmarks_empty),
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        fontSize = 15.sp,
+        style = BodyType,
         modifier = modifier.padding(horizontal = 30.dp, vertical = 12.dp),
     )
 }
@@ -445,7 +444,7 @@ private fun DayHeader(day: Long, today: Long, first: Boolean, cover: () -> Float
     Text(
         text = label,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        fontSize = 14.sp,
+        style = NoteType,
         fontWeight = FontWeight.Medium,
         modifier = modifier
             .zIndex(DAY_LABEL_Z)
@@ -494,10 +493,7 @@ private fun Header(
         Text(
             text = stringResource(R.string.app_name),
             color = MaterialTheme.colorScheme.onSurface,
-            fontSize = 40.sp,
-            lineHeight = 46.sp,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = (-0.8).sp,
+            style = TitleType,
             modifier = Modifier.weight(1f),
         )
         // The screen-off setup lives here, so it stays reachable after the banner has gone.

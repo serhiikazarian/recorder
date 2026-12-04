@@ -30,7 +30,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import io.github.serhiikazarian.recorder.BackgroundStatus
 import io.github.serhiikazarian.recorder.R
 
@@ -79,22 +78,21 @@ internal fun BackgroundBanner(status: BackgroundStatus, onClick: () -> Unit, mod
             Text(
                 text = stringResource(R.string.background_banner_title),
                 color = MaterialTheme.colorScheme.onSurface,
-                fontSize = 17.sp,
-                fontWeight = FontWeight.SemiBold,
+                style = NameType,
             )
             Text(
                 text = stringResource(
                     if (status.allSet) R.string.background_banner_check else R.string.background_banner_fix,
                 ),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontSize = 14.sp,
+                style = NoteType,
             )
         }
         Spacer(Modifier.width(8.dp))
         Text(
             text = stringResource(R.string.background_set_up),
             color = MaterialTheme.colorScheme.onSurface,
-            fontSize = 15.sp,
+            style = BodyType,
             fontWeight = FontWeight.SemiBold,
             modifier = Modifier.padding(end = 6.dp),
         )
@@ -112,7 +110,7 @@ fun BackgroundSetupDialog(status: BackgroundStatus, actions: BackgroundActions) 
                 Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                Text(stringResource(R.string.background_intro), fontSize = 15.sp)
+                Text(stringResource(R.string.background_intro), style = BodyType)
                 SetupRow(
                     title = stringResource(R.string.background_battery_title),
                     text = stringResource(R.string.background_battery_text),
@@ -142,13 +140,13 @@ fun BackgroundSetupDialog(status: BackgroundStatus, actions: BackgroundActions) 
                 Text(
                     text = stringResource(R.string.background_lock_tip),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 14.sp,
+                    style = NoteType,
                 )
             }
         },
         confirmButton = {
             TextButton(onClick = actions.done) {
-                Text(stringResource(R.string.background_done), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.background_done), style = BodyType, fontWeight = FontWeight.SemiBold)
             }
         },
         dismissButton = {
@@ -156,7 +154,7 @@ fun BackgroundSetupDialog(status: BackgroundStatus, actions: BackgroundActions) 
                 onClick = actions.dismiss,
                 colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
             ) {
-                Text(stringResource(R.string.background_back), fontSize = 16.sp)
+                Text(stringResource(R.string.background_back), style = BodyType)
             }
         },
     )
@@ -170,15 +168,15 @@ fun BackgroundSetupDialog(status: BackgroundStatus, actions: BackgroundActions) 
 private fun SetupRow(title: String, done: Boolean?, onClick: () -> Unit, text: String? = null) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text(title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
-            if (text != null) Text(text, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(title, style = BodyType, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+            if (text != null) Text(text, style = NoteType, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Spacer(Modifier.width(12.dp))
         if (done == true) {
             Text(
                 text = stringResource(R.string.background_on),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontSize = 15.sp,
+                style = NoteType,
                 fontWeight = FontWeight.SemiBold,
             )
         } else {
@@ -189,7 +187,11 @@ private fun SetupRow(title: String, done: Boolean?, onClick: () -> Unit, text: S
                     contentColor = MaterialTheme.colorScheme.onSurface,
                 ),
             ) {
-                Text(stringResource(if (done == false) R.string.background_turn_on else R.string.background_open))
+                Text(
+                    stringResource(if (done == false) R.string.background_turn_on else R.string.background_open),
+                    style = NoteType,
+                    fontWeight = FontWeight.SemiBold,
+                )
             }
         }
     }

@@ -33,11 +33,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import io.github.serhiikazarian.recorder.AudioInput
 import io.github.serhiikazarian.recorder.R
 
@@ -132,7 +130,7 @@ fun MicrophoneDialog(ui: MicrophoneUi, actions: MicrophoneActions) {
         },
         confirmButton = {
             TextButton(onClick = actions.dismiss) {
-                Text(stringResource(R.string.background_done), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.background_done), style = BodyType, fontWeight = FontWeight.SemiBold)
             }
         },
     )
@@ -152,7 +150,7 @@ private fun MicChoice(label: String, selected: Boolean, onClick: () -> Unit) {
             colors = RadioButtonDefaults.colors(selectedColor = MaterialTheme.colorScheme.onSurface),
         )
         Spacer(Modifier.width(12.dp))
-        Text(label, fontSize = 16.sp, color = MaterialTheme.colorScheme.onSurface)
+        Text(label, style = BodyType, color = MaterialTheme.colorScheme.onSurface)
     }
 }
 
@@ -172,7 +170,7 @@ private fun WavSwitch(on: Boolean, onChange: (Boolean) -> Unit) {
         Text(
             stringResource(R.string.mic_wav),
             Modifier.weight(1f),
-            fontSize = 16.sp,
+            style = BodyType,
             color = MaterialTheme.colorScheme.onSurface,
         )
         Switch(checked = on, onCheckedChange = null)
@@ -184,8 +182,7 @@ private fun Hint(text: String) {
     // Balanced lines, so a hint never ends with one word alone on its last line.
     Text(
         text,
-        fontSize = 14.sp,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        style = TextStyle(lineBreak = LineBreak.Paragraph),
+        style = NoteType.copy(lineBreak = LineBreak.Paragraph),
     )
 }

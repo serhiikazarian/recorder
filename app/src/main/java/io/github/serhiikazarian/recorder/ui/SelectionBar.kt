@@ -38,11 +38,9 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import io.github.serhiikazarian.recorder.R
 import io.github.serhiikazarian.recorder.Recording
 
@@ -170,8 +168,7 @@ private fun SelectedCount(count: Int, modifier: Modifier) {
         Text(
             text = pluralStringResource(R.plurals.selected_count, shown, shown),
             color = MaterialTheme.colorScheme.onSurface,
-            fontSize = 22.sp,
-            fontWeight = FontWeight.SemiBold,
+            style = HeadingType,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )

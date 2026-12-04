@@ -75,11 +75,8 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import io.github.serhiikazarian.recorder.R
 import io.github.serhiikazarian.recorder.Recording
 import io.github.serhiikazarian.recorder.formatClock
@@ -399,8 +396,7 @@ private fun CardTitle(
             Text(
                 text = recording.name,
                 color = MaterialTheme.colorScheme.onSurface,
-                fontSize = 18.sp,
-                fontWeight = FontWeight.SemiBold,
+                style = NameType,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 onTextLayout = { fullWidth = it.size.width },
@@ -435,7 +431,7 @@ private fun CardTitle(
         Text(
             text = formatClock(recording.durationMs),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            fontSize = 14.sp,
+            style = NoteType,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -739,7 +735,6 @@ internal fun TimeLabel(ms: Long, modifier: Modifier = Modifier) {
         text = formatClock(ms),
         modifier = modifier,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        fontSize = 13.sp,
-        style = TextStyle(fontFeatureSettings = "tnum"),
+        style = SmallType.merge(Digits),
     )
 }
