@@ -22,8 +22,8 @@ Version: `versionName` in `app/build.gradle.kts`.
   `ui/`: `RecorderScreen` (panes, recording pane), `Controls` (record, pause, discard), `Library` (list, day labels,
   dialogs), `Arrival` (a new recording's drop and the day label's cover), `SelectionBar`, `RecordingCard` (row, seek
   bar, menu), `SwipeToBookmark` (row swipe), `TrimDialog` (window, preview), `TrimBar` (handles, dot, `DotTicks`,
-  `PlayheadGlide` (the playing dot's per-frame glide), drawing), `Dialogs`, `UpdateDialog`, `BackgroundSetup`, `Countdown`, `BackPreview`, `Waveform` (live waveform),
-  `Theme` (colours), `Motion` (easing, `reduceMotion()`, red gloss). Release key: `SIGNING.md`.
+  `PlayheadGlide`, drawing), `Dialogs`, `UpdateDialog`, `BackgroundSetup`, `Countdown`, `BackPreview`, `Waveform`
+  (live waveform), `Theme` (colours), `Motion` (easing, `reduceMotion()`, red gloss). Release key: `SIGNING.md`.
 - Tuning numbers are named constants at the top of their file, with a one-line comment: `SCREAMING_CASE` for a
   `const val`, `PascalCase` for sizes and colours (`RowGap`). Never retype shared values:
   colours from `MaterialTheme.colorScheme` or `RecordRed` and its shades or `BookmarkYellow` in
