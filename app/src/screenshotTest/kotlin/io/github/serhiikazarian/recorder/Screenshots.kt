@@ -233,7 +233,7 @@ private fun TimerPicture(dial: TimerDialState) {
     Screen()
     RecorderTheme {
         Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.32f)), Alignment.BottomCenter) {
-            TimerPanel(dial, {}, {})
+            TimerPanel(dial, {})
         }
     }
 }

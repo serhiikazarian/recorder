@@ -124,12 +124,11 @@
     <string name="action_speed">Speed %1$s</string>
 
     <string name="action_record_timed">Timed recording</string>
-    <string name="timer_title">Record for</string>
     <string name="timer_dial">Recording time dial</string>
     <string name="timer_unit_minutes">min</string>
     <string name="timer_unit_hours">h  min</string>
     <string name="timer_other">Other</string>
-    <string name="timer_hint_presets">Turn the dial or tap a time</string>
+    <string name="timer_hint_presets">Turn the dial</string>
     <string name="timer_hint_other">Keep turning for more, up to 5 hours</string>
     <string name="timer_start">Record</string>
     <string name="recording_stops_at">Stops after %1$s</string>

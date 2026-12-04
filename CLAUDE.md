@@ -26,7 +26,7 @@ column at the side. Every dialog is an `AppDialog` (rounded, follows the back sw
   Long-press record: 3-2-1 countdown veil, tap cancels. Swipe up from the record button (idle): the timer dial opens;
   a tap always records at once. A timed recording shows "Stops after" under the timer. Every recording stops and saves itself at 5 hours (paused time not counted).
   Overdub keeps the library on screen, its backing card locked and marked.
-- Dialogs: Timer (a bottom sheet: title with Cancel/Record, and the top half of a black dome standing on the screen's
+- Dialogs: Timer (a bottom sheet: Record alone and centred, no title or Cancel (a tap outside or Back closes it), "Turn the dial", and the top half of a black dome standing on the screen's
   bottom edge; white pointer line, click-stops 1, 3, 5, 15, 30, 55 min and Other fanned over it; at Other (from 1 h)
   minute marks turn under a red mark, a sweep across adds an hour, up to 5 h), Microphone (Automatic or a wired/USB mic), Trim (waveform bar, two handles, red playhead dot, preview, Save/Cancel), Rename, Delete confirm,
   Update (notes, download bar, install), screen-off setup guide (a row per setting), microphone permission.
