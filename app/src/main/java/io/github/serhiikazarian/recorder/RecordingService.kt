@@ -6,7 +6,6 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.content.BroadcastReceiver
-import android.content.ContentUris
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -81,7 +80,6 @@ class RecordingService : Service() {
             Recorder.ACTION_DISCARD -> finish(keep = false)
             Recorder.ACTION_PAUSE -> pause()
             Recorder.ACTION_RESUME -> resume()
-            Recorder.ACTION_MARK -> mark()
         }
         if (state.value is RecState.Idle) stopSelf(startId)
         return START_NOT_STICKY
@@ -251,14 +249,6 @@ class RecordingService : Service() {
         holdCpu()
         mutableState.value = active.copy(resumedAt = SystemClock.elapsedRealtime())
         publish()
-    }
-
-    /** Marks this moment of the take, paused or not, with a tick to feel it worked with the phone in a pocket. */
-    private fun mark() {
-        val active = state.value as? RecState.Active ?: return
-        Markers.add(this, ContentUris.parseId(active.uri), active.elapsedMs())
-        mutableState.value = active.copy(marks = active.marks + 1)
-        vibrate()
     }
 
     /** The backing stopped on its own: the recording pauses too, so the two stay in step. */
@@ -503,7 +493,6 @@ class RecordingService : Service() {
         } else {
             builder.addAction(0, getString(R.string.action_pause), action(2, Recorder.ACTION_PAUSE))
         }
-        builder.addAction(0, getString(R.string.action_mark), action(4, Recorder.ACTION_MARK))
         builder.addAction(0, getString(R.string.action_stop_short), action(3, Recorder.ACTION_STOP))
         val notification = builder.build()
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.BAKLAVA) return notification

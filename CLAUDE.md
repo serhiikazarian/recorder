@@ -17,12 +17,13 @@ column at the side. Every dialog is an `AppDialog` (rounded, follows the back sw
 - Library pane: title "Recorder" + ⋮ (Record with the screen off, Microphone, Bookmarks only, Check for updates: always last);
   background banner while setup is needed; day labels (Today, Yesterday, 2 December) over cards. Card: play disc
   (red when current), name (+ yellow bookmark, loop sign), length, ⋮ (Loop, Overdub, Trim, Rename, Copy, Share,
-  Delete). Current card unfolds a seek bar with scrub sound, times, yellow marker dots, and −10 / speed / +10. Swipe right: bookmark (tick, ding). Long-press:
+  Delete). Current card unfolds a seek bar with scrub sound, times and a speed button
+  (1×, 1.3×, 1.5×, 2×, each springing in). Swipe right: bookmark (tick, ding). Long-press:
   selection mode, the bar slides over the title (count, select all, share, delete; back leaves). Tap empty space:
   player closes. Bottom fade above the button.
 - Recording pane: pulsing RECORDING/PAUSED label, big timer, edge-to-edge live waveform; discard (asks) left,
-  stop (disc folds to square) centre, pause/resume right; under the waveform a latched "Too loud" light (tap clears)
-  and Mark (counts, also in the notification). Long-press record: 3-2-1 countdown veil, tap cancels. Double-tap
+  stop (disc folds to square) centre, pause/resume right; under the waveform a latched "Too loud" light (tap clears).
+  Long-press record: 3-2-1 countdown veil, tap cancels. Double-tap
   record: the first tap records at once, the quick second discards it and opens the timer dial; a timed recording
   shows "Stops at" under the timer. Every recording stops and saves itself at 5 hours (paused time not counted).
   Overdub keeps the library on screen, its backing card locked and marked.
@@ -43,13 +44,13 @@ column at the side. Every dialog is an `AppDialog` (rounded, follows the back sw
   rename, copy, delete, trim; bookmark = `IS_FAVORITE`), `Recovery` (crash rules, pure: per-file `Journal`, `settle`,
   `trimInSteps`; `RecoveryTest` injects failures), `Peaks`/`Waveforms`, `Updater`, `Sounds` (UI sounds;
   `ScrubGrains` paces the scrub), `RecorderWidget`, `Format` (times, names), `BackgroundSetup` (battery and background
-  checks), `AudioInput` (chosen mic, raw sound), `Markers` (marked moments, app-private, by recording id), `RecorderApp` (startup, jobs that outlive screens), `MainActivity`/`MainViewModel` (wiring, screen state).
+  checks), `AudioInput` (chosen mic, raw sound), `RecorderApp` (startup, jobs that outlive screens), `MainActivity`/`MainViewModel` (wiring, screen state).
   `ui/`: `RecorderScreen` (panes, recording pane), `Controls` (record, pause, discard), `Library` (list, day labels,
   dialogs, "Bookmarks only" filter), `Arrival` (a new recording's drop and the day label's cover), `SelectionBar`,
   `RecordingCard` (row, seek bar, menu), `SwipeToBookmark` (row swipe), `TrimDialog` (window, preview), `TimerDialog` (double-tap dial dialog), `TimerDial` (knob: state, turning, drawing), `TrimBar`
   (handles, dot, `DotTicks`, `PlayheadGlide`, drawing), `Dialogs`, `UpdateDialog`, `BackgroundSetup`, `Countdown`,
-  `BackPreview`, `Waveform` (live waveform, clip light), `MicrophoneDialog`, `Transport` (skips, speed),
-  `MarkButton`, `Theme` (colours), `Motion` (easing, `reduceMotion()`, red gloss).
+  `BackPreview`, `Waveform` (live waveform, clip light), `MicrophoneDialog`, `SpeedButton`,
+  `Theme` (colours), `Motion` (easing, `reduceMotion()`, red gloss).
   Release key: `SIGNING.md`.
 - Tuning numbers are named constants at the top of their file, with a one-line comment: `SCREAMING_CASE` for a
   `const val`, `PascalCase` for sizes and colours (`RowGap`). Never retype shared values: colours from

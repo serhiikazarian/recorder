@@ -27,8 +27,6 @@ sealed interface RecState {
         val accumulatedMs: Long,
         val resumedAt: Long?,
         val backingId: Long? = null,
-        /** Moments marked in this take so far; the times themselves are in [Markers]. */
-        val marks: Int = 0,
         /** Captured time at which it stops and saves itself: the chosen time of a timed recording, or the cap. */
         val limitMs: Long = MAX_RECORDING_MS,
     ) : RecState {
@@ -55,7 +53,6 @@ object Recorder {
     const val ACTION_PAUSE = "io.github.serhiikazarian.recorder.action.PAUSE"
     const val ACTION_RESUME = "io.github.serhiikazarian.recorder.action.RESUME"
     const val ACTION_DISCARD = "io.github.serhiikazarian.recorder.action.DISCARD"
-    const val ACTION_MARK = "io.github.serhiikazarian.recorder.action.MARK"
     const val EXTRA_BACKING_ID = "io.github.serhiikazarian.recorder.extra.BACKING_ID"
     const val EXTRA_BACKING_URI = "io.github.serhiikazarian.recorder.extra.BACKING_URI"
     const val EXTRA_BACKING_LOOP = "io.github.serhiikazarian.recorder.extra.BACKING_LOOP"
@@ -102,7 +99,6 @@ object Recorder {
     fun pause(context: Context) = sendIfActive(context, ACTION_PAUSE)
     fun resume(context: Context) = sendIfActive(context, ACTION_RESUME)
     fun discard(context: Context) = sendIfActive(context, ACTION_DISCARD)
-    fun mark(context: Context) = sendIfActive(context, ACTION_MARK)
 
     fun intent(context: Context, action: String): Intent =
         Intent(context, RecordingService::class.java).setAction(action)

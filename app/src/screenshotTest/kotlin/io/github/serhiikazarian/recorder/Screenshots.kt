@@ -61,13 +61,11 @@ private val noActions = RecorderActions(
     pause = {},
     resume = {},
     discard = {},
-    mark = {},
     togglePlay = {},
     playFrom = { _, _ -> },
     seek = {},
     scrub = { _, _ -> },
     stopAt = {},
-    skip = {},
     cycleSpeed = {},
     toggleLoop = {},
     toggleBookmark = {},
@@ -135,9 +133,7 @@ fun Library() = Screen()
 @PreviewTest
 @PhoneDark
 @Composable
-fun LibraryPlaying() = Screen(
-    playback = PlaybackUi(1, true, { 1_012_000 }, 2_734_000, markers = listOf(312_000, 1_480_000, 2_100_000)),
-)
+fun LibraryPlaying() = Screen(playback = PlaybackUi(1, true, { 1_012_000 }, 2_734_000))
 
 @PreviewTest
 @PhoneDark

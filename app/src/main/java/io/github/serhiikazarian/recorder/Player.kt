@@ -112,13 +112,6 @@ class Player(context: Context) {
         applySpeed()
     }
 
-    /** Jumps [deltaMs] forward, or back when negative, from where playback is now. */
-    fun skip(deltaMs: Long) {
-        val now = if (prepared) media?.currentPosition?.toLong() ?: positionMs else positionMs
-        seekTo(now + deltaMs)
-        tick()
-    }
-
     /** Playback pauses by itself on reaching [ms], to the millisecond; null plays on to the end. */
     fun stopAt(ms: Long?) {
         stopAtMs = ms
