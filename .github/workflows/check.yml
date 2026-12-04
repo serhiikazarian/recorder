@@ -70,6 +70,13 @@ jobs:
           ./gradlew updateDebugScreenshotTest
           echo "drawn=true" >> "$GITHUB_OUTPUT"
 
+      - name: Print fresh pictures (temporary)
+        if: failure() && steps.fresh.outputs.drawn == 'true'
+        run: |
+          git status --porcelain -- app/src/screenshotTestDebug/reference | while read -r _ f; do
+            echo "=== $f"; base64 -w0 "$f"; echo; echo "=== end"
+          done
+
       - name: Keep the reports
         if: always()
         uses: actions/upload-artifact@v4

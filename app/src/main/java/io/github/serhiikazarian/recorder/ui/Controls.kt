@@ -113,6 +113,9 @@ private const val SETTLE_DAMPING = 0.4f
 /** How briskly the record button settles back when let go. */
 private const val SETTLE_STIFFNESS = 450f
 
+/** How round the stop square's corners are, as a share of the button: small, so it reads as a crisp square. */
+private const val STOP_CORNER = 0.04f
+
 /** How much the disc overshoots as it folds into the square (1 = no overshoot). */
 private const val MORPH_DAMPING = 0.62f
 
@@ -279,7 +282,7 @@ private fun RoundAction(icon: Int, label: String, onClick: () -> Unit) {
     }
 }
 
-/** A ring with a red disc that folds into a rounded square while recording. */
+/** A ring with a red disc that folds into a square while recording. */
 @Composable
 fun ShutterButton(recording: Boolean, onClick: () -> Unit, onLongClick: (() -> Unit)? = null, size: Dp = 96.dp) {
     val interaction = remember { MutableInteractionSource() }
@@ -306,7 +309,7 @@ fun ShutterButton(recording: Boolean, onClick: () -> Unit, onLongClick: (() -> U
     // The disc folds into the square with a soft overshoot.
     val morph = spring<Dp>(dampingRatio = MORPH_DAMPING, stiffness = MORPH_STIFFNESS)
     val inner by animateDpAsState(if (recording) size * 0.36f else size * 0.8f, morph, label = "inner")
-    val corner by animateDpAsState(if (recording) size * 0.09f else size * 0.4f, morph, label = "corner")
+    val corner by animateDpAsState(if (recording) size * STOP_CORNER else size * 0.4f, morph, label = "corner")
     val glow by animateDpAsState(if (recording) 4.dp else 8.dp, tween(GLOW_MS), label = "glow")
     val label = stringResource(if (recording) R.string.action_stop else R.string.action_record)
     val ring = MaterialTheme.colorScheme.onSurface
