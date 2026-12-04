@@ -5,6 +5,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -132,6 +133,12 @@ private const val BOOKMARK_OUT_MS = 1_000
 
 /** How big a removed bookmark grows by the time it has faded away. */
 private const val BOOKMARK_OUT_SCALE = 1.3f
+
+/** How quickly a removed bookmark turns see-through, so it reads as going away from the start. */
+private const val BOOKMARK_GHOST_MS = 120
+
+/** How see-through it turns at once, before fading out the rest of the way (1 = opaque). */
+private const val BOOKMARK_GHOST_ALPHA = 0.3f
 
 /** How wide the soft fade is at the end of a sliding name too long to fit. */
 private val TitleFade = 32.dp
@@ -401,8 +408,8 @@ private fun BookmarkMark(bookmarked: Boolean) {
         enter = fadeIn(tween(ICON_IN_MS)) +
             slideInVertically(spring(BOOKMARK_DAMPING, BOOKMARK_STIFFNESS)) { -it } +
             scaleIn(spring(BOOKMARK_DAMPING, BOOKMARK_STIFFNESS), initialScale = BOOKMARK_START_SCALE),
-        // A removed one swells a little as it fades, lingering visibly before it is gone.
-        exit = fadeOut(tween(BOOKMARK_OUT_MS, easing = EaseInOutSoft)) +
+        // A removed one turns faint at once, then swells a little as it fades away.
+        exit = fadeOut(ghostThenGone()) +
             scaleOut(tween(BOOKMARK_OUT_MS, easing = EaseOutSoft), targetScale = BOOKMARK_OUT_SCALE),
     ) {
         Icon(
@@ -414,6 +421,13 @@ private fun BookmarkMark(bookmarked: Boolean) {
                 .size(16.dp),
         )
     }
+}
+
+/** Drops to a faint ghost almost at once, then fades out the rest of the way while it grows. */
+private fun ghostThenGone() = keyframes {
+    durationMillis = BOOKMARK_OUT_MS
+    1f at 0 using EaseOutSoft
+    BOOKMARK_GHOST_ALPHA at BOOKMARK_GHOST_MS using EaseSteady
 }
 
 /**
