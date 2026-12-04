@@ -22,11 +22,11 @@
     <string name="action_unbookmark">Remove bookmark</string>
     <string name="action_bookmarked_only">Bookmarks only</string>
     <string name="action_tips">Tips</string>
-    <string name="tip_countdown">Hold the red button: recording starts after 3, 2, 1. Tap to cancel.</string>
-    <string name="tip_timer">Swipe up from the red button to set a timer.</string>
-    <string name="tip_bookmark">Swipe a recording to the right to bookmark it. Swipe again to take the bookmark off.</string>
-    <string name="tip_select">Hold a recording to select several, then share or delete them at once.</string>
-    <string name="tip_menu_slide">In any ⋮ menu, slide your finger to an item and let go to choose it.</string>
+    <string name="tip_countdown">Hold 🔴 to start the countdown</string>
+    <string name="tip_timer">Swipe up from 🔴 to set how long to record</string>
+    <string name="tip_bookmark">Swipe right to add to favorites</string>
+    <string name="tip_select">Hold a recording to select several, then share or delete them at once</string>
+    <string name="tip_menu_slide">In any ⋮ menu, slide your finger to an item and let go to choose it</string>
     <string name="bookmarks_empty">No bookmarks yet. Swipe right to add a bookmark.</string>
     <string name="bookmarked">Bookmarked</string>
     <string name="action_overdub">Overdub</string>
