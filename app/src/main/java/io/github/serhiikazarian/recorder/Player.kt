@@ -2,6 +2,7 @@ package io.github.serhiikazarian.recorder
 
 import android.content.Context
 import android.media.MediaPlayer
+import android.media.PlaybackParams
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -9,12 +10,19 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import kotlin.math.abs
 
 /** How long a dragged seek bar keeps sounding after the finger stops moving. */
-private const val SCRUB_SOUND_MS = 90L
+private const val SCRUB_SOUND_MS = 40L
 
 /** The least time between two jumps while scrubbing; in between, the sound plays on from the last one. */
-private const val SCRUB_JUMP_GAP_MS = 50L
+private const val SCRUB_JUMP_GAP_MS = 40L
+
+/** How much the scrub's pitch rises per whole seek bar dragged across in a second: half an octave. */
+private const val SCRUB_PITCH_RISE = 0.5f
+
+/** The highest the scrub's pitch goes: an octave up. */
+private const val SCRUB_PITCH_MAX = 2f
 
 /**
  * Plays one recording at a time for listening; an overdub's backing is [BackingTrack], in the
@@ -52,7 +60,9 @@ class Player(context: Context) {
     /** True while the seek bar is being dragged; see [scrub]. */
     private var scrubbing = false
     private var scrubJumpedAt = 0L
-    private val scrubQuiet = Runnable { if (!playing) pauseMedia() }
+    private var scrubJumpedToMs = 0L
+    private var scrubPitch = 1f
+    private val scrubQuiet = Runnable { pauseMedia() }
 
     /** A call or another player taking the sound, or the headphones coming out, pauses playback. */
     private val focus = AudioFocus(this.context) {
@@ -94,9 +104,9 @@ class Player(context: Context) {
     }
 
     /**
-     * Sounds the recording at [ms] while the seek bar is dragged, like tape under a finger: it
-     * jumps there and plays, falling quiet [SCRUB_SOUND_MS] after the finger stops if it was
-     * paused. Letting go ends it through [seekTo], which resumes or stays paused as before.
+     * Sounds the recording at [ms] while the seek bar is dragged, like tape under a finger: short
+     * bits that fall quiet [SCRUB_SOUND_MS] after the finger stops, higher pitched the faster it
+     * moves. Letting go ends it through [seekTo], which resumes or stays paused as before.
      */
     fun scrub(ms: Long) {
         val player = media ?: return
@@ -104,12 +114,21 @@ class Player(context: Context) {
         if (!scrubbing) {
             if (!playing && !focus.take()) return
             scrubbing = true
+            scrubPitch = 1f
         }
+        val target = ms.coerceIn(0, durationMs)
         val now = SystemClock.uptimeMillis()
+        val since = now - scrubJumpedAt
         try {
-            if (now - scrubJumpedAt >= SCRUB_JUMP_GAP_MS) {
+            if (since >= SCRUB_JUMP_GAP_MS) {
+                // Seek bars per second, the same feel whatever the recording's length.
+                val speed = abs(target - scrubJumpedToMs) * 1000f / since / durationMs.coerceAtLeast(1)
+                val pitch = (1f + speed * SCRUB_PITCH_RISE).coerceAtMost(SCRUB_PITCH_MAX)
+                scrubPitch = (scrubPitch + pitch) / 2 // eased, so it does not wobble from step to step
                 scrubJumpedAt = now
-                player.seekTo(ms.coerceIn(0, durationMs), MediaPlayer.SEEK_CLOSEST)
+                scrubJumpedToMs = target
+                player.seekTo(target, MediaPlayer.SEEK_CLOSEST)
+                player.playbackParams = pitched(scrubPitch) // plays it, too
             }
             if (!player.isPlaying) player.start()
         } catch (e: IllegalStateException) {
@@ -153,21 +172,21 @@ class Player(context: Context) {
         durationMs = 0
     }
 
-    /** Back to playing or paused, whichever it was before the drag. */
+    /** Back to playing or paused, whichever it was before the drag; [play] restores the pitch. */
     private fun endScrub() {
         scrubbing = false
         handler.removeCallbacks(scrubQuiet)
+        pauseMedia()
         if (playing) {
-            try {
-                media?.start() // after reaching the end mid-drag, this plays on from where it was let go
-            } catch (e: IllegalStateException) {
-                fail()
-            }
+            playing = false
+            play() // on from where the finger let go, even after reaching the end mid-drag
         } else {
-            pauseMedia()
             focus.release()
         }
     }
+
+    /** Normal speed at [pitch]: 1 as recorded, 2 an octave up. */
+    private fun pitched(pitch: Float) = PlaybackParams().setSpeed(1f).setPitch(pitch)
 
     private fun pauseMedia() {
         try {
@@ -182,7 +201,7 @@ class Player(context: Context) {
         if (!prepared) return
         if (!focus.take()) return
         try {
-            player.start()
+            player.playbackParams = pitched(1f) // starts it, at the normal pitch after a scrub
         } catch (e: IllegalStateException) {
             fail()
             return
