@@ -290,12 +290,14 @@ private fun RecordingPane(active: RecState.Active, levels: () -> FloatArray, onM
             tween(WAVE_DIM_MS, easing = EaseOutSoft),
             label = "wave",
         )
+        val short = LocalConfiguration.current.screenHeightDp < SHORT_SCREEN_DP
+        val waveHeight = if (short) WaveHeightShort else WaveHeight
         Waveform(
             levels = levels,
             color = waveColor,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(if (LocalConfiguration.current.screenHeightDp < SHORT_SCREEN_DP) WaveHeightShort else WaveHeight),
+                .height(waveHeight),
         )
         Spacer(Modifier.height(12.dp))
         // Keeps its room while dark, so the waveform does not jump when it lights.
