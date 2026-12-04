@@ -83,23 +83,28 @@ jobs:
           distribution: temurin
           java-version: 21
 
-      # The same lasting Gradle cache as the Check (see check.yml).
-      - uses: gradle/actions/setup-gradle@v6
+      # The Gradle cache the Check keeps (see check.yml); only the Check saves it.
+      - name: Restore the Gradle cache
+        uses: actions/cache/restore@v5
         with:
-          cache-provider: basic
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ github.sha }}
+          restore-keys: gradle-
 
       # After Check, these already passed on this very commit; only a run by hand needs them.
       - name: Run the unit tests, lint, the style check, function length and the screen pictures
         if: github.event_name == 'workflow_dispatch'
         run: |
-          ./gradlew testDebugUnitTest lintDebug ktlintCheck validateDebugScreenshotTest --stacktrace
+          ./gradlew testDebugUnitTest lintDebug ktlintCheck validateDebugScreenshotTest --no-daemon --stacktrace
           python3 tools/long-functions.py
 
       - name: Build the signed APK
         env:
           RECORDER_KEYSTORE_BASE64: ${{ secrets.RECORDER_KEYSTORE_BASE64 }}
           RECORDER_KEYSTORE_PASSWORD: ${{ secrets.RECORDER_KEYSTORE_PASSWORD }}
-        run: ./gradlew assembleRelease -Precorder.requireReleaseKey --stacktrace
+        run: ./gradlew assembleRelease -Precorder.requireReleaseKey --no-daemon --stacktrace
 
       - name: Check it is signed with the permanent key
         run: |

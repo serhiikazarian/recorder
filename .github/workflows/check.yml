@@ -32,11 +32,16 @@ jobs:
           distribution: temurin
           java-version: 21
 
-      # Keeps Gradle's downloads and finished work between runs, so unchanged parts are not rebuilt.
-      # Only main saves; other branches start from main's copy. "basic" is the open-source cache.
-      - uses: gradle/actions/setup-gradle@v6
+      # Gradle's downloads and finished work, kept between runs so unchanged parts are not rebuilt.
+      # Every run starts from the newest copy main saved; only main saves a new one.
+      - name: Restore the Gradle cache
+        uses: actions/cache/restore@v5
         with:
-          cache-provider: basic
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ github.sha }}
+          restore-keys: gradle-
 
       # One Gradle run, so the tasks share a single start-up and run side by side; --continue
       # finishes every check even when one fails, so one push reports all of them.
@@ -45,7 +50,7 @@ jobs:
         run: |
           set -o pipefail
           ./gradlew testDebugUnitTest lintDebug assembleDebug ktlintCheck validateDebugScreenshotTest \
-            --continue --configuration-cache --stacktrace 2>&1 | tee gradle.log
+            --continue --configuration-cache --no-daemon --stacktrace 2>&1 | tee gradle.log
 
       # A style failure comes with its fix: download ktlint-fix and run `git apply ktlint-fix.patch`.
       - name: Prepare the style fix
@@ -83,6 +88,17 @@ jobs:
         with:
           name: screenshots
           path: app/src/screenshotTestDebug/reference/
+
+      # Last, so the cache holds everything this run built. A single-use Gradle (--no-daemon) has
+      # already finished writing it.
+      - name: Save the Gradle cache
+        if: success() && github.ref == 'refs/heads/main'
+        uses: actions/cache/save@v5
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ github.sha }}
 
   release:
     needs: check
