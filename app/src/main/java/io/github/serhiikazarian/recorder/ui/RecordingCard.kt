@@ -233,9 +233,7 @@ private fun ColumnScope.PlaybackRow(
             fadeIn(tween(SEEK_ROW_MS, delayMillis = SEEK_ROW_FADE_DELAY_MS)),
         exit = shrinkVertically(tween(SEEK_ROW_MS, easing = EaseOutSoft)) + fadeOut(tween(SEEK_ROW_FADE_OUT_MS)),
     ) {
-        SeekRow(playback ?: PlaybackUi(), enabled = !locked, onSeek = actions.seek) {
-            actions.scrub(recording, it)
-        }
+        SeekRow(playback ?: PlaybackUi(), enabled = !locked, actions = actions) { actions.scrub(recording, it) }
     }
 }
 
@@ -562,7 +560,7 @@ private fun CardMenu(
 /** The seek bar and times under the current recording; dragging it plays a scrub sound. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SeekRow(playback: PlaybackUi, enabled: Boolean, onSeek: (Long) -> Unit, onScrub: (Long) -> Unit) {
+private fun SeekRow(playback: PlaybackUi, enabled: Boolean, actions: RecorderActions, onScrub: (Long) -> Unit) {
     var dragged by remember { mutableStateOf<Float?>(null) }
     val duration = playback.durationMs.coerceAtLeast(1).toFloat()
     val position = dragged ?: playback.positionMs().toFloat().coerceIn(0f, duration)
@@ -578,7 +576,7 @@ private fun SeekRow(playback: PlaybackUi, enabled: Boolean, onSeek: (Long) -> Un
                 onScrub(it.toLong())
             },
             onValueChangeFinished = {
-                dragged?.let { onSeek(it.toLong()) }
+                dragged?.let { actions.seek(it.toLong()) }
                 dragged = null
             },
             enabled = enabled,
@@ -601,8 +599,13 @@ private fun SeekRow(playback: PlaybackUi, enabled: Boolean, onSeek: (Long) -> Un
                 )
             },
         )
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             TimeLabel(position.toLong())
+            if (enabled) Transport(playback.speed, actions)
             TimeLabel(playback.durationMs)
         }
     }

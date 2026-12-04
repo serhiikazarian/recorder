@@ -4,7 +4,9 @@ import android.content.Context
 import android.media.MediaPlayer
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -32,6 +34,10 @@ class Player(context: Context) {
      * Kept only in memory, so closing the app turns every loop off.
      */
     var looped by mutableStateOf(emptySet<Long>())
+        private set
+
+    /** Playback speed, 1 = normal; kept for every recording until the app closes. */
+    var speed by mutableFloatStateOf(1f)
         private set
 
     private var media: MediaPlayer? = null
@@ -100,6 +106,19 @@ class Player(context: Context) {
         media?.pause()
     }
 
+    /** Steps to the next speed in [SPEEDS]; heard at once if playing, else from the next play. */
+    fun cycleSpeed() {
+        speed = nextSpeed(speed)
+        applySpeed()
+    }
+
+    /** Jumps [deltaMs] forward, or back when negative, from where playback is now. */
+    fun skip(deltaMs: Long) {
+        val now = if (prepared) media?.currentPosition?.toLong() ?: positionMs else positionMs
+        seekTo(now + deltaMs)
+        tick()
+    }
+
     /** Playback pauses by itself on reaching [ms], to the millisecond; null plays on to the end. */
     fun stopAt(ms: Long?) {
         stopAtMs = ms
@@ -146,6 +165,18 @@ class Player(context: Context) {
             return
         }
         playing = true
+        applySpeed()
+    }
+
+    /** Only while playing: setting a speed on a paused MediaPlayer starts it. */
+    private fun applySpeed() {
+        val player = media ?: return
+        if (!prepared || !playing || held) return
+        try {
+            player.playbackParams = player.playbackParams.setSpeed(speed)
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "speed $speed refused", e)
+        }
         scheduleStop()
     }
 
@@ -156,7 +187,7 @@ class Player(context: Context) {
         val player = media ?: return
         if (!prepared || !playing) return
         val left = until - player.currentPosition
-        if (left <= 0) pause() else handler.postDelayed(stopCheck, left)
+        if (left <= 0) pause() else handler.postDelayed(stopCheck, (left / speed).toLong().coerceAtLeast(1))
     }
 
     private fun open(recording: Recording) {
@@ -213,3 +244,5 @@ class Player(context: Context) {
         focus.release()
     }
 }
+
+private const val TAG = "Player"
