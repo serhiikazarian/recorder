@@ -52,16 +52,18 @@ jobs:
           ./gradlew testDebugUnitTest lintDebug assembleDebug ktlintCheck validateDebugScreenshotTest \
             --continue --configuration-cache --no-daemon --stacktrace 2>&1 | tee gradle.log
 
-      # A style failure comes with its fix: download ktlint-fix and run `git apply ktlint-fix.patch`.
+      # A style failure comes with its fix, printed into the log for `tools/ci.py --take` (and kept as
+      # the ktlint-fix download for `git apply ktlint-fix.patch`).
       - name: Prepare the style fix
         if: failure() && steps.gradle.outcome == 'failure'
         run: |
           grep -q "Execution failed for task ':app:ktlint" gradle.log || exit 0
           ./gradlew ktlintFormat || true
           git diff -- '*.kt' '*.kts' > ktlint-fix.patch
+          echo "=== ktlint-fix.patch"; base64 -w0 ktlint-fix.patch; echo; echo "=== end"
 
-      # A changed screen comes with fresh pictures: look them over, then copy them into
-      # app/src/screenshotTestDebug/reference (or run ./gradlew updateDebugScreenshotTest).
+      # A changed screen comes with its fresh pictures, printed into the log for `tools/ci.py --take`
+      # (and kept as the screenshots download).
       - name: Draw fresh pictures
         id: fresh
         if: failure() && steps.gradle.outcome == 'failure'
@@ -69,6 +71,9 @@ jobs:
           grep -q "Execution failed for task ':app:validateDebugScreenshotTest'" gradle.log || exit 0
           ./gradlew updateDebugScreenshotTest
           echo "drawn=true" >> "$GITHUB_OUTPUT"
+          git status --porcelain -uall -- app/src/screenshotTestDebug/reference | while read -r _ f; do
+            echo "=== $f"; base64 -w0 "$f"; echo; echo "=== end"
+          done
 
       - name: Keep the reports
         if: always()

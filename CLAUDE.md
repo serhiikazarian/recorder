@@ -26,28 +26,32 @@ Version: `versionName` in `app/build.gradle.kts`.
   `BackPreview`, `Waveform` (live waveform), `Theme` (colours), `Motion` (easing, `reduceMotion()`, red gloss).
   Release key: `SIGNING.md`.
 - Tuning numbers are named constants at the top of their file, with a one-line comment: `SCREAMING_CASE` for a
-  `const val`, `PascalCase` for sizes and colours (`RowGap`). Never retype shared values:
-  colours from `MaterialTheme.colorScheme` or `RecordRed` and its shades or `BookmarkYellow` in
-  `ui/Theme.kt`, easing from `ui/Motion.kt`.
-  Decorative motion is off under `reduceMotion()`. Every word on screen is a string in both `values/` and `values-uk/`.
+  `const val`, `PascalCase` for sizes and colours (`RowGap`). Never retype shared values: colours from
+  `MaterialTheme.colorScheme` or `RecordRed` and its shades or `BookmarkYellow` in `ui/Theme.kt`, easing from
+  `ui/Motion.kt`. Decorative motion is off under `reduceMotion()`. Every word on screen is a string in both `values/`
+  and `values-uk/`.
 
 ## Check and ship
-- No Android SDK here: CI is the only build. Every push runs `check.yml`: function length (none of 68+ lines,
-  `tools/long-functions.py [N]`, split by meaning), unit tests (lean: pure logic only, no Android or Compose; fragile
-  timing and gesture rules live in small classes for that, `ScrubGrains`, `DotTicks`, `dropRowHeight`), lint, debug
-  build, ktlint (`android_studio`, 120 columns, a blank line around a local `fun`), screen pictures, all in one Gradle
-  run (`--continue`, configuration cache) so one push reports every failure. Lint skips test code and the release
-  build's repeat pass. Main saves the Gradle cache; every run restores the newest. Wait for it in the background;
-  never poll in a loop.
-- A changed screen fails the pictures check. A refactor must leave the pictures unchanged; a meant change refreshes
-  them after Serj's yes (`./gradlew updateDebugScreenshotTest`). CI artifacts can't be downloaded here: print files as
-  base64 in a temporary step, read them with `gh api .../actions/jobs/{id}/logs`, then remove the step.
+- No Android SDK here: CI is the only build. Every push runs `check.yml` as one Gradle run (`--continue`, configuration
+  cache), so one push reports every failure: function length (none of 68+ lines, `tools/long-functions.py [N]`, split
+  by meaning), unit tests (lean: pure logic only, no Android or Compose; fragile timing and gesture rules live in small
+  classes for that, `ScrubGrains`, `DotTicks`, `dropRowHeight`), lint (skips test code and the release build's repeat
+  pass), debug build, ktlint (`android_studio`, 120 columns, a blank line around a local `fun`), screen pictures. Main
+  saves the Gradle cache; every run restores the newest.
+- Save tokens: push once with every fix, then run `python3 tools/ci.py [branch]` in the background and leave CI alone
+  until it exits. It prints only the verdict, the error lines, files a failed Check left (`--take` saves them) and, on
+  main, the release link. Never poll, dump a log or build output, re-run a passed Check or re-read a file just edited;
+  if the error lines are not enough, `grep -m20` the job log (`gh api .../actions/jobs/{id}/logs`).
+- `--take` applies a style failure's ktlint fix. A changed screen fails the pictures check: a refactor must leave the
+  pictures unchanged; for a meant change, `--take` saves the fresh ones after Serj's yes. View one only if he needs to.
 - No pull requests, no force-push: commit to `main`, after Check passes on the work branch for a large or risky change.
-  Every change Serj should get, a follow-up fix or a `git revert` included, is a new version: `versionCode` +1,
-  `versionName` +0.01 unless he names one, `release-notes/<version>.md` shaped like the last; subject
-  `<version>: <what changed>`.
-- When Check passes on `main` for a version not yet released, `release.yml` publishes `v<version>` with its APK. Give
-  Serj the link; he installs from ⋮ > Check for updates. A failed Check publishes nothing; fix it in the next commit.
+  Every change Serj should get, a follow-up fix or a `git revert` included, is a new version (a docs or CI-only change
+  is not): `versionCode` +1, `versionName` +0.01 unless he names one, `release-notes/<version>.md` shaped like the
+  last; subject `<version>: <what changed>`.
+- When Check passes on `main` for a version not yet released, `release.yml` publishes `v<version>` with its APK; trust
+  it, `ci.py` prints the link. A failed Check publishes nothing; fix it in the next commit. Report in four lines:
+  `<version> is out: <link>` (or what failed), `Changed:`, `Checked:`, `Try on the phone:` (after ⋮ > Check for
+  updates).
 - Update this file once, at the end of a task, if a rule, file or step changed.
 
 ## Rules that bite
@@ -66,7 +70,8 @@ Version: `versionName` in `app/build.gradle.kts`.
   the card drops (`Arrival.cover`), never solid under the label (1.71 left a black block). Every path through `DropIn`
   ends `started` and `landed`, motion or not (1.72-1.73 left a new row with no height under reduce motion). To prove
   an animation, a temporary Robolectric test (`createAndroidComposeRule`, `mainClock.autoAdvance = false`, draw the
-  window every 16 ms) prints frames as base64 in the log; remove it and its test dependencies after.
+  window every 16 ms) prints each frame as a `=== build/frames/<n>.png` block for `ci.py --take`; remove it and its
+  test dependencies after.
 - Online only for the update check, and only when tapped.
 - Outside the app, nothing animates: the notification has a static icon (ColorOS ignores timers and animation; paused
   shows the time), and the widget records via `PendingIntent.getForegroundService`, so the launcher plays none. The
