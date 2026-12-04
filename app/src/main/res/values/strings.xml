@@ -118,12 +118,13 @@
     <string name="mic_automatic">Automatic</string>
     <string name="mic_wired">Wired microphone</string>
     <string name="mic_usb">USB microphone</string>
-    <string name="mic_none">Plug in a wired or USB microphone to choose it here.</string>
+    <string name="mic_none">Plug in a wired or USB microphone.</string>
     <string name="mic_unplugged">The microphone you chose isn’t plugged in. Until it is, Recorder uses the automatic one.</string>
     <string name="mic_next_recording">Changes apply from the next recording.</string>
     <string name="clip_warning">Too loud: clipped</string>
     <string name="action_speed">Speed %1$s</string>
 
+    <string name="action_record_timed">Timed recording</string>
     <string name="timer_title">Record for</string>
     <string name="timer_dial">Recording time dial</string>
     <string name="timer_unit_minutes">min</string>

@@ -1,6 +1,5 @@
 package io.github.serhiikazarian.recorder.ui
 
-import android.os.SystemClock
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
@@ -17,6 +16,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -50,17 +50,18 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.serhiikazarian.recorder.R
 import io.github.serhiikazarian.recorder.RecState
-import io.github.serhiikazarian.recorder.SecondTap
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.filterIsInstance
 
@@ -127,6 +128,9 @@ private const val MORPH_DAMPING = 0.62f
 /** How briskly the disc folds into the square and back. */
 private const val MORPH_STIFFNESS = 380f
 
+/** How far up a finger swipes from the record button to open the timer. */
+private val SwipeUpReach = 48.dp
+
 /** How fast the record button's glow narrows when recording starts. */
 private const val GLOW_MS = 300
 
@@ -139,7 +143,6 @@ internal fun ControlBar(active: RecState.Active?, countdown: Countdown, actions:
     var confirmDiscard by remember { mutableStateOf(false) }
     var timing by rememberSaveable { mutableStateOf(false) }
     val paused = active?.paused == true
-    val tapped = rememberShutterTap(active, countdown, actions) { timing = true }
     val discardSlot = @Composable {
         SideSlot(visible = active != null) {
             RoundAction(
@@ -152,9 +155,15 @@ internal fun ControlBar(active: RecState.Active?, countdown: Countdown, actions:
     val shutter = @Composable {
         ShutterButton(
             recording = active != null,
-            onClick = tapped,
+            onClick = when {
+                active != null -> actions.stop
+                countdown.running -> countdown::cancel
+                else -> actions.record
+            },
             // A long press records after 3, 2, 1, to put the phone down or get ready first.
             onLongClick = countdown::start.takeIf { active == null && !countdown.running },
+            // A swipe up opens the timer, to record for a set time.
+            onSwipeUp = { timing = true }.takeIf { active == null && !countdown.running },
             size = if (vertical) 80.dp else 96.dp,
         )
     }
@@ -188,41 +197,6 @@ internal fun ControlBar(active: RecState.Active?, countdown: Countdown, actions:
             },
             onDismiss = { timing = false },
         )
-    }
-}
-
-/**
- * The record button's tap. The first tap records at once, never waiting to see whether a second follows;
- * a quick second tap (a double tap) throws that split second away and calls [openTimer] instead, always,
- * even if the first tap's recording has not started yet.
- */
-@Composable
-private fun rememberShutterTap(
-    active: RecState.Active?,
-    countdown: Countdown,
-    actions: RecorderActions,
-    openTimer: () -> Unit,
-): () -> Unit {
-    val second = remember { SecondTap() }
-    val window = LocalViewConfiguration.current.doubleTapTimeoutMillis
-    val now = rememberUpdatedState(Triple(active, countdown.running, openTimer))
-    return remember(actions, countdown, second) {
-        {
-            val (recording, counting, open) = now.value
-            val time = SystemClock.uptimeMillis()
-            when {
-                second.isSecond(time, window) -> {
-                    actions.discard()
-                    open()
-                }
-                recording != null -> actions.stop()
-                counting -> countdown.cancel()
-                else -> {
-                    second.started(time)
-                    actions.record()
-                }
-            }
-        }
     }
 }
 
@@ -329,13 +303,70 @@ private fun RoundAction(icon: Int, label: String, onClick: () -> Unit) {
     }
 }
 
-/** A ring with a red disc that folds into a square while recording. */
+/** A ring with a red disc that folds into a square while recording; [onSwipeUp] for a finger swiped up from it. */
 @Composable
-fun ShutterButton(recording: Boolean, onClick: () -> Unit, onLongClick: (() -> Unit)? = null, size: Dp = 96.dp) {
+fun ShutterButton(
+    recording: Boolean,
+    onClick: () -> Unit,
+    onLongClick: (() -> Unit)? = null,
+    onSwipeUp: (() -> Unit)? = null,
+    size: Dp = 96.dp,
+) {
     val interaction = remember { MutableInteractionSource() }
-    // Pressed, the button swells and, let go, settles back with a soft bounce. A quick tap still
-    // reaches the full swell before settling. It is drawn larger, not laid out larger, so nothing
-    // around it moves.
+    val swell = rememberPressSwell(interaction)
+    // The disc folds into the square with a soft overshoot.
+    val morph = spring<Dp>(dampingRatio = MORPH_DAMPING, stiffness = MORPH_STIFFNESS)
+    val inner by animateDpAsState(if (recording) size * 0.36f else size * 0.8f, morph, label = "inner")
+    val corner by animateDpAsState(if (recording) size * STOP_CORNER else size * 0.4f, morph, label = "corner")
+    val glow by animateDpAsState(if (recording) 4.dp else 8.dp, tween(GLOW_MS), label = "glow")
+    val label = stringResource(if (recording) R.string.action_stop else R.string.action_record)
+    val timedLabel = stringResource(R.string.action_record_timed)
+    // Read when the swipe ends, so the gesture never restarts as the screen changes.
+    val swipe = rememberUpdatedState(onSwipeUp)
+    val ring = MaterialTheme.colorScheme.onSurface
+    Box(
+        Modifier
+            .size(size)
+            .graphicsLayer {
+                scaleX = swell()
+                scaleY = swell()
+            }
+            .clip(CircleShape)
+            // The ring catches a touch of light at the top.
+            .border(3.dp, Brush.verticalGradient(listOf(ring, ring.copy(alpha = 0.72f))), CircleShape)
+            .combinedClickable(
+                interactionSource = interaction,
+                indication = ripple(color = MaterialTheme.colorScheme.onPrimary),
+                role = Role.Button,
+                onLongClickLabel = onLongClick?.let { stringResource(R.string.action_record_countdown) },
+                onLongClick = onLongClick,
+                onClick = onClick,
+            )
+            .swipeUp(onSwipeUp != null, timedLabel) { swipe.value?.invoke() }
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) {
+        val shape = RoundedCornerShape(corner)
+        Box(
+            Modifier
+                .size(inner)
+                .shadow(glow, shape, ambientColor = RecordRed, spotColor = RecordRed)
+                .clip(shape)
+                .drawBehind {
+                    drawRect(glossyRed(this.size.height))
+                    drawRect(sheen(this.size.width, this.size.height))
+                },
+        )
+    }
+}
+
+/**
+ * Pressed, the button swells and, let go, settles back with a soft bounce. A quick tap still reaches
+ * the full swell before settling. It is drawn larger, not laid out larger, so nothing around it moves.
+ * The scale to draw at, read while drawing.
+ */
+@Composable
+private fun rememberPressSwell(interaction: MutableInteractionSource): () -> Float {
     val scale = remember { Animatable(1f) }
     val still = reduceMotion()
     LaunchedEffect(interaction, still) {
@@ -353,44 +384,33 @@ fun ShutterButton(recording: Boolean, onClick: () -> Unit, onLongClick: (() -> U
             }
         }
     }
-    // The disc folds into the square with a soft overshoot.
-    val morph = spring<Dp>(dampingRatio = MORPH_DAMPING, stiffness = MORPH_STIFFNESS)
-    val inner by animateDpAsState(if (recording) size * 0.36f else size * 0.8f, morph, label = "inner")
-    val corner by animateDpAsState(if (recording) size * STOP_CORNER else size * 0.4f, morph, label = "corner")
-    val glow by animateDpAsState(if (recording) 4.dp else 8.dp, tween(GLOW_MS), label = "glow")
-    val label = stringResource(if (recording) R.string.action_stop else R.string.action_record)
-    val ring = MaterialTheme.colorScheme.onSurface
-    Box(
-        Modifier
-            .size(size)
-            .graphicsLayer {
-                scaleX = scale.value
-                scaleY = scale.value
+    return { scale.value }
+}
+
+/**
+ * Calls [onSwipeUp] once a finger that came down here has moved [SwipeUpReach] up, wherever it is by then.
+ * The move cancels the tap and the long press. Screen readers get it as an action named [label].
+ */
+private fun Modifier.swipeUp(enabled: Boolean, label: String, onSwipeUp: () -> Unit): Modifier = if (!enabled) {
+    this
+} else {
+    pointerInput(Unit) {
+        val reach = SwipeUpReach.toPx()
+        var pulled = 0f
+        detectVerticalDragGestures(onDragStart = { pulled = 0f }) { change, dy ->
+            change.consume()
+            pulled -= dy
+            if (pulled >= reach) {
+                pulled = Float.NEGATIVE_INFINITY // once per swipe
+                onSwipeUp()
             }
-            .clip(CircleShape)
-            // The ring catches a touch of light at the top.
-            .border(3.dp, Brush.verticalGradient(listOf(ring, ring.copy(alpha = 0.72f))), CircleShape)
-            .combinedClickable(
-                interactionSource = interaction,
-                indication = ripple(color = MaterialTheme.colorScheme.onPrimary),
-                role = Role.Button,
-                onLongClickLabel = onLongClick?.let { stringResource(R.string.action_record_countdown) },
-                onLongClick = onLongClick,
-                onClick = onClick,
-            )
-            .semantics { contentDescription = label },
-        contentAlignment = Alignment.Center,
-    ) {
-        val shape = RoundedCornerShape(corner)
-        Box(
-            Modifier
-                .size(inner)
-                .shadow(glow, shape, ambientColor = RecordRed, spotColor = RecordRed)
-                .clip(shape)
-                .drawBehind {
-                    drawRect(glossyRed(this.size.height))
-                    drawRect(sheen(this.size.width, this.size.height))
-                },
+        }
+    }.semantics {
+        customActions = listOf(
+            CustomAccessibilityAction(label) {
+                onSwipeUp()
+                true
+            },
         )
     }
 }

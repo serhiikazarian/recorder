@@ -33,7 +33,7 @@ private const val DIAL_HEIGHT_SHARE = 0.42f
 private const val HINT_SWAP_MS = 220
 
 /**
- * A double tap on the record button: how long to record, on a rotary dial. 1, 3, 5, 15, 30 or 55
+ * A swipe up from the record button: how long to record, on a rotary dial. 1, 3, 5, 15, 30 or 55
  * minutes, or Other for any time up to 5 hours. Record starts it; it then stops and saves by itself.
  */
 @Composable

@@ -30,7 +30,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.serhiikazarian.recorder.AudioInput
@@ -140,5 +142,11 @@ private fun MicChoice(label: String, selected: Boolean, onClick: () -> Unit) {
 
 @Composable
 private fun Hint(text: String) {
-    Text(text, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    // Balanced lines, so a hint never ends with one word alone on its last line.
+    Text(
+        text,
+        fontSize = 14.sp,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        style = TextStyle(lineBreak = LineBreak.Paragraph),
+    )
 }

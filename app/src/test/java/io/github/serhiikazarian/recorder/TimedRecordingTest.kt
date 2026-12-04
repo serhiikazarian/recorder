@@ -2,7 +2,6 @@ package io.github.serhiikazarian.recorder
 
 import kotlin.math.abs
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -63,21 +62,5 @@ class TimedRecordingTest {
         assertEquals(5 * 3_600_000L, MAX_RECORDING_MS)
         assertEquals(1_000L, timeLeft(MAX_RECORDING_MS, MAX_RECORDING_MS - 1_000))
         assertEquals(0L, timeLeft(60_000, 61_000))
-    }
-
-    @Test
-    fun aQuickSecondTapOpensTheDialOnce() {
-        val tap = SecondTap()
-        tap.started(1_000)
-        assertTrue(tap.isSecond(1_250, 300))
-        assertFalse(tap.isSecond(1_300, 300))
-    }
-
-    @Test
-    fun aLaterTapJustStops() {
-        val tap = SecondTap()
-        tap.started(1_000)
-        assertFalse(tap.isSecond(1_400, 300))
-        assertFalse(SecondTap().isSecond(1_000, 300))
     }
 }
