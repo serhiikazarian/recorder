@@ -13,7 +13,7 @@ fun formatClock(ms: Long): String {
     val h = totalSeconds / 3600
     val m = (totalSeconds % 3600) / 60
     val s = totalSeconds % 60
-    return buildString(10) {
+    return buildString(12) {
         if (h > 0) append(h).append(':')
         appendTwoDigits(m).append(':')
         appendTwoDigits(s)
