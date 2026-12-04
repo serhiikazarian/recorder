@@ -4,9 +4,9 @@
     python3 tools/ci.py [branch] [--take]
 
 The branch defaults to the current one; the commit is its pushed tip (or HEAD). Start it in the background: it waits
-silently, then prints the verdict and link, the error lines of a failed run, the files a failed Check printed
-into its log (fresh pictures, ktlint's style fix) and, on main, the release link. --take saves those files at
-their paths and applies the style fix.
+silently, then prints the verdict and link, the error lines of a failed run, the files the Check printed into its
+log (fresh pictures, from a failed run or a passed [new pictures] commit; ktlint's style fix) and, on main, the
+release link. --take saves those files at their paths and applies the style fix.
 """
 import base64
 import json
@@ -73,14 +73,15 @@ def take(files):
 
 def report_job(repo, job, keep):
     log = sh("gh", "api", f"repos/{repo}/actions/jobs/{job['id']}/logs")
-    if job["conclusion"] == "success":
+    if job["name"] == "publish":
         published = [line.split("Published: ")[1] for line in log.splitlines() if "Published: " in line]
         print(f"  Released: {published[-1]}" if published else "  Released: nothing new")
         return
-    steps = [s["name"] for s in job["steps"] if s["conclusion"] == "failure"]
-    print(f"  {job['name']} failed at: {'; '.join(steps) or job['conclusion']}")
     errors, files = read_log(log)
-    print("\n".join(f"    {line}" for line in errors))
+    if job["conclusion"] == "failure":
+        steps = [s["name"] for s in job["steps"] if s["conclusion"] == "failure"]
+        print(f"  {job['name']} failed at: {'; '.join(steps) or job['conclusion']}")
+        print("\n".join(f"    {line}" for line in errors))
     if files and keep:
         take(files)
     elif files:
@@ -97,7 +98,8 @@ def main():
     jobs = api(f"repos/{repo}/actions/runs/{run['id']}/jobs")["jobs"]
     print(f"Check {run['conclusion']} on {branch} ({sha[:7]}): {run['html_url']}")
     for job in jobs:
-        if job["conclusion"] == "failure" or job["name"] == "publish" and job["conclusion"] == "success":
+        # A passed check can still hand over files: the new pictures of a [new pictures] commit.
+        if job["conclusion"] == "failure" or job["name"] in ("check", "publish") and job["conclusion"] == "success":
             report_job(repo, job, "--take" in sys.argv)
     sys.exit(run["conclusion"] != "success")
 
