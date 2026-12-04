@@ -13,6 +13,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
@@ -80,6 +81,9 @@ private const val SEEK_ROW_FADE_DELAY_MS = 60
 /** How fast the playback row fades out. */
 private const val SEEK_ROW_FADE_OUT_MS = 120
 
+/** The space on each side of a card. */
+internal val CARD_INSET = 16.dp
+
 /** How fast a card changes shade as it is selected. */
 private const val CARD_SHADE_MS = 200
 
@@ -103,6 +107,15 @@ private const val ICON_STIFFNESS = 600f
 
 /** How fast a small icon fades and shrinks away. */
 private const val ICON_OUT_MS = 100
+
+/** How bouncy a new bookmark is as it drops in beside the name (1 = no bounce). */
+private const val BOOKMARK_DAMPING = 0.4f
+
+/** How briskly a new bookmark drops in. */
+private const val BOOKMARK_STIFFNESS = 500f
+
+/** How small a new bookmark starts, before it grows to full size. */
+private const val BOOKMARK_START_SCALE = 0.4f
 
 /** How fast the play disc turns red and back. */
 private const val DISC_LIGHT_MS = 280
@@ -207,7 +220,7 @@ private fun CardSurface(
 
     Column(
         modifier
-            .padding(horizontal = 16.dp)
+            .padding(horizontal = CARD_INSET)
             .fillMaxWidth()
             .graphicsLayer {
                 scaleX = cardScale
@@ -304,6 +317,7 @@ private fun CardTitle(
                     .weight(1f, fill = false)
                     .then(if (marquee) Modifier.basicMarquee(iterations = 1) else Modifier),
             )
+            BookmarkMark(recording.bookmarked)
             // Stays beside the name while the recording repeats; tapping it turns that off.
             // It pops in place rather than sliding open: a widening icon would squeeze a long
             // name frame by frame, and its "…" would flicker as it re-trimmed.
@@ -332,6 +346,30 @@ private fun CardTitle(
             fontSize = 14.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+/**
+ * The red bookmark beside a bookmarked recording's name. A new one drops in from above, bouncing as it
+ * lands and growing from small; like the loop sign, it pops in place rather than sliding the name aside.
+ */
+@Composable
+private fun BookmarkMark(bookmarked: Boolean) {
+    AnimatedVisibility(
+        visible = bookmarked,
+        enter = fadeIn(tween(ICON_IN_MS)) +
+            slideInVertically(spring(BOOKMARK_DAMPING, BOOKMARK_STIFFNESS)) { -it } +
+            scaleIn(spring(BOOKMARK_DAMPING, BOOKMARK_STIFFNESS), initialScale = BOOKMARK_START_SCALE),
+        exit = fadeOut(tween(ICON_OUT_MS)) + scaleOut(tween(ICON_OUT_MS), targetScale = 0.6f),
+    ) {
+        Icon(
+            painter = painterResource(R.drawable.ic_bookmark),
+            contentDescription = stringResource(R.string.bookmarked),
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier
+                .padding(start = 6.dp)
+                .size(16.dp),
         )
     }
 }

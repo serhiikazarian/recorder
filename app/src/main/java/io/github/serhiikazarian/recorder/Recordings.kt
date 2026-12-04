@@ -32,6 +32,8 @@ data class Recording(
     val name: String,
     val durationMs: Long,
     val addedAtMs: Long,
+    /** Swiped to the right in the list; kept as the file's favourite mark, so other apps see it too. */
+    val bookmarked: Boolean = false,
 )
 
 /**
@@ -107,6 +109,7 @@ object Recordings {
             MediaStore.Audio.Media.DISPLAY_NAME,
             MediaStore.Audio.Media.DURATION,
             MediaStore.Audio.Media.DATE_ADDED,
+            MediaStore.Audio.Media.IS_FAVORITE,
         )
         val excludeId = exclude?.let { runCatching { ContentUris.parseId(it) }.getOrNull() }
         val result = ArrayList<Recording>()
@@ -129,6 +132,7 @@ object Recordings {
                     name = (c.getString(1) ?: "").removeSuffix(EXTENSION),
                     durationMs = duration,
                     addedAtMs = c.getLong(3) * 1000,
+                    bookmarked = c.getInt(4) != 0,
                 )
             }
         }
@@ -146,6 +150,14 @@ object Recordings {
         } catch (e: RuntimeException) {
             false
         }
+    }
+
+    fun bookmark(context: Context, uri: Uri, on: Boolean): Boolean = try {
+        val values = ContentValues().apply { put(MediaStore.Audio.Media.IS_FAVORITE, if (on) 1 else 0) }
+        context.contentResolver.update(uri, values, null, null) > 0
+    } catch (e: RuntimeException) {
+        Log.w(TAG, "Could not bookmark $uri", e)
+        false
     }
 
     /** Marks a finished recording as complete, so it shows up everywhere. */

@@ -221,6 +221,8 @@ class RecorderActions(
     /** Makes playback pause by itself at a point (the trim's end handle); null plays on. */
     val stopAt: (Long?) -> Unit,
     val toggleLoop: (Recording) -> Unit,
+    /** Bookmarks a recording, or takes its bookmark off. */
+    val toggleBookmark: (Recording) -> Unit,
     /** Records a new part while this recording plays quietly. */
     val overdub: (Recording) -> Unit,
     /** Stops playback and lets the playing row fold back. */

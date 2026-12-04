@@ -99,6 +99,18 @@ class MainViewModel(private val app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Bookmarks a recording or takes the bookmark off; the list shows it at once, before the file is marked. */
+    fun toggleBookmark(recording: Recording) {
+        val on = !recording.bookmarked
+        refreshJob?.cancel() // A list loaded before the change must not bring the old mark back.
+        recordings = recordings?.map { if (it.id == recording.id) it.copy(bookmarked = on) else it }
+        viewModelScope.launch {
+            val ok = withContext(Dispatchers.IO) { Recordings.bookmark(app, recording.uri, on) }
+            if (!ok) Recorder.notify(app, R.string.error_bookmark)
+            refresh()
+        }
+    }
+
     fun copy(recording: Recording) {
         viewModelScope.launch {
             val name = app.getString(R.string.copy_name, recording.name)

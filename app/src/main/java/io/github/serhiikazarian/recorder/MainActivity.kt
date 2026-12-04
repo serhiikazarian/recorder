@@ -127,6 +127,7 @@ class MainActivity : ComponentActivity() {
             toggleLoop = player::toggleLoop,
             overdub = ::overdub,
             closePlayer = player::close,
+            toggleBookmark = viewModel::toggleBookmark,
             rename = viewModel::rename,
             copy = viewModel::copy,
             trim = viewModel::trim,

@@ -314,8 +314,6 @@ private fun RecordingList(
     // Newest first already, so each day's recordings arrive together and in order.
     val days = remember(list) { list.groupBy { epochDay(it.addedAtMs) } }
     val today = rememberToday()
-    val haptics = LocalHapticFeedback.current
-    val background = MaterialTheme.colorScheme.background
 
     LazyColumn(
         // A tap on empty space, not on a card or button, puts the playing recording away.
@@ -339,27 +337,51 @@ private fun RecordingList(
                 DayHeader(day, today, first = index == 0, modifier = listItem())
             }
             items(group, key = { it.id }) { recording ->
-                val drop = rememberDropIn(recording.id == arrival.id) { arrival.id = null }
-                RecordingCard(
-                    recording = recording,
-                    playback = playback.takeIf { it.id == recording.id } ?: leaving[recording.id],
-                    looping = recording.id in playback.looped,
-                    overdubbing = recording.id == playback.overdubId,
-                    locked = locked,
-                    actions = actions,
-                    selection = if (selecting) recording.id in selected else null,
-                    onToggleSelect = {
-                        // Long-press already buzzes on its own; a tap in selection mode gets a lighter tick.
-                        if (selecting) haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
-                        onToggle(recording.id)
-                    },
-                    onRename = { onDialog(ListDialog.Rename(recording.id)) },
-                    onTrim = { onDialog(ListDialog.Trim(recording.id)) },
-                    onDelete = { onDialog(ListDialog.Delete(setOf(recording.id))) },
-                    modifier = listItem().dropIn(drop, background),
-                )
+                ListedRecording(recording, playback, leaving, selected, actions, arrival, onToggle, onDialog)
             }
         }
+    }
+}
+
+/** One recording's row: dropping in when just saved, swiped to bookmark, its card wired to the list. */
+@Composable
+private fun LazyItemScope.ListedRecording(
+    recording: Recording,
+    playback: PlaybackUi,
+    leaving: Map<Long, PlaybackUi>,
+    selected: Set<Long>,
+    actions: RecorderActions,
+    arrival: Arrival,
+    onToggle: (Long) -> Unit,
+    onDialog: (ListDialog) -> Unit,
+) {
+    val selecting = selected.isNotEmpty()
+    val locked = playback.overdubId != null
+    val haptics = LocalHapticFeedback.current
+    val drop = rememberDropIn(recording.id == arrival.id) { arrival.id = null }
+    SwipeToBookmark(
+        bookmarked = recording.bookmarked,
+        enabled = !locked,
+        onToggle = { actions.toggleBookmark(recording) },
+        modifier = listItem().dropIn(drop, MaterialTheme.colorScheme.background),
+    ) {
+        RecordingCard(
+            recording = recording,
+            playback = playback.takeIf { it.id == recording.id } ?: leaving[recording.id],
+            looping = recording.id in playback.looped,
+            overdubbing = recording.id == playback.overdubId,
+            locked = locked,
+            actions = actions,
+            selection = if (selecting) recording.id in selected else null,
+            onToggleSelect = {
+                // Long-press already buzzes on its own; a tap in selection mode gets a lighter tick.
+                if (selecting) haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                onToggle(recording.id)
+            },
+            onRename = { onDialog(ListDialog.Rename(recording.id)) },
+            onTrim = { onDialog(ListDialog.Trim(recording.id)) },
+            onDelete = { onDialog(ListDialog.Delete(setOf(recording.id))) },
+        )
     }
 }
 

@@ -18,6 +18,9 @@
     <string name="action_updates">Check for updates</string>
     <string name="action_loop">Loop</string>
     <string name="action_loop_off">Turn off loop</string>
+    <string name="action_bookmark">Bookmark</string>
+    <string name="action_unbookmark">Remove bookmark</string>
+    <string name="bookmarked">Bookmarked</string>
     <string name="action_overdub">Overdub</string>
     <string name="action_trim">Trim</string>
     <string name="action_rename">Rename</string>
@@ -62,6 +65,7 @@
     <string name="error_interrupted">Recording stopped unexpectedly. What was captured has been saved.</string>
     <string name="error_lost">Recording stopped unexpectedly and couldn’t be saved</string>
     <string name="error_rename">Couldn’t rename</string>
+    <string name="error_bookmark">Couldn’t change the bookmark</string>
     <string name="error_delete">Couldn’t delete</string>
     <string name="error_trim">Couldn’t trim</string>
     <string name="error_copy">Couldn’t copy</string>

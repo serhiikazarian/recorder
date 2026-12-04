@@ -61,6 +61,7 @@ private val noActions = RecorderActions(
     scrub = { _, _ -> },
     stopAt = {},
     toggleLoop = {},
+    toggleBookmark = {},
     overdub = {},
     closePlayer = {},
     rename = { _, _ -> },
