@@ -56,6 +56,13 @@ import io.github.serhiikazarian.recorder.RecState
 import io.github.serhiikazarian.recorder.Recording
 import io.github.serhiikazarian.recorder.formatClock
 
+/** The live waveform's height; lower on a short screen (sideways), so Mark keeps a margin below it. */
+private val WaveHeight = 168.dp
+private val WaveHeightShort = 112.dp
+
+/** A screen shorter than this, in dp, gets the lower waveform. */
+private const val SHORT_SCREEN_DP = 600
+
 /** Room kept under the waveform for the "Too loud" light. */
 private val ClipWarningHeight = 32.dp
 
@@ -288,7 +295,7 @@ private fun RecordingPane(active: RecState.Active, levels: () -> FloatArray, onM
             color = waveColor,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(168.dp),
+                .height(if (LocalConfiguration.current.screenHeightDp < SHORT_SCREEN_DP) WaveHeightShort else WaveHeight),
         )
         Spacer(Modifier.height(12.dp))
         // Keeps its room while dark, so the waveform does not jump when it lights.
