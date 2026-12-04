@@ -21,8 +21,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -59,6 +57,7 @@ import androidx.compose.ui.zIndex
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import io.github.serhiikazarian.recorder.AudioInput
 import io.github.serhiikazarian.recorder.BackgroundStatus
 import io.github.serhiikazarian.recorder.R
 import io.github.serhiikazarian.recorder.Recording
@@ -452,6 +451,17 @@ private fun formatDay(context: Context, day: Long, today: Long): String {
     return DateUtils.formatDateTime(context, ms, DateUtils.FORMAT_SHOW_DATE or year)
 }
 
+/** ⋮ > Music mode: glows while on. The menu stays open, so the glow is seen at once; the next recording uses it. */
+@Composable
+private fun MusicModeItem() {
+    val context = LocalContext.current
+    var on by remember { mutableStateOf(AudioInput.music(context)) }
+    MenuItem(R.string.music_mode, R.drawable.ic_music, lit = on) {
+        on = !on
+        AudioInput.setMusic(context, on)
+    }
+}
+
 @Composable
 private fun Header(
     onSetup: () -> Unit,
@@ -484,12 +494,7 @@ private fun Header(
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            DropdownMenu(
-                expanded = menuOpen,
-                onDismissRequest = { menuOpen = false },
-                shape = RoundedCornerShape(20.dp),
-                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            ) {
+            AppMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                 MenuItem(R.string.background_title, R.drawable.ic_battery) {
                     menuOpen = false
                     onSetup()
@@ -498,6 +503,7 @@ private fun Header(
                     menuOpen = false
                     onMicrophone()
                 }
+                MusicModeItem()
                 MenuItem(R.string.action_bookmarked_only, R.drawable.ic_bookmark_menu, checked = filter.on) {
                     menuOpen = false
                     filter.on = !filter.on
