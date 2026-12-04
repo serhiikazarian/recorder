@@ -56,9 +56,6 @@ import io.github.serhiikazarian.recorder.RecState
 import io.github.serhiikazarian.recorder.Recording
 import io.github.serhiikazarian.recorder.formatClock
 
-/** Room kept under the waveform for the "Too loud" light. */
-private val ClipWarningHeight = 32.dp
-
 /** How fast the recording screen and the list fade in as they swap. */
 private const val PANE_IN_MS = 260
 
@@ -294,9 +291,6 @@ private fun RecordingPane(active: RecState.Active, levels: () -> FloatArray) {
                 .fillMaxWidth()
                 .height(168.dp),
         )
-        Spacer(Modifier.height(12.dp))
-        // Keeps its room while dark, so the waveform does not jump when it lights.
-        Box(Modifier.height(ClipWarningHeight), contentAlignment = Alignment.Center) { ClipWarning(active.uri, levels) }
         Spacer(Modifier.weight(1f))
     }
 }

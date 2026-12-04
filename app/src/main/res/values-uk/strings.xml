@@ -124,7 +124,6 @@
     <string name="mic_none">Під’єднайте дротовий або USB-мікрофон.</string>
     <string name="mic_unplugged">Вибраний мікрофон не під’єднано. Поки його немає, запис іде через автоматичний.</string>
     <string name="mic_next_recording">Зміни діють з наступного запису.</string>
-    <string name="clip_warning">Занадто гучно: перевантаження</string>
     <string name="action_speed">Швидкість %1$s</string>
 
     <string name="action_record_timed">Запис із таймером</string>

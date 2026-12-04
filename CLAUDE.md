@@ -22,7 +22,7 @@ column at the side. Every dialog is an `AppDialog` (rounded, follows the back sw
   selection mode, the bar slides over the title (count, select all, share, delete; back leaves). Tap empty space:
   player closes. Bottom fade above the button.
 - Recording pane: pulsing RECORDING/PAUSED label, big timer, edge-to-edge live waveform; discard (asks) left,
-  stop (disc folds to square) centre, pause/resume right; under the waveform a latched "Too loud" light (tap clears).
+  stop (disc folds to square) centre, pause/resume right; a bar near the ceiling warms to yellow, orange, red at a clip.
   Long-press record: 3-2-1 countdown veil, tap cancels. Swipe up from the record button (idle): the timer dial opens;
   a tap always records at once. A timed recording shows "Stops after" under the timer. Every recording stops and saves itself at 5 hours (paused time not counted).
   Overdub keeps the library on screen, its backing card locked and marked.
@@ -49,7 +49,7 @@ column at the side. Every dialog is an `AppDialog` (rounded, follows the back sw
   dialogs, "Bookmarks only" filter), `Arrival` (a new recording's drop and the day label's cover), `SelectionBar`,
   `RecordingCard` (row, seek bar, menu), `SwipeToBookmark` (row swipe), `TrimDialog` (window, preview), `TimerDialog` (the timer's sheet and panel), `TimerDial` (half-dome knob: state, click-stops, drawing; its maths in `TimedRecording`), `TrimBar`
   (handles, dot, `DotTicks`, `PlayheadGlide`, drawing), `Dialogs`, `UpdateDialog`, `BackgroundSetup`, `Countdown`,
-  `BackPreview`, `Waveform` (live waveform, clip light), `MicrophoneDialog`, `SpeedButton`,
+  `BackPreview`, `Waveform` (live waveform, loud bars' colours; `heat` in `Format`), `MicrophoneDialog`, `SpeedButton`,
   `PlainRipple` (a card's press shade; the system ripple draws a sparkle of noise, grainy on a held card),
   `Theme` (colours), `Motion` (easing, `reduceMotion()`, red gloss).
   Release key: `SIGNING.md`.

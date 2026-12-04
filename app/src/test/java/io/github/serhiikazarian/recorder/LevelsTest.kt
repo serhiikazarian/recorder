@@ -38,10 +38,22 @@ class LevelsTest {
     }
 
     @Test
-    fun onlyAPeakAtTheCeilingCountsAsClipping() {
-        assertEquals(true, clipped(levelFromAmplitude(32_767)))
-        assertEquals(true, clipped(levelFromAmplitude(31_500)))
-        assertEquals(false, clipped(levelFromAmplitude(29_000))) // about -1 dBFS: loud, still clean
-        assertEquals(false, clipped(0f))
+    fun aLevelWarmsToYellowThenReddensUpToTheCeiling() {
+        assertEquals(0f, heat(0f), 0f)
+        assertEquals(0f, heat(levelFromAmplitude(8_000)), 0f) // about -12 dBFS: plain
+        assertEquals(1f, heat(levelFromAmplitude(16_422)), 0.01f) // -6 dBFS: yellow
+        assertEquals(1.5f, heat(levelFromAmplitude(22_700)), 0.05f) // about -3 dBFS: orange
+        assertEquals(2f, heat(levelFromAmplitude(31_500)), 0f) // the ceiling: red
+        assertEquals(2f, heat(levelFromAmplitude(32_767)), 0f)
+    }
+
+    @Test
+    fun heatNeverStepsBackAsTheLevelRises() {
+        var last = 0f
+        for (amplitude in 0..32_767 step 50) {
+            val now = heat(levelFromAmplitude(amplitude))
+            assertEquals(true, now >= last)
+            last = now
+        }
     }
 }
