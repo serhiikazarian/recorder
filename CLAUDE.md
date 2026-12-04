@@ -52,6 +52,8 @@ Version: `versionName` in `app/build.gradle.kts`.
 - Hidden overlays leave composition (`AnimatedVisibility`): an invisible clickable one swallows touches (1.31).
 - `BackPreview.Follow()` must be composed inside the dialog window, so every dialog goes through `AppDialog`.
 - UI sounds: about -24 dBFS, normal ringer mode only, never while recording.
+- The seek bar's scrub is a fake sound (`Sounds.scrub`); the player only pauses once per drag. Calls into
+  `MediaPlayer` on every drag step made the drag lag (1.60-1.61).
 - Online only for the update check, and only when tapped.
 - Outside the app, nothing animates: the notification has a static icon (ColorOS ignores timers and animation; paused
   shows the time), and the widget records via `PendingIntent.getForegroundService`, so the launcher plays none. The
