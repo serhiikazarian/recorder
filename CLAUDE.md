@@ -50,6 +50,7 @@ column at the side. Every dialog is an `AppDialog` (rounded, follows the back sw
   `RecordingCard` (row, seek bar, menu), `SwipeToBookmark` (row swipe), `TrimDialog` (window, preview), `TimerDialog` (the timer's sheet and panel), `TimerDial` (half-dome knob: state, click-stops, drawing; its maths in `TimedRecording`), `TrimBar`
   (handles, dot, `DotTicks`, `PlayheadGlide`, drawing), `Dialogs`, `UpdateDialog`, `BackgroundSetup`, `Countdown`,
   `BackPreview`, `Waveform` (live waveform, clip light), `MicrophoneDialog`, `SpeedButton`,
+  `PlainRipple` (a card's press shade; the system ripple draws a sparkle of noise, grainy on a held card),
   `Theme` (colours), `Motion` (easing, `reduceMotion()`, red gloss).
   Release key: `SIGNING.md`.
 - Tuning numbers are named constants at the top of their file, with a one-line comment: `SCREAMING_CASE` for a

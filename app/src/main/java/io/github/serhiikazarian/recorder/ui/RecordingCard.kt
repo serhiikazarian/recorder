@@ -187,6 +187,8 @@ internal fun RecordingCard(
         interaction = Modifier
             .semantics { if (selecting) selected = checked }
             .combinedClickable(
+                interactionSource = null,
+                indication = PlainRipple(MaterialTheme.colorScheme.onSurface),
                 enabled = !locked,
                 onClickLabel = when {
                     selecting -> null
