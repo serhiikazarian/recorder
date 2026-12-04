@@ -90,14 +90,8 @@ private const val RETURN_MS = 280
 /** How long the playback dot takes to fade in as playback opens, and out as it closes. */
 private const val DOT_FADE_MS = 200
 
-/** How far the player may be from the gliding dot before the dot jumps to it (a seek); nearer, the dot eases to it. */
+/** How far the player's new position may be from where its last one would be by now, before the dot jumps (a seek). */
 private const val GLIDE_JUMP_MS = 250f
-
-/** How slowly the gliding dot goes on, as a share of the playback speed, while it waits for a player that is behind. */
-private const val GLIDE_SLOWEST = 0.5f
-
-/** How long after a change of speed a player that reads behind the dot is not believed: the phone misreads it then. */
-private const val GLIDE_SETTLE_MS = 700L
 
 /** How quickly the gliding dot eases into the player's position: about two thirds of the gap in this time. */
 private const val GLIDE_EASE_MS = 150f
@@ -136,40 +130,28 @@ internal class DotTicks {
 /**
  * Moves the playing dot on with the clock every frame, rather than in the player's coarse steps,
  * while easing it towards where the player says it is. A big gap, as after a seek, is jumped at once.
- * The dot never goes back but in such a jump: a player a little behind is waited for at [GLIDE_SLOWEST].
- * For [GLIDE_SETTLE_MS] after a change of speed the player may report a place it has passed (Serj on 2.12:
- * "ползунок немного скачет назад иногда"), so the dot keeps to the clock then and takes only what is ahead of it.
  */
 internal class PlayheadGlide {
     private var shown = 0f
     private var lastFrame: Long? = null
     private var report = 0f
     private var reportedAt = 0L
-    private var lastSpeed = 1f
-    private var settledAt = 0L
 
-    /**
-     * Where to draw the dot at [frameMs], the player last having said [reported]; never past [end].
-     * The sound runs at [speed] times the clock.
-     */
-    fun at(frameMs: Long, reported: Float, end: Float, speed: Float = 1f): Float {
+    /** Where to draw the dot at [frameMs], the player last having said [reported]; never past [end]. */
+    fun at(frameMs: Long, reported: Float, end: Float): Float {
         val first = lastFrame == null
         val elapsed = (frameMs - (lastFrame ?: frameMs)).toFloat()
-        if (!first && speed != lastSpeed) settledAt = frameMs + GLIDE_SETTLE_MS
-        val settling = frameMs < settledAt
-        if (first || reported != report) {
+        val fresh = reported != report
+        val jump = first || (fresh && abs(reported - report - (frameMs - reportedAt)) > GLIDE_JUMP_MS)
+        if (first || fresh) {
             report = reported
             reportedAt = frameMs
         }
         lastFrame = frameMs
-        lastSpeed = speed
-        // Where the player is by now, going by its last report and the time since, and how far that is from the dot.
-        val player = report + (frameMs - reportedAt) * speed
-        val moved = shown + elapsed * speed
-        val gap = player - moved
-        val jump = first || gap > GLIDE_JUMP_MS || (gap < -GLIDE_JUMP_MS && !settling)
-        val least = shown + elapsed * speed * (if (settling) 1f else GLIDE_SLOWEST)
-        shown = if (jump) player else max(moved + gap * (1 - exp(-elapsed / GLIDE_EASE_MS)), least)
+        // Where the player is by now, going by its last report and the time since.
+        val player = report + (frameMs - reportedAt)
+        val moved = shown + elapsed
+        shown = if (jump) player else moved + (player - moved) * (1 - exp(-elapsed / GLIDE_EASE_MS))
         shown = shown.coerceAtMost(max(end, reported))
         return shown
     }

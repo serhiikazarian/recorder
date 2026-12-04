@@ -56,7 +56,7 @@ column at the side. Every dialog is an `AppDialog` (rounded, follows the back sw
   `ui/`: `RecorderScreen` (panes, recording pane), `Controls` (record, pause, discard; swipe up for the timer), `Library` (list, day labels,
   dialogs, "Bookmarks only" filter), `Arrival` (a new recording's drop and the day label's cover), `TitleSpace` (the empty space above the title, the
   list's scroll through it, where a let-go scroll rests), `SelectionBar`,
-  `RecordingCard` (row, seek bar and its glide, menu), `SwipeToBookmark` (row swipe), `TrimDialog` (window, preview), `TimerDialog` (the timer's sheet and panel), `Tips` (⋮ > Tips card), `TimerDial` (half-dome knob: state, click-stops, drawing; its maths in `TimedRecording`), `TrimBar`
+  `RecordingCard` (row, seek bar, menu), `SeekGlide` (the seek bar's thumb on its own clock while playing), `SwipeToBookmark` (row swipe), `TrimDialog` (window, preview), `TimerDialog` (the timer's sheet and panel), `Tips` (⋮ > Tips card), `TimerDial` (half-dome knob: state, click-stops, drawing; its maths in `TimedRecording`), `TrimBar`
   (handles, dot, `DotTicks`, `PlayheadGlide`, drawing), `Dialogs`, `UpdateDialog`, `BackgroundSetup`, `Countdown`,
   `BackPreview`, `Waveform` (live waveform; its heights and colour steps in `WaveShape`), `MicrophoneDialog`, `SpeedButton`, `Menu` (`AppMenu`, `MenuItem`, `MenuTicks`, `MoreButton`: every ⋮ and its round press shade, `toggle`: the on/off haptic of Music mode, WAV, play/pause),
   `PlainRipple` (a press's shade: a ring round the play disc or out from a ⋮, or even across a card; the system ripple draws a sparkle
@@ -76,7 +76,7 @@ column at the side. Every dialog is an `AppDialog` (rounded, follows the back sw
 - No Android SDK here: CI is the only build. Every push runs `check.yml` as one Gradle run (`--continue`, configuration
   cache), so one push reports every failure: function length (none of 68+ lines, `tools/long-functions.py [N]`, split
   by meaning), unit tests (lean: pure logic only, no Android or Compose; fragile timing and gesture rules live in small
-  classes for that, `ScrubGrains`, `DotTicks`, `PlayheadGlide`, `DialTicks`, `heldStop`, `dropRowHeight`, `waveShape`, `titleRest`), lint (skips test code and the release build's repeat
+  classes for that, `ScrubGrains`, `DotTicks`, `SeekGlide`, `DialTicks`, `heldStop`, `dropRowHeight`, `waveShape`, `titleRest`), lint (skips test code and the release build's repeat
   pass), debug build, ktlint (`android_studio`, 120 columns, a blank line around a local `fun`), screen pictures. Main
   saves the Gradle cache; every run restores the newest. On main the signed APK builds alongside, so a release is out
   ~2½ min after the push.
@@ -146,12 +146,14 @@ column at the side. Every dialog is an `AppDialog` (rounded, follows the back sw
 - `BackPreview.Follow()` must be composed inside the dialog window, so every dialog goes through `AppDialog` (the Tips card has its own `Dialog` and calls `Follow` inside it). The timer's
   `ModalBottomSheet` follows the back swipe by itself; its picture draws `TimerPanel` without the sheet.
 - UI sounds: about -24 dBFS, normal ringer mode only, never while recording.
-- The player's position is read 20 times a second (`MainActivity`), never per frame. The seek bar's thumb and Trim's
-  dot move between the reads with the clock (`PlayheadGlide`, at the playback speed); the seek bar redraws no oftener
-  than half a pixel of travel (`glideWaitMs`), so a long recording costs what it did before 2.12. The glide never
-  goes back but in a jump (a seek, a loop's turn): a player a little behind is waited for, and for 0.7 s after a
-  change of speed a position that reads behind is not believed (2.16: the phone misreads it and the thumb jumped
-  back; not measured on the phone, so the size of the misreading is a guess).
+- The player's position is read 20 times a second (`MainActivity`), never per frame, and the phone reads it badly:
+  unevenly at speeds other than 1×, and wrongly for a moment after a start, a resume or a change of speed (2.12-2.16
+  followed the readings: the thumb jittered and jumped back). So the seek bar's thumb runs on its own clock
+  (`SeekGlide`, 2.24): at the playback speed from where it is, a reading only bends its pace by a tenth at most, it
+  jumps only to a player that stays a second off, and a loop turns by the clock. Paused, the thumb stays where it
+  stopped while the player rests near it (`SeekGlideEffect`). It redraws no oftener than half a pixel of travel
+  (`glideWaitMs`). Trim's dot still eases to the readings (`PlayheadGlide`, as in 2.11, 1× only). Not measured on
+  the phone: the size of its misreadings is a guess, the design does not depend on it.
 - The seek bar's scrub is a fake sound (`Sounds.scrub`); the player only pauses once per drag. Calls into
   `MediaPlayer` on every drag step made the drag lag (1.60-1.61).
 - A mask that hides a moving row belongs to the still thing it protects (the top day label's `cover`, drawn above the

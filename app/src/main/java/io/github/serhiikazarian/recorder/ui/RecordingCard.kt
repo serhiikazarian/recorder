@@ -45,15 +45,11 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -81,7 +77,6 @@ import androidx.compose.ui.unit.dp
 import io.github.serhiikazarian.recorder.R
 import io.github.serhiikazarian.recorder.Recording
 import io.github.serhiikazarian.recorder.formatClock
-import kotlinx.coroutines.delay
 
 /** How softly the playback row opens under a card (1 = no bounce). */
 private const val SEEK_ROW_DAMPING = 0.9f
@@ -94,12 +89,6 @@ private const val SEEK_ROW_FADE_DELAY_MS = 60
 
 /** How fast the playback row fades out. */
 private const val SEEK_ROW_FADE_OUT_MS = 120
-
-/** How far the seek bar's thumb may move between two redraws, in pixels: too little to see as a step. */
-private const val GLIDE_STEP_PX = 0.5f
-
-/** The longest the seek bar waits between two redraws, so the time under it still counts evenly. */
-private const val GLIDE_WAIT_MAX_MS = 50L
 
 /** How much bigger the seek bar's thumb is drawn while a finger holds it: Serj chose "Only the round knob" (2.12). */
 private const val THUMB_HELD_SCALE = 1.35f
@@ -601,39 +590,6 @@ private fun CardMenu(
     }
 }
 
-/**
- * How long the seek bar may wait before it is drawn again: the time its thumb takes over [GLIDE_STEP_PX] of a
- * track [trackPx] wide, so a short recording is drawn every frame and a long one no oftener than it shows.
- */
-internal fun glideWaitMs(durationMs: Long, trackPx: Int, speed: Float): Long {
-    if (trackPx <= 0) return 0
-    return (durationMs * GLIDE_STEP_PX / (trackPx * speed)).toLong().coerceIn(0, GLIDE_WAIT_MAX_MS)
-}
-
-/**
- * Moves [glided], the seek bar's position, on with the clock while [on] (see [PlayheadGlide]), rather than in
- * the player's steps; null otherwise. It runs only while the bar is on screen, as frames are drawn.
- */
-@Composable
-private fun Glide(playback: PlaybackUi, on: Boolean, glided: MutableState<Float?>, trackPx: () -> Int) {
-    val current by rememberUpdatedState(playback)
-    LaunchedEffect(on) {
-        if (!on) return@LaunchedEffect
-        val glide = PlayheadGlide()
-        try {
-            while (true) {
-                withFrameMillis { frame ->
-                    val reported = current.positionMs().toFloat()
-                    glided.value = glide.at(frame, reported, current.durationMs.toFloat(), current.speed)
-                }
-                delay(glideWaitMs(current.durationMs, trackPx(), current.speed))
-            }
-        } finally {
-            glided.value = null
-        }
-    }
-}
-
 /** Tells [onHeld] whether a finger is down on this. It only watches: the touch goes on to what is under it. */
 private fun Modifier.watchHeld(onHeld: (Boolean) -> Unit) = pointerInput(Unit) {
     awaitEachGesture {
@@ -670,7 +626,7 @@ private fun SeekThumb(held: Boolean) {
 
 /**
  * The seek bar and times under the current recording; dragging it plays a scrub sound. While playing, the
- * thumb glides (see [Glide]); a drag stops the glide, and letting go starts it afresh from the new place.
+ * thumb glides (see [SeekGlideEffect]); a drag stops the glide, and letting go starts it afresh from the new place.
  * The thumb grows while a finger is on the bar.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -680,7 +636,7 @@ private fun SeekRow(playback: PlaybackUi, enabled: Boolean, actions: RecorderAct
     val glided = remember { mutableStateOf<Float?>(null) }
     var trackPx by remember { mutableIntStateOf(0) }
     var held by remember { mutableStateOf(false) }
-    Glide(playback, on = playback.playing && !playback.still && dragged == null, glided) { trackPx }
+    SeekGlideEffect(playback, on = playback.playing && !playback.still && dragged == null, glided) { trackPx }
     val duration = playback.durationMs.coerceAtLeast(1).toFloat()
     val position = dragged ?: (glided.value ?: playback.positionMs().toFloat()).coerceIn(0f, duration)
     val haptics = LocalHapticFeedback.current
