@@ -23,16 +23,15 @@ column at the side. Every dialog is an `AppDialog` (rounded, follows the back sw
   player closes. Bottom fade above the button.
 - Recording pane: pulsing RECORDING/PAUSED label, big timer, edge-to-edge live waveform; discard (asks) left,
   stop (disc folds to square) centre, pause/resume right; under the waveform a latched "Too loud" light (tap clears).
-  Long-press record: 3-2-1 countdown veil, tap cancels. Double-tap
-  record: the first tap records at once, the quick second discards it and opens the timer dial; a timed recording
-  shows "Stops after" under the timer. Every recording stops and saves itself at 5 hours (paused time not counted).
+  Long-press record: 3-2-1 countdown veil, tap cancels. Swipe up from the record button (idle): the timer dial opens;
+  a tap always records at once. A timed recording shows "Stops after" under the timer. Every recording stops and saves itself at 5 hours (paused time not counted).
   Overdub keeps the library on screen, its backing card locked and marked.
 - Dialogs: Timer (a glossy black ball-like knob, white pointer line, stops 1, 3, 5, 15, 30, 55 min and Other; at Other (from 1 h) a minute scale, a turn an
   hour, up to 5 h; Record/Cancel), Microphone (Automatic or a wired/USB mic), Trim (waveform bar, two handles, red playhead dot, preview, Save/Cancel), Rename, Delete confirm,
   Update (notes, download bar, install), screen-off setup guide (a row per setting), microphone permission.
   Snackbars for errors.
 - Outside: notification (Pause/Resume, Stop; static icon), home-screen widget (record/stop), launcher shortcut.
-- Journey: record (tap, or long-press for 3-2-1) → stop → the card drops into Today with a bounce → tap to play,
+- Journey: record (tap, long-press for 3-2-1, or swipe up for the timer) → stop → the card drops into Today with a bounce → tap to play,
   scrub → ⋮ for Loop/Trim/Overdub/Rename/Copy/Share/Delete → swipe to bookmark, ⋮ Bookmarks only to filter →
   long-press to select several, share or delete.
 
@@ -45,9 +44,9 @@ column at the side. Every dialog is an `AppDialog` (rounded, follows the back sw
   `trimInSteps`; `RecoveryTest` injects failures), `Peaks`/`Waveforms`, `Updater`, `Sounds` (UI sounds;
   `ScrubGrains` paces the scrub), `RecorderWidget`, `Format` (times, names), `BackgroundSetup` (battery and background
   checks), `AudioInput` (chosen mic), `RecorderApp` (startup, jobs that outlive screens), `MainActivity`/`MainViewModel` (wiring, screen state).
-  `ui/`: `RecorderScreen` (panes, recording pane), `Controls` (record, pause, discard), `Library` (list, day labels,
+  `ui/`: `RecorderScreen` (panes, recording pane), `Controls` (record, pause, discard; swipe up for the timer), `Library` (list, day labels,
   dialogs, "Bookmarks only" filter), `Arrival` (a new recording's drop and the day label's cover), `SelectionBar`,
-  `RecordingCard` (row, seek bar, menu), `SwipeToBookmark` (row swipe), `TrimDialog` (window, preview), `TimerDialog` (double-tap dial dialog), `TimerDial` (knob: state, turning, drawing), `TrimBar`
+  `RecordingCard` (row, seek bar, menu), `SwipeToBookmark` (row swipe), `TrimDialog` (window, preview), `TimerDialog` (dial dialog), `TimerDial` (knob: state, turning, drawing), `TrimBar`
   (handles, dot, `DotTicks`, `PlayheadGlide`, drawing), `Dialogs`, `UpdateDialog`, `BackgroundSetup`, `Countdown`,
   `BackPreview`, `Waveform` (live waveform, clip light), `MicrophoneDialog`, `SpeedButton`,
   `Theme` (colours), `Motion` (easing, `reduceMotion()`, red gloss).

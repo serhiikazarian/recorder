@@ -98,14 +98,7 @@ object Recorder {
     fun stop(context: Context) = sendIfActive(context, ACTION_STOP)
     fun pause(context: Context) = sendIfActive(context, ACTION_PAUSE)
     fun resume(context: Context) = sendIfActive(context, ACTION_RESUME)
-
-    /**
-     * Sent even before recording shows as started: a double tap's discard can come while the first
-     * tap's start is still on its way, and the service takes the two in order. Idle, it does nothing.
-     */
-    fun discard(context: Context) {
-        send(context, intent(context, ACTION_DISCARD))
-    }
+    fun discard(context: Context) = sendIfActive(context, ACTION_DISCARD)
 
     fun intent(context: Context, action: String): Intent =
         Intent(context, RecordingService::class.java).setAction(action)

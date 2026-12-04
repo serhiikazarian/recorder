@@ -54,23 +54,3 @@ fun freeMinutes(degrees: Float): Int = (degrees / DEGREES_PER_MINUTE).roundToInt
 
 /** How long a recording may still run before [limitMs], having captured [capturedMs]; never below zero. */
 fun timeLeft(limitMs: Long, capturedMs: Long): Long = (limitMs - capturedMs).coerceAtLeast(0)
-
-/**
- * Tells a quick second tap on the record button, which opens the timed recording dial, from a first tap,
- * which starts recording at once and never waits to see whether another tap follows.
- */
-class SecondTap {
-    private var startedAt: Long? = null
-
-    /** The tap at [now] ms started a recording. */
-    fun started(now: Long) {
-        startedAt = now
-    }
-
-    /** Whether the tap at [now] ms came within [windowMs] of the one that started recording. Asks once. */
-    fun isSecond(now: Long, windowMs: Long): Boolean {
-        val first = startedAt ?: return false
-        startedAt = null
-        return now - first in 0..windowMs
-    }
-}

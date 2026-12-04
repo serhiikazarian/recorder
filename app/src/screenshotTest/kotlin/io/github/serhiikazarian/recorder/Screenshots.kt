@@ -241,13 +241,22 @@ fun TimerDialOtherLight() {
 @Composable
 fun RecordingTimed() = Screen(state = active(42_300, paused = false).copy(limitMs = 120_000))
 
-/** ⋮ > Microphone with a USB microphone plugged in and chosen, raw sound on. */
+/** ⋮ > Microphone with a USB microphone plugged in and chosen. */
 @PreviewTest
 @PhoneDark
 @Composable
 fun MicrophoneChoice() {
     Screen()
     RecorderTheme { MicrophoneDialog(sampleMicrophones, MicrophoneActions()) }
+}
+
+/** ⋮ > Microphone with nothing plugged in: the hint to plug one in. */
+@PreviewTest
+@PhoneDark
+@Composable
+fun MicrophoneNone() {
+    Screen()
+    RecorderTheme { MicrophoneDialog(MicrophoneUi(inputs = emptyList(), chosen = null), MicrophoneActions()) }
 }
 
 private val sampleMicrophones = MicrophoneUi(
