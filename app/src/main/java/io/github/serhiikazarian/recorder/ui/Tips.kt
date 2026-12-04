@@ -104,7 +104,8 @@ private fun Tip(text: Int) {
         Box(Modifier.padding(start = BulbSize + BulbGap)) {
             TIPS.forEach { tip -> TipText(tip, Modifier.alpha(0f).clearAndSetSemantics {}, minLines = TIP_LINES) }
         }
-        Row {
+        // The bulb halfway down the tip too, however many lines it takes (Serj).
+        Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(
                 painterResource(R.drawable.ic_bulb),
                 contentDescription = null,
