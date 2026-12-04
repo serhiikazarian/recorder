@@ -104,11 +104,14 @@ private const val BAR_FADE_MS = 160
 /** How fast the selection bar slides away. */
 private const val BAR_SLIDE_OUT_MS = 200
 
-/**
- * The space between rows. Above a dropping card it is a safe zone for the day label: the card fades
- * out across it on the way up, so it is gone before it reaches the label.
- */
+/** The space between rows. */
 private val ROW_GAP = 10.dp
+
+/**
+ * Extra space under each day label. With the row gap it is the label's safe zone: a dropping card
+ * fades out across it on the way up, so it is gone before it reaches the label.
+ */
+private val DAY_LABEL_GAP = 6.dp
 
 /** How far a dropping card may show past its sides and bottom, so its tilted corners are not cut. */
 private val ARRIVE_SPILL = 12.dp
@@ -542,7 +545,7 @@ private fun rock() = keyframes {
 
 /**
  * Draws the card where its [drop] has reached: above its place, tilted, fading in on the way down.
- * While it moves, whatever rises into the gap above its row fades out softly toward the day label,
+ * While it moves, whatever rises into the safe zone above its row fades out softly toward the day label,
  * so the label is never covered.
  */
 private fun Modifier.dropIn(drop: DropIn): Modifier = drawWithContent {
@@ -551,7 +554,7 @@ private fun Modifier.dropIn(drop: DropIn): Modifier = drawWithContent {
         return@drawWithContent
     }
     val spill = ARRIVE_SPILL.toPx()
-    val zone = ROW_GAP.toPx()
+    val zone = (ROW_GAP + DAY_LABEL_GAP).toPx()
     val area = Rect(-spill, -zone, size.width + spill, size.height + spill)
     drawIntoCanvas { canvas ->
         canvas.saveLayer(area, Paint())
@@ -585,7 +588,7 @@ private fun DayHeader(day: Long, today: Long, first: Boolean, modifier: Modifier
         fontSize = 14.sp,
         fontWeight = FontWeight.Medium,
         modifier = modifier
-            .padding(start = 30.dp, end = 30.dp, top = if (first) 0.dp else 12.dp)
+            .padding(start = 30.dp, end = 30.dp, top = if (first) 0.dp else 12.dp, bottom = DAY_LABEL_GAP)
             .semantics { heading() },
     )
 }
