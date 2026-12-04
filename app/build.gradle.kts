@@ -63,8 +63,8 @@ android {
         applicationId = "io.github.serhiikazarian.recorder"
         minSdk = 31
         targetSdk = 36
-        versionCode = 72
-        versionName = "1.71"
+        versionCode = 73
+        versionName = "1.72"
 
         // The app speaks English and Ukrainian; leave out the libraries' other translations.
         resourceConfigurations += listOf("en", "uk")
@@ -120,7 +120,6 @@ android {
 
     // Renders the @PreviewTest composables in src/screenshotTest to PNG files.
     experimentalProperties["android.experimental.enableScreenshotTest"] = true
-    testOptions { unitTests { isIncludeAndroidResources = true } } // TEMP
 
     // Lint checks the code that ships: not the unit tests, and not again while building a release
     // (the Check has already run it on the same commit).
@@ -158,11 +157,6 @@ dependencies {
     debugImplementation("com.squareup.leakcanary:leakcanary-android:2.14")
 
     testImplementation("junit:junit:4.13.2")
-    // TEMP: frame-by-frame drop test
-    testImplementation("org.robolectric:robolectric:4.14.1")
-    testImplementation(platform("androidx.compose:compose-bom:2026.04.01"))
-    testImplementation("androidx.compose.ui:ui-test-junit4")
-    debugImplementation("androidx.compose.ui:ui-test-manifest")
 
     screenshotTestImplementation("com.android.tools.screenshot:screenshot-validation-api:0.0.1-alpha12")
     screenshotTestImplementation("androidx.compose.ui:ui-tooling")
