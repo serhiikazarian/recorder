@@ -487,7 +487,7 @@ private fun Header(onSetup: () -> Unit, onUpdates: () -> Unit, filter: BookmarkF
                     menuOpen = false
                     onSetup()
                 }
-                MenuItem(R.string.action_bookmarked_only, R.drawable.ic_bookmark, checked = filter.on) {
+                MenuItem(R.string.action_bookmarked_only, R.drawable.ic_bookmark_menu, checked = filter.on) {
                     menuOpen = false
                     filter.on = !filter.on
                 }
