@@ -5,6 +5,7 @@ import android.media.MediaCodec
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.net.Uri
+import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.abs
 import kotlin.math.max
@@ -27,7 +28,14 @@ private const val TIMEOUT_US = 5_000L
  * the results, so most are read only once.
  * Stops as soon as its coroutine is cancelled. Throws if the file cannot be decoded.
  */
-suspend fun readPeaks(context: Context, uri: Uri, count: Int): FloatArray {
+suspend fun readPeaks(context: Context, uri: Uri, count: Int): FloatArray =
+    // A WAV is read straight, with no decoder (see [wavPeaks]).
+    Recordings.withWav(context, uri) { file, layout ->
+        wavPeaks(layout, count) { at, into -> file.read(ByteBuffer.wrap(into), at) }
+    } ?: decodeAudioPeaks(context, uri, count)
+
+/** [readPeaks] for a compressed recording: decodes a share of its frames. */
+private suspend fun decodeAudioPeaks(context: Context, uri: Uri, count: Int): FloatArray {
     val extractor = MediaExtractor()
     var decoder: MediaCodec? = null
     try {

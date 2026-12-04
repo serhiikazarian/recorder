@@ -1,0 +1,150 @@
+package io.github.serhiikazarian.recorder
+
+import android.annotation.SuppressLint
+import android.media.AudioDeviceInfo
+import android.media.AudioFormat
+import android.media.AudioRecord
+import android.os.Handler
+import android.os.Looper
+import android.os.Process
+import android.util.Log
+import java.io.File
+import java.io.FileOutputStream
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.thread
+import kotlin.concurrent.withLock
+
+/** Samples a second, as for the .m4a takes. */
+private const val WAV_SAMPLE_RATE = 48_000
+
+/** How much sound is read and written at a time, in milliseconds: at most this much is lost to a kill. */
+private const val CHUNK_MS = 50
+
+/** How long Stop waits for the last chunk to reach the file. */
+private const val STOP_WAIT_MS = 1_000L
+
+/**
+ * Records 16-bit sound at 48 kHz into a WAV raw take ([Recordings.wavFile]): a header, then every sample as it comes
+ * in, written straight to the file. MediaRecorder cannot write WAV, so this reads the microphone itself, on a thread of
+ * its own. Main thread, apart from that thread.
+ */
+class WavTake private constructor(private val record: AudioRecord, private val channels: Int) {
+    private val peak = AtomicInteger()
+    private val lock = ReentrantLock()
+
+    /** Wakes the pump when a pause ends. */
+    private val wake = lock.newCondition()
+
+    @Volatile private var running = false
+
+    @Volatile private var paused = false
+    private var pump: Thread? = null
+
+    /** Starts writing into [file]. [onError], on the main thread, hears that the microphone or the storage failed. */
+    fun start(file: File, onError: () -> Unit) {
+        val out = FileOutputStream(file)
+        try {
+            out.write(wavHeader(WAV_SAMPLE_RATE, channels, 0))
+            record.startRecording()
+            check(record.recordingState == AudioRecord.RECORDSTATE_RECORDING) { "The microphone did not start" }
+        } catch (e: Exception) {
+            out.close()
+            throw e
+        }
+        running = true
+        pump = thread(name = "wav-take") { pump(out, onError) }
+    }
+
+    fun pause() {
+        paused = true
+        record.stop()
+    }
+
+    fun resume() {
+        record.startRecording()
+        check(record.recordingState == AudioRecord.RECORDSTATE_RECORDING) { "The microphone did not resume" }
+        lock.withLock {
+            paused = false
+            wake.signalAll()
+        }
+    }
+
+    /** The loudest sample since the last call, 0 to 32767, as MediaRecorder.getMaxAmplitude gives. */
+    fun maxAmplitude(): Int = peak.getAndSet(0)
+
+    /** Stops, waits for the last sound to reach the file, and lets the microphone go. Safe to call more than once. */
+    fun release() {
+        lock.withLock {
+            running = false
+            wake.signalAll()
+        }
+        try {
+            record.stop()
+        } catch (e: IllegalStateException) {
+            // Never started.
+        }
+        pump?.join(STOP_WAIT_MS)
+        pump = null
+        record.release()
+    }
+
+    /** Reads the microphone and writes what it hears, unbuffered, so a kill loses at most one chunk. */
+    private fun pump(out: FileOutputStream, onError: () -> Unit) {
+        Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO)
+        val buffer = ByteArray(WAV_SAMPLE_RATE * CHUNK_MS / 1000 * channels * 2)
+        try {
+            out.use {
+                while (running) {
+                    if (paused) {
+                        lock.withLock { while (paused && running) wake.await() }
+                        continue
+                    }
+                    val read = record.read(buffer, 0, buffer.size)
+                    if (read > 0) {
+                        it.write(buffer, 0, read)
+                        peak.accumulateAndGet(peakOf(buffer, read)) { a, b -> maxOf(a, b) }
+                    } else if (read < 0 && running && !paused) {
+                        error("The microphone failed: $read")
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "WAV take stopped", e)
+            if (running) Handler(Looper.getMainLooper()).post { onError() }
+        }
+    }
+
+    companion object {
+        private const val TAG = "WavTake"
+
+        /**
+         * A recorder from [source] with [channels] (2 or 1), on [device] if given; throws if the phone refuses it.
+         * The caller has checked the microphone permission.
+         */
+        @SuppressLint("MissingPermission")
+        fun open(source: Int, channels: Int, device: AudioDeviceInfo?): WavTake {
+            val mask = if (channels == 2) AudioFormat.CHANNEL_IN_STEREO else AudioFormat.CHANNEL_IN_MONO
+            val min = AudioRecord.getMinBufferSize(WAV_SAMPLE_RATE, mask, AudioFormat.ENCODING_PCM_16BIT)
+            check(min > 0) { "No $channels-channel WAV here" }
+            val record = AudioRecord.Builder()
+                .setAudioSource(source)
+                .setAudioFormat(
+                    AudioFormat.Builder()
+                        .setSampleRate(WAV_SAMPLE_RATE)
+                        .setChannelMask(mask)
+                        .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                        .build(),
+                )
+                // A second of room, so a slow moment of the storage never drops sound.
+                .setBufferSizeInBytes(maxOf(min, WAV_SAMPLE_RATE * channels * 2))
+                .build()
+            if (record.state != AudioRecord.STATE_INITIALIZED) {
+                record.release()
+                error("The phone refused a $channels-channel WAV")
+            }
+            device?.let { record.setPreferredDevice(it) }
+            return WavTake(record, channels)
+        }
+    }
+}

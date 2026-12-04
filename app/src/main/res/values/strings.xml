@@ -117,7 +117,9 @@
     <string name="update_download_failed">Couldn’t download the update</string>
     <string name="update_install_failed">Couldn’t open the installer</string>
     <string name="update_failed_text">Check your internet connection and try again.</string>
-    <string name="mic_title">Microphone</string>
+    <string name="mic_title">Microphone options</string>
+    <string name="mic_wav">WAV</string>
+    <string name="wav_refused">This phone didn’t allow WAV just now, so this take records as usual.</string>
     <string name="mic_automatic">Automatic</string>
     <string name="mic_wired">Wired microphone</string>
     <string name="mic_usb">USB microphone</string>
