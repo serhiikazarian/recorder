@@ -15,6 +15,7 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.drawable.Icon
 import android.media.MediaRecorder
+import android.media.MediaRecorder.AudioSource
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -123,11 +124,12 @@ class RecordingService : Service() {
             // From here on, should the process die before finish(), the next start deals with the file.
             // Without that note on disk, a file cut off now could never be found again: do not record.
             check(Recordings.rememberInProgress(this, uri)) { "Could not note the new recording" }
-            openRecorder(uri)
-            // Opened alongside the recorder, so the two start together.
+            // Opened before the recorder, so the two start together.
             backing = overdub?.let { BackingTrack(this, it.uri, it.loop, ::backingInterrupted) }
-            vibrate()
-            recorder!!.start()
+            val music = AudioInput.music(this)
+            // In music mode the start is silent: a buzz would be heard at the top of the take.
+            if (!music) vibrate()
+            if (!startRecorder(uri, music) && music) Recorder.notify(this, R.string.music_refused)
             check(backing?.play() != false) { "Android would not give the backing track the sound" }
             mutableLevels.value = FloatArray(0)
             mutableState.value = RecState.Active(
@@ -172,8 +174,31 @@ class RecordingService : Service() {
         publish()
     }
 
-    /** Prepares a recorder writing to [uri]: stereo first, mono if the device refuses. */
-    private fun openRecorder(uri: Uri) {
+    /**
+     * Opens and starts the recorder. With [music], music mode's settings first and the usual ones should the phone
+     * refuse them, so music mode can never stop a recording from starting. True when music mode is in use.
+     */
+    private fun startRecorder(uri: Uri, music: Boolean): Boolean {
+        if (music) {
+            try {
+                openRecorder(uri, music = true)
+                recorder!!.start()
+                return true
+            } catch (e: Exception) {
+                Log.w(TAG, "Music mode refused; recording as usual", e)
+                releaseRecorder()
+            }
+        }
+        openRecorder(uri, music = false)
+        recorder!!.start()
+        return false
+    }
+
+    /**
+     * Prepares a recorder writing to [uri]: stereo first, mono if the device refuses. [music] leaves out the phone's
+     * voice processing (noise reduction, automatic volume) and doubles the bitrate.
+     */
+    private fun openRecorder(uri: Uri, music: Boolean) {
         var lastError: Exception? = null
         for (channels in intArrayOf(2, 1)) {
             try {
@@ -184,12 +209,14 @@ class RecordingService : Service() {
                 val candidate = MediaRecorder(this)
                 recorder = candidate
                 candidate.apply {
-                    setAudioSource(MediaRecorder.AudioSource.MIC)
+                    val source = if (music) AudioInput.musicSource(this@RecordingService) else AudioSource.MIC
+                    setAudioSource(source)
                     setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
                     setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
                     setAudioChannels(channels)
                     setAudioSamplingRate(SAMPLE_RATE)
-                    setAudioEncodingBitRate(BIT_RATE_PER_CHANNEL * channels)
+                    val perChannel = if (music) MUSIC_BIT_RATE_PER_CHANNEL else BIT_RATE_PER_CHANNEL
+                    setAudioEncodingBitRate(perChannel * channels)
                     setOutputFile(fd.fileDescriptor)
                     AudioInput.chosenDevice(this@RecordingService)?.let { setPreferredDevice(it) }
                     setOnErrorListener { _, what, extra ->
@@ -544,6 +571,9 @@ class RecordingService : Service() {
         private const val NOTIFICATION_ID = 1
         private const val SAMPLE_RATE = 48_000
         private const val BIT_RATE_PER_CHANNEL = 128_000
+
+        /** Music mode's bitrate per channel; the phone lowers it to what its encoder allows. */
+        private const val MUSIC_BIT_RATE_PER_CHANNEL = 256_000
         private const val LEVEL_INTERVAL_MS = 60L
         private const val MAX_LEVELS = 240
         private const val STORAGE_CHECK_MS = 15_000L

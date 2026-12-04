@@ -3,6 +3,7 @@ package io.github.serhiikazarian.recorder
 import android.content.Context
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
+import android.media.MediaRecorder
 
 /** Which microphone a recording listens to. Read when a recording starts, so a change applies to the next one. */
 object AudioInput {
@@ -26,6 +27,17 @@ object AudioInput {
     fun setMusic(context: Context, on: Boolean) {
         prefs(context).edit().putBoolean(KEY_MUSIC, on).apply()
     }
+
+    /**
+     * Music mode's microphone path, without the phone's noise reduction and automatic volume: the raw one where the
+     * phone offers it, else the one meant for speech recognition, which leaves both out too.
+     */
+    fun musicSource(context: Context): Int =
+        if (audio(context).getProperty(AudioManager.PROPERTY_SUPPORT_AUDIO_SOURCE_UNPROCESSED) == "true") {
+            MediaRecorder.AudioSource.UNPROCESSED
+        } else {
+            MediaRecorder.AudioSource.VOICE_RECOGNITION
+        }
 
     /** External microphones plugged in now, by name. */
     fun inputs(context: Context): List<Input> = audio(context).getDevices(AudioManager.GET_DEVICES_INPUTS)
