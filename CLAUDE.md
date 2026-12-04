@@ -14,16 +14,17 @@ Version: `versionName` in `app/build.gradle.kts`.
 ## Screens and journey
 One screen (`RecorderScreen`), the round record button fixed at the bottom; turned sideways the controls stand in a
 column at the side. Every dialog is an `AppDialog` (rounded, follows the back swipe).
-- Library pane: title "Recorder" + ⋮ (Record with the screen off, Bookmarks only, Check for updates: always last);
+- Library pane: title "Recorder" + ⋮ (Record with the screen off, Microphone, Bookmarks only, Check for updates: always last);
   background banner while setup is needed; day labels (Today, Yesterday, 2 December) over cards. Card: play disc
   (red when current), name (+ yellow bookmark, loop sign), length, ⋮ (Loop, Overdub, Trim, Rename, Copy, Share,
-  Delete). Current card unfolds a seek bar with scrub sound and times. Swipe right: bookmark (tick, ding). Long-press:
+  Delete). Current card unfolds a seek bar with scrub sound, times, yellow marker dots, and −10 / speed / +10. Swipe right: bookmark (tick, ding). Long-press:
   selection mode, the bar slides over the title (count, select all, share, delete; back leaves). Tap empty space:
   player closes. Bottom fade above the button.
 - Recording pane: pulsing RECORDING/PAUSED label, big timer, edge-to-edge live waveform; discard (asks) left,
-  stop (disc folds to square) centre, pause/resume right. Long-press record: 3-2-1 countdown veil, tap cancels.
+  stop (disc folds to square) centre, pause/resume right; under the waveform a latched "Too loud" light (tap clears)
+  and Mark (counts, also in the notification). Long-press record: 3-2-1 countdown veil, tap cancels.
   Overdub keeps the library on screen, its backing card locked and marked.
-- Dialogs: Trim (waveform bar, two handles, red playhead dot, preview, Save/Cancel), Rename, Delete confirm,
+- Dialogs: Microphone (Automatic or a wired/USB mic, Raw sound switch), Trim (waveform bar, two handles, red playhead dot, preview, Save/Cancel), Rename, Delete confirm,
   Update (notes, download bar, install), screen-off setup guide (a row per setting), microphone permission.
   Snackbars for errors.
 - Outside: notification (Pause/Resume, Stop; static icon), home-screen widget (record/stop), launcher shortcut.
@@ -38,12 +39,13 @@ column at the side. Every dialog is an `AppDialog` (rounded, follows the back sw
   `BackingTrack` (overdub), `Player`, `AudioFocus` (speaker, unplugged headphones), `Recordings` (MediaStore: save,
   rename, copy, delete, trim; bookmark = `IS_FAVORITE`), `Peaks`/`Waveforms`, `Updater`, `Sounds` (UI sounds;
   `ScrubGrains` paces the scrub), `RecorderWidget`, `Format` (times, names), `BackgroundSetup` (battery and background
-  checks), `RecorderApp` (startup, jobs that outlive screens), `MainActivity`/`MainViewModel` (wiring, screen state).
+  checks), `AudioInput` (chosen mic, raw sound), `Markers` (marked moments, app-private, by recording id), `RecorderApp` (startup, jobs that outlive screens), `MainActivity`/`MainViewModel` (wiring, screen state).
   `ui/`: `RecorderScreen` (panes, recording pane), `Controls` (record, pause, discard), `Library` (list, day labels,
   dialogs, "Bookmarks only" filter), `Arrival` (a new recording's drop and the day label's cover), `SelectionBar`,
   `RecordingCard` (row, seek bar, menu), `SwipeToBookmark` (row swipe), `TrimDialog` (window, preview), `TrimBar`
   (handles, dot, `DotTicks`, `PlayheadGlide`, drawing), `Dialogs`, `UpdateDialog`, `BackgroundSetup`, `Countdown`,
-  `BackPreview`, `Waveform` (live waveform), `Theme` (colours), `Motion` (easing, `reduceMotion()`, red gloss).
+  `BackPreview`, `Waveform` (live waveform, clip light), `MicrophoneDialog`, `Transport` (skips, speed),
+  `MarkButton`, `Theme` (colours), `Motion` (easing, `reduceMotion()`, red gloss).
   Release key: `SIGNING.md`.
 - Tuning numbers are named constants at the top of their file, with a one-line comment: `SCREAMING_CASE` for a
   `const val`, `PascalCase` for sizes and colours (`RowGap`). Never retype shared values: colours from
