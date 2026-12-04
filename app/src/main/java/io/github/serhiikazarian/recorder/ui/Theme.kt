@@ -19,6 +19,9 @@ val RecordRedDeep = Color(0xFFC93427)
 /** A warm golden yellow for bookmarks, deep enough to read on the light cards too. */
 val BookmarkYellow = Color(0xFFF4B400)
 
+/** Between the bookmark yellow and the record red: the middle step of a loud bar in the live waveform. */
+val LoudOrange = Color(0xFFEE7D1C)
+
 private val Dark = darkColorScheme(
     primary = RecordRed,
     onPrimary = Color.White,

@@ -22,7 +22,8 @@ column at the side. Every dialog is an `AppDialog` (rounded, follows the back sw
   selection mode, the bar slides over the title (count, select all, share, delete; back leaves). Tap empty space:
   player closes. Bottom fade above the button.
 - Recording pane: pulsing RECORDING/PAUSED label, big timer, edge-to-edge live waveform; discard (asks) left,
-  stop (disc folds to square) centre, pause/resume right; a bar near the ceiling warms to yellow, orange, red at a clip.
+  stop (disc folds to square) centre, pause/resume right. The waveform is shaped, not metered: hills and valleys, the
+  tallest bars (loud sound held over a second) yellow at the tips, then orange over yellow, then red.
   Long-press record: 3-2-1 countdown veil, tap cancels. Swipe up from the record button (idle): the timer dial opens;
   a tap always records at once. A timed recording shows "Stops after" under the timer. Every recording stops and saves itself at 5 hours (paused time not counted).
   Overdub keeps the library on screen, its backing card locked and marked.
@@ -49,7 +50,7 @@ column at the side. Every dialog is an `AppDialog` (rounded, follows the back sw
   dialogs, "Bookmarks only" filter), `Arrival` (a new recording's drop and the day label's cover), `SelectionBar`,
   `RecordingCard` (row, seek bar, menu), `SwipeToBookmark` (row swipe), `TrimDialog` (window, preview), `TimerDialog` (the timer's sheet and panel), `TimerDial` (half-dome knob: state, click-stops, drawing; its maths in `TimedRecording`), `TrimBar`
   (handles, dot, `DotTicks`, `PlayheadGlide`, drawing), `Dialogs`, `UpdateDialog`, `BackgroundSetup`, `Countdown`,
-  `BackPreview`, `Waveform` (live waveform, loud bars' colours; `heat` in `Format`), `MicrophoneDialog`, `SpeedButton`,
+  `BackPreview`, `Waveform` (live waveform; its heights and colour steps in `WaveShape`), `MicrophoneDialog`, `SpeedButton`,
   `PlainRipple` (a card's press shade; the system ripple draws a sparkle of noise, grainy on a held card),
   `Theme` (colours), `Motion` (easing, `reduceMotion()`, red gloss).
   Release key: `SIGNING.md`.
@@ -63,7 +64,7 @@ column at the side. Every dialog is an `AppDialog` (rounded, follows the back sw
 - No Android SDK here: CI is the only build. Every push runs `check.yml` as one Gradle run (`--continue`, configuration
   cache), so one push reports every failure: function length (none of 68+ lines, `tools/long-functions.py [N]`, split
   by meaning), unit tests (lean: pure logic only, no Android or Compose; fragile timing and gesture rules live in small
-  classes for that, `ScrubGrains`, `DotTicks`, `DialTicks`, `heldStop`, `dropRowHeight`), lint (skips test code and the release build's repeat
+  classes for that, `ScrubGrains`, `DotTicks`, `DialTicks`, `heldStop`, `dropRowHeight`, `waveShape`), lint (skips test code and the release build's repeat
   pass), debug build, ktlint (`android_studio`, 120 columns, a blank line around a local `fun`), screen pictures. Main
   saves the Gradle cache; every run restores the newest. On main the signed APK builds alongside, so a release is out
   ~2½ min after the push.
@@ -112,6 +113,9 @@ column at the side. Every dialog is an `AppDialog` (rounded, follows the back sw
   an animation, a temporary Robolectric test (`createAndroidComposeRule`, `mainClock.autoAdvance = false`, draw the
   window every 16 ms) prints each frame as a `=== build/frames/<n>.png` block for `ci.py --take`; remove it and its
   test dependencies after.
+- The phone pins ordinary close speech at the ceiling: `maxAmplitude` reads full scale for most levels (1.94 drew a
+  red wall). The live waveform must not colour or size a bar by its peak alone; `WaveShape` weighs how long loud
+  sound holds, and `WaveShapeTest` keeps Serj's own talk almost white.
 - Online only for the update check, and only when tapped.
 - Outside the app, nothing animates: the notification has a static icon (ColorOS ignores timers and animation; paused
   shows the time), and the widget records via `PendingIntent.getForegroundService`, so the launcher plays none. The

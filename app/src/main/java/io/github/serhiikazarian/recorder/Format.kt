@@ -46,22 +46,6 @@ fun formatSpeed(speed: Float): String {
     return rounded.toPlainString() + "×"
 }
 
-/** A level this high (about -0.5 dBFS, a peak of 31 000 of 32 767) counts as clipping: the sound hit the ceiling. */
-const val CLIP_LEVEL = 0.99f
-
-/** From this level (about -9 dBFS) the waveform starts to warm towards yellow. */
-const val WARM_LEVEL = 0.8125f
-
-/** At this level (about -6 dBFS) the waveform is fully yellow; above it reddens, orange halfway to the ceiling. */
-const val HOT_LEVEL = 0.875f
-
-/** How near the ceiling a level from [levelFromAmplitude] is: 0 clean, 1 yellow, 1.5 orange, 2 red (clipping). */
-fun heat(level: Float): Float = when {
-    level <= WARM_LEVEL -> 0f
-    level <= HOT_LEVEL -> (level - WARM_LEVEL) / (HOT_LEVEL - WARM_LEVEL)
-    else -> 1f + ((level - HOT_LEVEL) / (CLIP_LEVEL - HOT_LEVEL)).coerceAtMost(1f)
-}
-
 /** Maps a 16-bit peak amplitude to 0..1 on a decibel scale (-48 dB and below is silence). */
 fun levelFromAmplitude(amplitude: Int): Float {
     if (amplitude <= 0) return 0f

@@ -28,8 +28,6 @@ import io.github.serhiikazarian.recorder.ui.RecorderTheme
 import io.github.serhiikazarian.recorder.ui.TimerDialState
 import io.github.serhiikazarian.recorder.ui.TimerPanel
 import io.github.serhiikazarian.recorder.ui.rememberTimerDial
-import kotlin.math.abs
-import kotlin.math.sin
 
 // Renders the real screens without a phone:
 //   ./gradlew updateDebugScreenshotTest
@@ -46,12 +44,14 @@ private val sampleRecordings = listOf(
     Recording(4, Uri.parse("content://x/4"), "2026-11-28 09.05", 48_000, NOW - 380_000_000),
 )
 
-/** Something that looks like speech: bursts with pauses. */
-private val sampleLevels = FloatArray(120) { i ->
-    val envelope = abs(sin(i * 0.11)) * abs(sin(i * 0.043 + 1.0))
-    val detail = 0.55 + 0.45 * abs(sin(i * 1.7))
-    (0.18 + 0.8 * envelope * detail).toFloat().coerceIn(0f, 1f)
-}
+/**
+ * A take as the phone hands it over, oldest first, a digit per level: 9 is pinned at the ceiling, lower digits are
+ * the dips and pauses. Words of talk, with one loud stretch held for three seconds (in view sideways).
+ */
+private const val SAMPLE = "11999989999119999911" + "9999999999999999999999999999999999999999999999999" +
+    "211999919999998921991299999999999989999919998999199"
+
+private val sampleLevels = FloatArray(SAMPLE.length) { (SAMPLE[it] - '0') / 9f }
 
 private fun active(elapsedMs: Long, paused: Boolean) = RecState.Active(
     uri = Uri.parse("content://x/9"),
