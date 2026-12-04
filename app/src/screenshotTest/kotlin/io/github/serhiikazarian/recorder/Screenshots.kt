@@ -36,6 +36,7 @@ import io.github.serhiikazarian.recorder.ui.RecorderScreen
 import io.github.serhiikazarian.recorder.ui.RecorderTheme
 import io.github.serhiikazarian.recorder.ui.TimerDialState
 import io.github.serhiikazarian.recorder.ui.TimerPanel
+import io.github.serhiikazarian.recorder.ui.TipsCard
 import io.github.serhiikazarian.recorder.ui.rememberTimerDial
 
 // Renders the real screens without a phone:
@@ -302,10 +303,36 @@ fun MenuMusicOn() {
                     MenuItem(R.string.music_mode, R.drawable.ic_music, lit = true) {}
                     MenuItem(R.string.action_bookmarked_only, R.drawable.ic_bookmark_menu, checked = false) {}
                     MenuItem(R.string.action_updates, R.drawable.ic_update) {}
+                    MenuItem(R.string.action_tips, R.drawable.ic_bulb) {}
                 }
             }
         }
     }
+}
+
+/** ⋮ > Tips: the first tip, over the list. */
+@PreviewTest
+@PhoneDark
+@Composable
+fun Tips() {
+    Screen()
+    RecorderTheme { TipsCard {} }
+}
+
+@PreviewTest
+@PhoneLight
+@Composable
+fun TipsLight() {
+    Screen()
+    RecorderTheme { TipsCard {} }
+}
+
+@PreviewTest
+@PhoneLargeFont
+@Composable
+fun TipsLargeFont() {
+    Screen()
+    RecorderTheme { TipsCard {} }
 }
 
 /** ⋮ > Microphone with a USB microphone plugged in and chosen. */

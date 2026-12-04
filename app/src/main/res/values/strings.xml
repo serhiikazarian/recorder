@@ -21,6 +21,12 @@
     <string name="action_bookmark">Bookmark</string>
     <string name="action_unbookmark">Remove bookmark</string>
     <string name="action_bookmarked_only">Bookmarks only</string>
+    <string name="action_tips">Tips</string>
+    <string name="tip_countdown">Hold ● to start the countdown</string>
+    <string name="tip_timer">Swipe up from ● to set how long to record</string>
+    <string name="tip_bookmark">Swipe right to add to favorites</string>
+    <string name="tip_select">Hold a recording to select several</string>
+    <string name="tip_menu_slide">In a ⋮ menu, slide your finger to an item and let go</string>
     <string name="bookmarks_empty">No bookmarks yet. Swipe right to add a bookmark.</string>
     <string name="bookmarked">Bookmarked</string>
     <string name="action_overdub">Overdub</string>

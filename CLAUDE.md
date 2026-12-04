@@ -16,7 +16,7 @@ One screen (`RecorderScreen`), the round record button fixed at the bottom; turn
 column at the side. Every dialog is an `AppDialog` (rounded, follows the back swipe); the timer alone is a bottom sheet.
 - Library pane: at the top of an upright list the title sits low under empty space (about a quarter of the list's
   height), so the rows start in the thumb's reach; scrolling up takes the space away with the finger until the title is
-  at the top, and a scroll let go part-way goes on to the nearer end (none sideways). Title "Recorder" + ⋮ (Record with the screen off, Microphone options, Music mode (glows red while on), Bookmarks only, Check for updates: always
+  at the top, and a scroll let go part-way goes on to the nearer end (none sideways). Title "Recorder" + ⋮ (Record with the screen off, Microphone options, Music mode (glows red while on), Bookmarks only, Check for updates, Tips: always
   last; in any ⋮ menu the item under a finger is shaded, the shade moves with a tick on each item as the finger drags, and
   letting go chooses it, off the menu nothing);
   background banner while setup is needed; day labels (Today, Yesterday, 2 December) over cards. Card: play disc
@@ -35,7 +35,8 @@ column at the side. Every dialog is an `AppDialog` (rounded, follows the back sw
 - Dialogs: Timer (a bottom sheet: Record alone and centred, no title or Cancel (a tap outside or Back closes it), "Turn the dial", and the top half of a black dome standing on the screen's
   bottom edge; white pointer line, click-stops 1, 3, 5, 15, 30, 55 min and Other fanned over it; at Other (from 1 h)
   minute marks turn under a red mark, a sweep across adds an hour, up to 5 h; pushed past 5 h it knocks once, firmer than a click, and bounces a touch: `atFreeLimit`, `DialFeel`), Microphone options (Automatic or a wired/USB mic; a plain WAV switch), Trim (waveform bar, two handles, red playhead dot, preview, Save/Cancel), Rename, Delete confirm,
-  Update (notes, download bar, install), screen-off setup guide (a row per setting), microphone permission.
+  Update (notes, download bar, install), Tips (a small card: bulb, one tip, page dots, swiped; a ● in a tip's text is drawn
+  as a red dot; a tap outside or Back closes it), screen-off setup guide (a row per setting), microphone permission.
   Snackbars for errors.
 - Outside: notification (Pause/Resume, Stop; static icon), home-screen widget (record/stop), launcher shortcut.
 - Journey: record (tap, long-press for 3-2-1, or swipe up for the timer) → stop → the card drops into Today with a bounce (a long take's comes down slowly while it is saved) → tap to play,
@@ -55,7 +56,7 @@ column at the side. Every dialog is an `AppDialog` (rounded, follows the back sw
   `ui/`: `RecorderScreen` (panes, recording pane), `Controls` (record, pause, discard; swipe up for the timer), `Library` (list, day labels,
   dialogs, "Bookmarks only" filter), `Arrival` (a new recording's drop and the day label's cover), `TitleSpace` (the empty space above the title, the
   list's scroll through it, where a let-go scroll rests), `SelectionBar`,
-  `RecordingCard` (row, seek bar and its glide, menu), `SwipeToBookmark` (row swipe), `TrimDialog` (window, preview), `TimerDialog` (the timer's sheet and panel), `TimerDial` (half-dome knob: state, click-stops, drawing; its maths in `TimedRecording`), `TrimBar`
+  `RecordingCard` (row, seek bar and its glide, menu), `SwipeToBookmark` (row swipe), `TrimDialog` (window, preview), `TimerDialog` (the timer's sheet and panel), `Tips` (⋮ > Tips card), `TimerDial` (half-dome knob: state, click-stops, drawing; its maths in `TimedRecording`), `TrimBar`
   (handles, dot, `DotTicks`, `PlayheadGlide`, drawing), `Dialogs`, `UpdateDialog`, `BackgroundSetup`, `Countdown`,
   `BackPreview`, `Waveform` (live waveform; its heights and colour steps in `WaveShape`), `MicrophoneDialog`, `SpeedButton`, `Menu` (`AppMenu`, `MenuItem`, `MenuTicks`, `MoreButton`: every ⋮ and its round press shade, `toggle`: the on/off haptic of Music mode, WAV, play/pause),
   `PlainRipple` (a press's shade: a ring round the play disc or out from a ⋮, or even across a card; the system ripple draws a sparkle
@@ -142,7 +143,7 @@ column at the side. Every dialog is an `AppDialog` (rounded, follows the back sw
 - The waveform reader steps through audio with `MediaExtractor.advance()`, never seeks (1.38: the waveform never
   finished). Trim's cut may seek once, to where the cut starts.
 - Hidden overlays leave composition (`AnimatedVisibility`): an invisible clickable one swallows touches (1.31).
-- `BackPreview.Follow()` must be composed inside the dialog window, so every dialog goes through `AppDialog`. The timer's
+- `BackPreview.Follow()` must be composed inside the dialog window, so every dialog goes through `AppDialog` (the Tips card has its own `Dialog` and calls `Follow` inside it). The timer's
   `ModalBottomSheet` follows the back swipe by itself; its picture draws `TimerPanel` without the sheet.
 - UI sounds: about -24 dBFS, normal ringer mode only, never while recording.
 - The player's position is read 20 times a second (`MainActivity`), never per frame. The seek bar's thumb and Trim's
