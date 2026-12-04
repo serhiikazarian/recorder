@@ -14,7 +14,9 @@ Version: `versionName` in `app/build.gradle.kts`.
 ## Screens and journey
 One screen (`RecorderScreen`), the round record button fixed at the bottom; turned sideways the controls stand in a
 column at the side. Every dialog is an `AppDialog` (rounded, follows the back swipe); the timer alone is a bottom sheet.
-- Library pane: title "Recorder" + ⋮ (Record with the screen off, Microphone, Music mode (glows red while on), Bookmarks only, Check for updates: always
+- Library pane: at the top of an upright list the title sits low under empty space (about a quarter of the list's
+  height), so the rows start in the thumb's reach; scrolling up takes the space away with the finger until the title is
+  at the top, and a scroll let go part-way goes on to the nearer end (none sideways). Title "Recorder" + ⋮ (Record with the screen off, Microphone, Music mode (glows red while on), Bookmarks only, Check for updates: always
   last; in any ⋮ menu the item under a finger is shaded, the shade moves with a tick on each item as the finger drags, and
   letting go chooses it, off the menu nothing);
   background banner while setup is needed; day labels (Today, Yesterday, 2 December) over cards. Card: play disc
@@ -49,7 +51,8 @@ column at the side. Every dialog is an `AppDialog` (rounded, follows the back sw
   `ScrubGrains` paces the scrub), `RecorderWidget`, `Format` (times, names), `BackgroundSetup` (battery and background
   checks), `AudioInput` (chosen mic, music mode), `RecorderApp` (startup, jobs that outlive screens), `MainActivity`/`MainViewModel` (wiring, screen state).
   `ui/`: `RecorderScreen` (panes, recording pane), `Controls` (record, pause, discard; swipe up for the timer), `Library` (list, day labels,
-  dialogs, "Bookmarks only" filter), `Arrival` (a new recording's drop and the day label's cover), `SelectionBar`,
+  dialogs, "Bookmarks only" filter), `Arrival` (a new recording's drop and the day label's cover), `TitleSpace` (the empty space above the title, the
+  list's scroll through it, where a let-go scroll rests), `SelectionBar`,
   `RecordingCard` (row, seek bar, menu), `SwipeToBookmark` (row swipe), `TrimDialog` (window, preview), `TimerDialog` (the timer's sheet and panel), `TimerDial` (half-dome knob: state, click-stops, drawing; its maths in `TimedRecording`), `TrimBar`
   (handles, dot, `DotTicks`, `PlayheadGlide`, drawing), `Dialogs`, `UpdateDialog`, `BackgroundSetup`, `Countdown`,
   `BackPreview`, `Waveform` (live waveform; its heights and colour steps in `WaveShape`), `MicrophoneDialog`, `SpeedButton`, `Menu` (`AppMenu`, `MenuItem`, `MenuTicks`),
@@ -66,7 +69,7 @@ column at the side. Every dialog is an `AppDialog` (rounded, follows the back sw
 - No Android SDK here: CI is the only build. Every push runs `check.yml` as one Gradle run (`--continue`, configuration
   cache), so one push reports every failure: function length (none of 68+ lines, `tools/long-functions.py [N]`, split
   by meaning), unit tests (lean: pure logic only, no Android or Compose; fragile timing and gesture rules live in small
-  classes for that, `ScrubGrains`, `DotTicks`, `DialTicks`, `heldStop`, `dropRowHeight`, `waveShape`), lint (skips test code and the release build's repeat
+  classes for that, `ScrubGrains`, `DotTicks`, `DialTicks`, `heldStop`, `dropRowHeight`, `waveShape`, `titleRest`), lint (skips test code and the release build's repeat
   pass), debug build, ktlint (`android_studio`, 120 columns, a blank line around a local `fun`), screen pictures. Main
   saves the Gradle cache; every run restores the newest. On main the signed APK builds alongside, so a release is out
   ~2½ min after the push.

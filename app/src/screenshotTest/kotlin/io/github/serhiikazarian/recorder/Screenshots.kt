@@ -276,7 +276,8 @@ fun RecordingTimed() = Screen(state = active(42_300, paused = false).copy(limitM
 fun MenuMusicOn() {
     Screen()
     RecorderTheme {
-        Box(Modifier.fillMaxSize().padding(top = 72.dp, end = 12.dp), contentAlignment = Alignment.TopEnd) {
+        // Under the ⋮, which sits below the title's empty space at the top of the list.
+        Box(Modifier.fillMaxSize().padding(top = 283.dp, end = 12.dp), contentAlignment = Alignment.TopEnd) {
             Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
                 Column(Modifier.width(IntrinsicSize.Max).padding(vertical = 8.dp)) {
                     MenuItem(R.string.background_title, R.drawable.ic_battery) {}

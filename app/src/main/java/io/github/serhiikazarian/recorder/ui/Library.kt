@@ -11,6 +11,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -50,6 +51,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -144,9 +146,11 @@ internal fun LibraryPane(
     val selectionBack = remember { BackPreview(leaves = false) }
     selectionBack.Follow(enabled = selected.isNotEmpty()) { selected = emptySet() }
 
-    Box(Modifier.fillMaxSize()) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val title = rememberTitleSpace(maxWidth, maxHeight)
         RecordingList(
             list = list,
+            title = title,
             playback = playback,
             leaving = leaving,
             selected = selected,
@@ -165,31 +169,31 @@ internal fun LibraryPane(
             onSelect = { selected = it },
             onShare = actions.share,
             onDelete = { dialog = ListDialog.Delete(selected) },
+            top = { title.left },
         )
     }
 
-    dialog?.let { open ->
-        ListDialogs(
-            dialog = open,
-            list = list,
-            playback = playback,
-            actions = actions,
-            onClose = { dialog = null },
-            onDeleted = { ids ->
-                selected = selected - ids
-                playback.id?.takeIf { it in ids }?.let { leaving = leaving + (it to playback.frozen()) }
-            },
-        )
-    }
+    ListDialogs(
+        dialog = dialog,
+        list = list,
+        playback = playback,
+        actions = actions,
+        onClose = { dialog = null },
+        onDeleted = { ids ->
+            selected = selected - ids
+            playback.id?.takeIf { it in ids }?.let { leaving = leaving + (it to playback.frozen()) }
+        },
+    )
 }
 
 /**
- * The recordings, grouped by day under the title and the background banner. A tap on a card plays
+ * The recordings, grouped by day under the [title] and the background banner. A tap on a card plays
  * it, or, while some are [selected], selects it ([onToggle]); its menu opens dialogs ([onDialog]).
  */
 @Composable
 private fun RecordingList(
     list: List<Recording>,
+    title: TitleSpace,
     playback: PlaybackUi,
     leaving: Map<Long, PlaybackUi>,
     selected: Set<Long>,
@@ -216,10 +220,12 @@ private fun RecordingList(
             .pointerInput(selecting, locked) {
                 if (!selecting && !locked) detectTapGestures { actions.closePlayer() }
             },
+        state = title.list,
         contentPadding = PaddingValues(top = 20.dp, bottom = 28.dp),
         verticalArrangement = Arrangement.spacedBy(RowGap),
+        flingBehavior = rememberTitleSnap(title),
     ) {
-        item(key = "header") { FadingHeader(hidden = selecting, actions = actions, filter = filter) }
+        item(key = "header") { FadingHeader(hidden = selecting, space = title.height, actions, filter) }
         if (setup.needsAttention) {
             item(key = "background") {
                 BackgroundBanner(status = setup, onClick = actions.openBackgroundSetup, modifier = listItem())
@@ -280,16 +286,19 @@ private fun LazyItemScope.ListedRecording(
     }
 }
 
-/** The title, fading out while [hidden] under the selection bar instead of peeking out below it. */
+/**
+ * The title under its empty [space], fading out while [hidden] under the selection bar instead of
+ * peeking out below it.
+ */
 @Composable
-private fun FadingHeader(hidden: Boolean, actions: RecorderActions, filter: BookmarkFilter) {
+private fun FadingHeader(hidden: Boolean, space: Dp, actions: RecorderActions, filter: BookmarkFilter) {
     val headerAlpha by animateFloatAsState(if (hidden) 0f else 1f, tween(HEADER_FADE_MS), label = "header")
     Header(
         onSetup = actions.openBackgroundSetup,
         onMicrophone = actions.openMicrophone,
         onUpdates = actions.checkForUpdates,
         filter = filter,
-        modifier = Modifier.graphicsLayer { alpha = headerAlpha },
+        modifier = Modifier.padding(top = space).graphicsLayer { alpha = headerAlpha },
     )
 }
 
@@ -339,10 +348,10 @@ private fun BottomFade(modifier: Modifier) {
 /** Rows held for deleted recordings, less any still [listed]: deleting those failed, so they let go. */
 internal fun <T> Map<Long, T>.stillLeaving(listed: Set<Long>): Map<Long, T> = filterKeys { it !in listed }
 
-/** The open [dialog], about recordings in [list]; nothing if they have gone meanwhile. */
+/** The open [dialog], if any, about recordings in [list]; nothing if they have gone meanwhile. */
 @Composable
 private fun ListDialogs(
-    dialog: ListDialog,
+    dialog: ListDialog?,
     list: List<Recording>,
     playback: PlaybackUi,
     actions: RecorderActions,
@@ -351,6 +360,7 @@ private fun ListDialogs(
 ) {
     val haptics = LocalHapticFeedback.current
     when (dialog) {
+        null -> Unit
         is ListDialog.Trim -> list.find { it.id == dialog.id }?.let { recording ->
             TrimDialog(recording, playback, actions, onDismiss = onClose)
         }

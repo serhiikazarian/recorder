@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -39,6 +40,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.serhiikazarian.recorder.R
@@ -70,7 +72,7 @@ private const val SELECT_ALL_LIGHT_MS = 200
 
 /**
  * The selection bar, sliding down over the title, so the cards never jump when selection starts.
- * Shown while anything is [selected].
+ * Shown while anything is [selected], [top] px down the screen, where the title is.
  */
 @Composable
 internal fun SelectionOverlay(
@@ -79,6 +81,7 @@ internal fun SelectionOverlay(
     onSelect: (Set<Long>) -> Unit,
     onShare: (List<Recording>) -> Unit,
     onDelete: () -> Unit,
+    top: () -> Int,
 ) {
     val selecting = selected.isNotEmpty()
     // The count is remembered so the bar does not read "0 selected" while it slides away.
@@ -86,6 +89,7 @@ internal fun SelectionOverlay(
     if (selecting) lastCount[0] = selected.size
     AnimatedVisibility(
         visible = selecting,
+        modifier = Modifier.offset { IntOffset(0, top()) },
         enter = slideInVertically(spring(BAR_DAMPING, BAR_STIFFNESS)) { -it } + fadeIn(tween(BAR_FADE_MS)),
         exit = slideOutVertically(tween(BAR_SLIDE_OUT_MS, easing = EaseOutSoft)) { -it } + fadeOut(tween(BAR_FADE_MS)),
     ) {
