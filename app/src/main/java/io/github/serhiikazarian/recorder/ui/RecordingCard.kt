@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -64,6 +65,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
@@ -105,6 +107,10 @@ private const val THUMB_HELD_SCALE = 1.35f
 
 /** How springy the seek bar's thumb grows and shrinks back (1 = no bounce). */
 private const val THUMB_DAMPING = 0.6f
+
+/** How far the seek bar and the times under it sit above their place, drawn and touched alike: Serj asked for
+ * "a tiny miniscule bit higher" (2.18). The card keeps its size. */
+private val SeekRowLift = 4.dp
 
 /** The space on each side of a card. */
 private val CardInset = 16.dp
@@ -684,7 +690,8 @@ private fun SeekRow(playback: PlaybackUi, enabled: Boolean, actions: RecorderAct
     Glide(playback, on = playback.playing && !playback.still && dragged == null, glided) { trackPx }
     val duration = playback.durationMs.coerceAtLeast(1).toFloat()
     val position = dragged ?: (glided.value ?: playback.positionMs().toFloat()).coerceIn(0f, duration)
-    Column(Modifier.padding(start = 18.dp, end = 18.dp, bottom = 14.dp)) {
+    val haptics = LocalHapticFeedback.current
+    Column(Modifier.offset(y = -SeekRowLift).padding(start = 18.dp, end = 18.dp, bottom = 14.dp)) {
         val colors = SliderDefaults.colors(
             activeTrackColor = MaterialTheme.colorScheme.onSurface,
             inactiveTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
@@ -692,6 +699,7 @@ private fun SeekRow(playback: PlaybackUi, enabled: Boolean, actions: RecorderAct
         Slider(
             value = position,
             onValueChange = {
+                if (dragged == null) haptics.performHapticFeedback(HapticFeedbackType.SegmentTick) // Scrub starts.
                 dragged = it
                 onScrub(it.toLong())
             },
