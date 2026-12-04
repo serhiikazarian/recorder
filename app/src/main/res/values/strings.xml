@@ -128,4 +128,6 @@
     <string name="action_skip_back">Back 10 seconds</string>
     <string name="action_skip_forward">Forward 10 seconds</string>
     <string name="action_speed">Speed %1$s</string>
+    <string name="action_mark">Mark</string>
+    <string name="action_mark_count">Mark · %1$d</string>
 </resources>
