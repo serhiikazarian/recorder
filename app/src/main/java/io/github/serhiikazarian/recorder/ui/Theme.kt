@@ -8,7 +8,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
 /** The record button's red, also the theme's primary colour: the current recording, the playback dot. */
-val RecordRed = Color(0xFFE5483A)
+val RecordRed = Color(0xFF2050E0)
 
 /** The record red lit from above, for the top of the glossy red button. */
 val RecordRedLight = Color(0xFFF2695C)
