@@ -16,13 +16,15 @@ Version: `versionName` in `app/build.gradle.kts`.
   why/when question or a likely regression. Skip reference pictures, `res/raw` and build output.
 - Edit the file that owns the behaviour: `Recorder` (state), `RecordingService` (service, notification),
   `BackingTrack` (overdub), `Player`, `AudioFocus` (speaker, unplugged headphones), `Recordings` (MediaStore: save,
-  rename, copy, delete, trim), `Peaks`/`Waveforms`, `Updater`, `Sounds`, `RecorderWidget`, `Format` (times, names),
-  `BackgroundSetup` (battery and background checks), `RecorderApp` (startup, jobs that outlive screens),
-  `MainActivity`/`MainViewModel` (wiring, screen state); `ui/`: `RecorderScreen`, `Library`, `RecordingCard`,
-  `TrimDialog`, `Dialogs`, `UpdateDialog`, `BackgroundSetup`, `Countdown`, `BackPreview`, `Waveform` (live waveform),
-  `Theme` (colours), `Motion` (easing, `reduceMotion()`, red gloss). Release key: `SIGNING.md`.
+  rename, copy, delete, trim; bookmark = `IS_FAVORITE`), `Peaks`/`Waveforms`, `Updater`, `Sounds`, `RecorderWidget`,
+  `Format` (times, names), `BackgroundSetup` (battery and background checks), `RecorderApp` (startup, jobs that
+  outlive screens), `MainActivity`/`MainViewModel` (wiring, screen state); `ui/`: `RecorderScreen`, `Library`,
+  `RecordingCard`, `SwipeToBookmark` (row swipe), `TrimDialog`, `Dialogs`, `UpdateDialog`, `BackgroundSetup`,
+  `Countdown`, `BackPreview`, `Waveform` (live waveform), `Theme` (colours), `Motion` (easing, `reduceMotion()`, red
+  gloss). Release key: `SIGNING.md`.
 - Tuning numbers are named constants at the top of their file, with a one-line comment. Never retype shared values:
-  colours from `MaterialTheme.colorScheme` or `RecordRed` and its shades in `ui/Theme.kt`, easing from `ui/Motion.kt`.
+  colours from `MaterialTheme.colorScheme` or `RecordRed` and its shades or `BookmarkYellow` in
+  `ui/Theme.kt`, easing from `ui/Motion.kt`.
   Decorative motion is off under `reduceMotion()`. Every word on screen is a string in both `values/` and `values-uk/`.
 
 ## Check and ship
