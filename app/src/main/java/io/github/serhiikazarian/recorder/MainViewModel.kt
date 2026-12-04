@@ -23,9 +23,19 @@ import kotlinx.coroutines.withContext
 
 class MainViewModel(private val app: Application) : AndroidViewModel(app) {
 
-    /** Null until the first load finishes. */
+    /** What the list shows: the saved recordings under any take still being saved. Null until the first load. */
     var recordings by mutableStateOf<List<Recording>?>(null)
         private set
+
+    /** The saved recordings as last read; null until the first load finishes. */
+    private var saved: List<Recording>? = null
+
+    /**
+     * Takes still being written out after Stop, by id ([Recordings.saving]): each is listed meanwhile, so its card
+     * can come down while it is saved. One stays until the list has been read again after its end, so its card
+     * never leaves and comes back.
+     */
+    private var beingSaved = emptyMap<Long, Recording>()
 
     val player = Player(app)
     private val sounds = Sounds(app)
@@ -59,6 +69,22 @@ class MainViewModel(private val app: Application) : AndroidViewModel(app) {
                     refresh(debounce = false)
                 }
         }
+        viewModelScope.launch {
+            Recordings.saving
+                .map { now -> now.mapValues { it.value.recording } }
+                .distinctUntilChanged()
+                .collect { now ->
+                    val ended = beingSaved.keys.any { it !in now }
+                    beingSaved = beingSaved + now
+                    show()
+                    if (ended) refresh()
+                }
+        }
+    }
+
+    /** Puts the list on screen: a bookmark still being written shows as asked, not as the file still has it. */
+    private fun show() {
+        recordings = saved?.let { withSaving(it, beingSaved.values).withWishes() }
     }
 
     fun refresh(debounce: Boolean = false) {
@@ -69,6 +95,8 @@ class MainViewModel(private val app: Application) : AndroidViewModel(app) {
             // media service restarts). Keep what is on screen and try again shortly.
             while (true) {
                 val writing = (Recorder.state.value as? RecState.Active)?.uri
+                // Takes whose saving ended before this read: published by now, if they could be, so it finds them.
+                val over = beingSaved.keys.filterNot(Recordings::isSaving)
                 val loaded = withContext(Dispatchers.IO) {
                     try {
                         Recordings.list(app, exclude = writing)
@@ -78,12 +106,16 @@ class MainViewModel(private val app: Application) : AndroidViewModel(app) {
                     }
                 }
                 if (loaded != null) {
-                    // A bookmark still being written shows as asked, not as the file still has it.
-                    recordings = loaded.withWishes()
+                    saved = loaded
+                    beingSaved = beingSaved - over
+                    show()
                     preloadWaveforms()
                     break
                 }
-                if (recordings == null) recordings = emptyList()
+                if (saved == null) {
+                    saved = emptyList()
+                    show()
+                }
                 delay(2_000)
             }
         }
@@ -97,7 +129,7 @@ class MainViewModel(private val app: Application) : AndroidViewModel(app) {
         if (preloadJob?.isActive == true) return
         preloadJob = viewModelScope.launch {
             delay(PRELOAD_DELAY_MS)
-            Waveforms.preload(app) { recordings.orEmpty() }
+            Waveforms.preload(app) { saved.orEmpty() }
         }
     }
 
@@ -120,7 +152,7 @@ class MainViewModel(private val app: Application) : AndroidViewModel(app) {
     fun toggleBookmark(recording: Recording) {
         val on = !recording.bookmarked
         val startWriter = bookmarkWrites.want(recording.id, on)
-        recordings = recordings?.withWishes()
+        show()
         if (on) sounds.ding()
         if (!startWriter) return // the write under way picks up the new wish when it ends
         viewModelScope.launch {
@@ -141,12 +173,16 @@ class MainViewModel(private val app: Application) : AndroidViewModel(app) {
         map { r -> bookmarkWrites.wish(r.id)?.let { r.copy(bookmarked = it) } ?: r }
 
     /**
-     * False, with a word to the user, while [recording] is being trimmed: playing, copying, sharing,
-     * renaming, deleting or overdubbing it would read a half-written file.
+     * False, with a word to the user, while [recording] is being trimmed or is still being saved: playing,
+     * copying, sharing, renaming, deleting or overdubbing it would read a half-written file.
      */
     fun usable(recording: Recording): Boolean {
-        if (!Recordings.isTrimming(recording.id)) return true
-        Recorder.notify(app, R.string.busy_trimming)
+        val busy = when {
+            Recordings.isTrimming(recording.id) -> R.string.busy_trimming
+            Recordings.isSaving(recording.id) -> R.string.state_saving
+            else -> return true
+        }
+        Recorder.notify(app, busy)
         return false
     }
 
@@ -197,9 +233,12 @@ class MainViewModel(private val app: Application) : AndroidViewModel(app) {
     fun countdownTick() = sounds.click()
 
     fun delete(chosen: List<Recording>) {
-        // One being trimmed stays; the rest go.
-        val recordings = chosen.filterNot { Recordings.isTrimming(it.id) }
-        if (recordings.size < chosen.size) Recorder.notify(app, R.string.busy_trimming)
+        // One being trimmed or still being saved stays; the rest go.
+        val recordings = chosen.filterNot { Recordings.isTrimming(it.id) || Recordings.isSaving(it.id) }
+        if (recordings.size < chosen.size) {
+            val saving = chosen.any { Recordings.isSaving(it.id) }
+            Recorder.notify(app, if (saving) R.string.state_saving else R.string.busy_trimming)
+        }
         if (recordings.isEmpty()) return
         if (recordings.any { it.id == player.currentId }) player.close()
         viewModelScope.launch {
@@ -295,6 +334,16 @@ class MainViewModel(private val app: Application) : AndroidViewModel(app) {
         const val TAG = "MainViewModel"
         const val PRELOAD_DELAY_MS = 1_500L
     }
+}
+
+/**
+ * The list with the takes still [beingSaved] first, newest on top; one already among the [saved] is not listed
+ * twice: its saved self has taken its place, in the same row.
+ */
+internal fun withSaving(saved: List<Recording>, beingSaved: Collection<Recording>): List<Recording> {
+    if (beingSaved.isEmpty()) return saved
+    val listed = saved.mapTo(HashSet()) { it.id }
+    return beingSaved.filter { it.id !in listed }.sortedByDescending { it.addedAtMs } + saved
 }
 
 /**

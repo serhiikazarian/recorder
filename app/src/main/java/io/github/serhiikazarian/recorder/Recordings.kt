@@ -28,8 +28,11 @@ import kotlin.math.abs
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -44,6 +47,12 @@ enum class Saved {
     /** Could not be finished now; its sound is kept, and the next start finishes it. */
     LATER,
 }
+
+/**
+ * A stopped take that is taking a while to be written out: the card the list shows for it meanwhile, and how
+ * far the writing has got, 0 to 1.
+ */
+data class Saving(val recording: Recording, val progress: Float)
 
 data class Recording(
     val id: Long,
@@ -83,6 +92,12 @@ object Recordings {
 
     /** ...plus this share of the length: one fiftieth. */
     private const val LENGTH_SLACK_SHARE = 50
+
+    /**
+     * How long writing a stopped take out may take before the list shows its card coming down: about as long as
+     * a short take needs to appear, so only a long one is shown this way.
+     */
+    private const val SAVING_CARD_AFTER_MS = 400L
 
     /** How often finishing a stopped recording is tried again before it is left for the next start. */
     private const val FINISH_RETRIES = 3
@@ -476,7 +491,7 @@ object Recordings {
      * take until its file is published. [stopped], whether the recorder stopped properly, matters only to a
      * recording without a raw take ([settle]).
      */
-    fun finishRecording(context: Context, uri: Uri, stopped: Boolean, onDone: (Saved) -> Unit): Job {
+    fun finishRecording(context: Context, uri: Uri, lengthMs: Long, stopped: Boolean, onDone: (Saved) -> Unit): Job {
         val app = context.applicationContext
         val journal = journal(app)
         // Should this not stick, the RECORDING entry still gets the file finished on the next start.
@@ -484,6 +499,8 @@ object Recordings {
         val step = if (stopped) Step.PUBLISH else Step.RECORDING
         return appScope.launch {
             val file = fileOps(app, uri)
+            val card = launch { listAsSaving(app, uri, lengthMs) }
+            file.onProgress = { done -> noteSaving(uri, done) }
             var settled = settle(step, file)
             repeat(FINISH_RETRIES) {
                 if (!settled) {
@@ -491,6 +508,9 @@ object Recordings {
                     settled = settle(step, file)
                 }
             }
+            // Published by now, if it could be: whoever shows its card reads the list again and finds it there.
+            card.cancelAndJoin()
+            mutableSaving.update { now -> now.filterKeys { it.toString() != uri.lastPathSegment } }
             if (settled) journal.clear(uri.toString())
             onDone(
                 when {
@@ -500,6 +520,42 @@ object Recordings {
                 },
             )
         }
+    }
+
+    private val mutableSaving = MutableStateFlow(emptyMap<Long, Saving>())
+
+    /**
+     * Stopped takes that are taking a while to be written out ([SAVING_CARD_AFTER_MS] or more), by id. The list
+     * shows their cards meanwhile, coming down as the writing goes, so a long take's wait is a slow drop and
+     * not a gap. One leaves only after its file is published, or could not be for now.
+     */
+    val saving: StateFlow<Map<Long, Saving>> = mutableSaving.asStateFlow()
+
+    /** Whether recording [id] is still being written out: nothing may open it until that is done. */
+    fun isSaving(id: Long): Boolean = id in mutableSaving.value
+
+    /** Lists the take [uri] as being saved, once that has taken [SAVING_CARD_AFTER_MS], if it can be read. */
+    private suspend fun listAsSaving(context: Context, uri: Uri, lengthMs: Long) {
+        delay(SAVING_CARD_AFTER_MS)
+        val card = try {
+            val args = Bundle().apply { putInt(MediaStore.QUERY_ARG_MATCH_PENDING, MediaStore.MATCH_INCLUDE) }
+            val columns = arrayOf(MediaStore.Audio.Media.DISPLAY_NAME, MediaStore.Audio.Media.DATE_ADDED)
+            context.contentResolver.query(uri, columns, args, null)?.use { c ->
+                if (!c.moveToFirst()) return
+                val name = (c.getString(0) ?: "").removeSuffix(EXTENSION)
+                Recording(ContentUris.parseId(uri), uri, name, lengthMs, addedAtMs = c.getLong(1) * 1000)
+            }
+        } catch (e: RuntimeException) {
+            null
+        } ?: return
+        mutableSaving.update { it + (card.id to Saving(card, progress = 0f)) }
+    }
+
+    /** The writing of the take [uri] has got as far as [done], 0 to 1; never back, should it be tried again. */
+    private fun noteSaving(uri: Uri, done: Float) = mutableSaving.update { now ->
+        val id = uri.lastPathSegment?.toLongOrNull()
+        val saving = now[id] ?: return@update now
+        if (done <= saving.progress) now else now + (saving.recording.id to saving.copy(progress = done))
     }
 
     /**
@@ -547,6 +603,9 @@ object Recordings {
         /** Where the recording ends up: [uri], or a new file should Android have removed that one meanwhile. */
         var target = uri
 
+        /** Hears how far [build] has got, 0 to 1. */
+        var onProgress: (Float) -> Unit = {}
+
         override fun raw() = rawState(raw)
 
         override fun build(): Boolean {
@@ -563,7 +622,7 @@ object Recordings {
                 }
             }
             return try {
-                writeFromRaw(context, raw, target)
+                writeFromRaw(context, raw, target, onProgress)
                 true
             } catch (e: Exception) {
                 Log.w(TAG, "Could not write $target from its raw take", e)
@@ -605,12 +664,12 @@ object Recordings {
      * Writes the recording [target] out from the raw take [raw]: every whole frame, copied as it is, never
      * re-encoded, into an .m4a with its index. Then makes sure the result is as long as the frames add up to,
      * so a raw take is never given up for a file that does not play. Throws when it could not; the raw take is
-     * untouched either way. Blocking.
+     * untouched either way. [onProgress] hears how far it has got, 0 to 1. Blocking.
      */
-    private fun writeFromRaw(context: Context, raw: File, target: Uri) {
+    private fun writeFromRaw(context: Context, raw: File, target: Uri, onProgress: (Float) -> Unit) {
         val fd = context.contentResolver.openFileDescriptor(target, "rwt") ?: error("Cannot open $target for writing")
         fd.use {
-            val (format, frames) = copyFrames(raw, it.fileDescriptor)
+            val (format, frames) = copyFrames(raw, it.fileDescriptor, onProgress)
             val expectedMs = format.timeUs(frames) / 1000
             val writtenMs = probeDuration(it.fileDescriptor)
             check(abs(writtenMs - expectedMs) <= LENGTH_SLACK_MS + expectedMs / LENGTH_SLACK_SHARE) {
@@ -619,12 +678,17 @@ object Recordings {
         }
     }
 
-    /** Copies every whole frame of [raw] into a new .m4a at [target]; what was copied, and how many frames. */
-    private fun copyFrames(raw: File, target: FileDescriptor): Pair<AdtsFormat, Long> {
+    /**
+     * Copies every whole frame of [raw] into a new .m4a at [target]; what was copied, and how many frames.
+     * [onProgress] hears each further hundredth of the raw take done.
+     */
+    private fun copyFrames(raw: File, target: FileDescriptor, onProgress: (Float) -> Unit): Pair<AdtsFormat, Long> {
         var muxer: MediaMuxer? = null
         try {
             val buffer = ByteBuffer.allocate(ADTS_MAX_FRAME)
             val info = MediaCodec.BufferInfo()
+            val total = raw.length().coerceAtLeast(1)
+            var read = 0L
             var track = 0
             var frame = 0L
             val copied = raw.inputStream().buffered(RAW_READ_BYTES).use { input ->
@@ -636,6 +700,9 @@ object Recordings {
                     }
                     info.set(0, bytes, format.timeUs(frame++), MediaCodec.BUFFER_FLAG_KEY_FRAME)
                     out.writeSampleData(track, buffer, info)
+                    val before = read * 100 / total
+                    read += bytes
+                    if (read * 100 / total > before) onProgress(read.toFloat() / total)
                 }
             }
             checkNotNull(copied) { "No sound in $raw" }

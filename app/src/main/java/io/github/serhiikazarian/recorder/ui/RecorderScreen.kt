@@ -173,9 +173,11 @@ fun RecorderScreen(
     background: BackgroundStatus = BackgroundStatus(),
     /** Recordings shown as selected when the list first appears; for previews. */
     initialSelection: Set<Long> = emptySet(),
+    /** How far a stopped take that is still being saved has got, 0 to 1, by id; null for any other recording. */
+    saving: (Long) -> Float? = { null },
 ) {
     val active = state as? RecState.Active
-    val arrival = rememberArrival(active)
+    val arrival = rememberArrival(active, saving)
     val countdown = rememberCountdown(
         recording = active != null,
         onTick = actions.countdownTick,

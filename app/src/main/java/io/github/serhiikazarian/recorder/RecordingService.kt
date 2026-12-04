@@ -358,7 +358,8 @@ class RecordingService : Service() {
      * Has the stopped recording written out and published ([Recordings.finishRecording]), and keeps the service,
      * in the foreground and awake, until that is done: left alone in the background the app may be put to sleep
      * halfway, and the take would wait for the next start. A long take needs a while, so once it has taken
-     * [SAVING_SIGN_MS] the notification and the app say that it is being saved. Nothing kept is silent only
+     * [SAVING_SIGN_MS] the notification says that it is being saved; in the app, its card comes down slowly
+     * meanwhile ([Recordings.saving]). Nothing kept is silent only
      * for a take stopped as soon as it began: a longer one with no sound in it is a loss, and is said.
      */
     private fun save(active: RecState.Active, stopped: Boolean, tell: Boolean) {
@@ -366,7 +367,7 @@ class RecordingService : Service() {
         val lasted = active.elapsedMs() >= HARDLY_BEGUN_MS
         saving++
         holdCpu()
-        val done = Recordings.finishRecording(this, active.uri, stopped) { saved ->
+        val done = Recordings.finishRecording(this, active.uri, active.elapsedMs(), stopped) { saved ->
             when (saved) {
                 Saved.LATER -> Recorder.notify(app, R.string.error_saving)
                 Saved.YES -> if (tell) Recorder.notify(app, R.string.error_interrupted)
@@ -385,9 +386,8 @@ class RecordingService : Service() {
         }
     }
 
-    /** Says that a take is being saved, in the app and, unless a new recording has it, in the notification. */
+    /** Says in the notification that a take is being saved, unless a new recording has it. */
     private fun showSaving() {
-        Recorder.notify(this, R.string.state_saving)
         if (state.value is RecState.Active) return
         val notification = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_wave)
@@ -678,7 +678,7 @@ class RecordingService : Service() {
         /** A take stopped sooner than this may hold no sound yet, and goes without a word. */
         private const val HARDLY_BEGUN_MS = 2_000L
 
-        /** How long writing a stopped take out may take before the notification and the app say "Saving". */
+        /** How long writing a stopped take out may take before the notification says "Saving". */
         private const val SAVING_SIGN_MS = 1_000L
         private const val LIMIT_CHECK_MS = 1_000L
         private const val MIN_FREE_BYTES = 64L * 1024 * 1024

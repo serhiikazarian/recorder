@@ -34,7 +34,7 @@ column at the side. Every dialog is an `AppDialog` (rounded, follows the back sw
   Update (notes, download bar, install), screen-off setup guide (a row per setting), microphone permission.
   Snackbars for errors.
 - Outside: notification (Pause/Resume, Stop; static icon), home-screen widget (record/stop), launcher shortcut.
-- Journey: record (tap, long-press for 3-2-1, or swipe up for the timer) → stop → the card drops into Today with a bounce → tap to play,
+- Journey: record (tap, long-press for 3-2-1, or swipe up for the timer) → stop → the card drops into Today with a bounce (a long take's comes down slowly while it is saved) → tap to play,
   scrub → ⋮ for Loop/Trim/Overdub/Rename/Copy/Share/Delete → swipe to bookmark, ⋮ Bookmarks only to filter →
   long-press to select several, share or delete.
 
@@ -107,6 +107,9 @@ column at the side. Every dialog is an `AppDialog` (rounded, follows the back sw
   start. The raw take goes only once its file is published and checked for length; `build` never writes over a
   saved recording (it may have been trimmed); an empty raw take must never sit beside a recording (it reads as
   "nothing captured" and removes it). The service stays in the foreground while saving (`save`, `letGo`).
+  While a long take is written out (400 ms or more) its card is already in the list (`Recordings.saving`,
+  `MainViewModel.withSaving`) and comes down as the writing goes (`DropIn.sink`), then falls and bounces: Serj
+  asked to "mask this time by making dropping down animation slower" (2.04). It stays shut until saved (`usable`).
   If the phone refuses a raw take, `startRecorder` records straight into the file as before 2.03 and says so; that
   file plays only once stopped properly, so an uncaught error closes the recorder first (2.01, `saveOnCrash`).
   Not tried on a phone before release: Serj tests it.

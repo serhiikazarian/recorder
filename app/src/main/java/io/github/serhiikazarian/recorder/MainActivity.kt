@@ -85,6 +85,8 @@ class MainActivity : ComponentActivity() {
         // Not unwrapped here: the waveform reads these itself, so their many updates
         // per second do not recompose the whole screen.
         val levels = Recorder.levels.collectAsStateWithLifecycle()
+        // Read only by the card that is coming down, so the writing going on does not recompose the screen.
+        val saving = Recordings.saving.collectAsStateWithLifecycle()
         val player = viewModel.player
         val position = remember(player) { { player.positionMs } }
         val snackbar = remember { SnackbarHostState() }
@@ -122,6 +124,7 @@ class MainActivity : ComponentActivity() {
             snackbar = snackbar,
             actions = remember { recorderActions() },
             background = backgroundStatus,
+            saving = { id -> saving.value[id]?.progress },
         )
     }
 
