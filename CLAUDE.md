@@ -6,7 +6,7 @@ Version: `versionName` in `app/build.gradle.kts`.
 
 ## Working with Serj
 - He does not code: plain, short, he/him. Report progress; at the end say what changed, what was checked and what to
-  try on the phone. Before anything slow, say what runs and how long (Check ~2 min, a release ~2 more).
+  try on the phone. Before anything slow, say what runs and how long (Check and release together ~2½ min).
 - Do just what he asked. If it reads more than one way (look, sound, behaviour, workflow), ask once with options first.
   Offer other ideas separately; quote his feedback faithfully, never in words he did not use.
 - He wants a simple workflow, interactive buttons and automation wherever possible.
@@ -57,18 +57,20 @@ column at the side. Every dialog is an `AppDialog` (rounded, follows the back sw
   by meaning), unit tests (lean: pure logic only, no Android or Compose; fragile timing and gesture rules live in small
   classes for that, `ScrubGrains`, `DotTicks`, `dropRowHeight`), lint (skips test code and the release build's repeat
   pass), debug build, ktlint (`android_studio`, 120 columns, a blank line around a local `fun`), screen pictures. Main
-  saves the Gradle cache; every run restores the newest.
+  saves the Gradle cache; every run restores the newest. On main the signed APK builds alongside, so a release is out
+  ~2½ min after the push.
 - Save tokens: push once with every fix, then run `python3 tools/ci.py [branch]` in the background and leave CI alone
   until it exits. It prints only the verdict, the error lines, files a failed Check left (`--take` saves them) and, on
   main, the release link. Never poll, dump a log or build output, re-run a passed Check or re-read a file just edited;
   if the error lines are not enough, `grep -m20` the job log (`gh api .../actions/jobs/{id}/logs`).
 - `--take` applies a style failure's ktlint fix. A changed screen fails the pictures check: a refactor must leave the
   pictures unchanged; for a meant change, `--take` saves the fresh ones after Serj's yes. View one only if he needs to.
-- No pull requests, no force-push: commit to `main`, after Check passes on the work branch for a large or risky change.
+- No pull requests, no force-push: push straight to `main` (a failed Check publishes nothing); a work branch's Check
+  first only for a refactor or a build/CI change. Never push the same commit to a branch and main.
   Every change Serj should get, a follow-up fix or a `git revert` included, is a new version (a docs or CI-only change
   is not): `versionCode` +1, `versionName` +0.01 unless he names one, `release-notes/<version>.md` shaped like the
   last; subject `<version>: <what changed>`.
-- When Check passes on `main` for a version not yet released, `release.yml` publishes `v<version>` with its APK; trust
+- When Check passes on `main` for a version not yet released, `check.yml` publishes `v<version>` with its APK; trust
   it, `ci.py` prints the link. A failed Check publishes nothing; fix it in the next commit. Report in four lines:
   `<version> is out: <link>` (or what failed), `Changed:`, `Checked:`, `Try on the phone:` (after ⋮ > Check for
   updates).
