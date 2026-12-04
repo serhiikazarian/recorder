@@ -69,7 +69,7 @@ RECORDER_KEYSTORE_PROPERTIES=~/recorder-signing/keystore.properties \
 
 ### In GitHub Actions (automatic releases)
 
-`.github/workflows/release.yml` builds, signs and publishes releases. It reads two
+`.github/workflows/check.yml` builds, signs and publishes releases. It reads two
 repository secrets (Settings > Secrets and variables > Actions):
 
 | Secret | Value |
@@ -89,11 +89,11 @@ whose certificate doesn't match the fingerprint above.
 2. Add `release-notes/<versionName>.md`.
 3. Push to `main`.
 
-Once the Check workflow passes on that commit, it starts the Release workflow, which
-builds the APK, checks the signature, and publishes the release `v<versionName>` with
+On `main`, the Check workflow builds the signed APK while it runs the checks, checks the
+signature, and once everything passes publishes the release `v<versionName>` with
 `Recorder-<versionName>.apk` attached. A commit whose version is already released, or
-that has no release notes, publishes nothing. To publish by hand (it then runs the checks
-itself): **Actions > Release > Run workflow**.
+that has no release notes, publishes nothing. To publish by hand: **Actions > Check > Run
+workflow** on `main`.
 
 ## Checking an APK
 

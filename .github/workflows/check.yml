@@ -1,6 +1,11 @@
 # Compiles Recorder and checks it on every push: unit tests, Android lint, code style, function
 # length and pictures of the screens. On main, a version that has no release yet (its versionName in
-# app/build.gradle.kts, with release-notes/<version>.md) is then published by the Release workflow.
+# app/build.gradle.kts, with release-notes/<version>.md) is built as a signed APK alongside the checks
+# and published as soon as both pass. To publish by hand: Actions > Check > Run workflow, on main.
+#
+# Signing needs two repository secrets (Settings > Secrets and variables > Actions), see SIGNING.md:
+#   RECORDER_KEYSTORE_BASE64    the permanent keystore, base64-encoded
+#   RECORDER_KEYSTORE_PASSWORD  its password
 
 name: Check
 
@@ -105,10 +110,118 @@ jobs:
             ~/.gradle/wrapper
           key: gradle-${{ github.sha }}
 
-  release:
-    needs: check
-    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+  # On main: the version to publish, or nothing when it is already out or has no release note.
+  version:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      name: ${{ steps.version.outputs.name }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Work out the version
+        id: version
+        run: |
+          name=$(sed -n 's/^ *versionName *= *"\(.*\)".*/\1/p' app/build.gradle.kts | head -n1)
+          if [ -z "$name" ]; then
+            echo "::error::Could not read versionName from app/build.gradle.kts"; exit 1
+          fi
+          if gh release view "v$name" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Recorder $name is already released: nothing to publish."; exit 0
+          fi
+          if [ ! -f "release-notes/$name.md" ]; then
+            echo "No release-notes/$name.md: nothing to publish."; exit 0
+          fi
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          echo "Building Recorder $name for release"
+
+  # The signed APK, built while the checks run; it goes out only if they pass.
+  apk:
+    needs: version
+    if: needs.version.outputs.name != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      VERSION: ${{ needs.version.outputs.name }}
+      # SHA-256 of the permanent release certificate (public; see SIGNING.md).
+      EXPECTED_CERT_SHA256: d82a9860a83d17615d88e834e7aaa1da024965ed391eba5604575fa4deee3faf
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Restore the Gradle cache
+        uses: actions/cache/restore@v5
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ github.sha }}
+          restore-keys: gradle-
+
+      - name: Build the signed APK
+        env:
+          RECORDER_KEYSTORE_BASE64: ${{ secrets.RECORDER_KEYSTORE_BASE64 }}
+          RECORDER_KEYSTORE_PASSWORD: ${{ secrets.RECORDER_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$RECORDER_KEYSTORE_BASE64" ] || [ -z "$RECORDER_KEYSTORE_PASSWORD" ]; then
+            echo "::error::Missing the signing secrets. Add them under Settings > Secrets and variables > Actions (see SIGNING.md)."
+            exit 1
+          fi
+          ./gradlew assembleRelease -Precorder.requireReleaseKey --no-daemon --stacktrace
+
+      - name: Check it is signed with the permanent key
+        run: |
+          apk=app/build/outputs/apk/release/app-release.apk
+          apksigner="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -n1)/apksigner"
+          "$apksigner" verify --print-certs "$apk" | tee certs.txt
+          if ! grep -qi "certificate SHA-256 digest: $EXPECTED_CERT_SHA256" certs.txt; then
+            echo "::error::The APK is not signed with the permanent Recorder key. Check the secrets."
+            exit 1
+          fi
+          cp "$apk" "Recorder-$VERSION.apk"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apk
+          path: Recorder-${{ env.VERSION }}.apk
+          retention-days: 1
+
+  publish:
+    needs: [version, check, apk]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
       contents: write
-    uses: ./.github/workflows/release.yml
-    secrets: inherit
+    concurrency:
+      group: release
+      cancel-in-progress: false
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ needs.version.outputs.name }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: apk
+
+      # A newer commit of the same version may have published it first.
+      - name: Publish the release
+        run: |
+          if gh release view "v$VERSION" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Recorder $VERSION is already released: nothing to publish."; exit 0
+          fi
+          gh release create "v$VERSION" "Recorder-$VERSION.apk" \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "Recorder $VERSION" \
+            --notes-file "release-notes/$VERSION.md"
+          echo "Published: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/v$VERSION"

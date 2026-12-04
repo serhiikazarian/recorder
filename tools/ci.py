@@ -97,7 +97,7 @@ def main():
     jobs = api(f"repos/{repo}/actions/runs/{run['id']}/jobs")["jobs"]
     print(f"Check {run['conclusion']} on {branch} ({sha[:7]}): {run['html_url']}")
     for job in jobs:
-        if job["conclusion"] == "failure" or job["name"] == "release / release" and job["conclusion"] == "success":
+        if job["conclusion"] == "failure" or job["name"] == "publish" and job["conclusion"] == "success":
             report_job(repo, job, "--take" in sys.argv)
     sys.exit(run["conclusion"] != "success")
 
