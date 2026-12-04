@@ -24,8 +24,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.Placeholder
 import androidx.compose.ui.text.PlaceholderVerticalAlign
 import androidx.compose.ui.text.buildAnnotatedString
@@ -103,14 +105,21 @@ private fun Tip(text: Int) {
             tint = BookmarkYellow,
             modifier = Modifier.size(BulbSize),
         )
-        Text(
-            text = withRecordDots(stringResource(text)),
-            inlineContent = RecordDotContent,
-            style = BodyType,
-            color = MaterialTheme.colorScheme.onSurface,
-            minLines = TIP_LINES,
-            modifier = Modifier.padding(start = BulbGap),
-        )
+        // Every tip is laid out, only this one shown, so each page is as tall as the longest tip and the card
+        // keeps one size as it is swiped, whatever the phone's font size.
+        Box(Modifier.padding(start = BulbGap)) {
+            TIPS.forEach { tip ->
+                val shown = tip == text
+                Text(
+                    text = withRecordDots(stringResource(tip)),
+                    inlineContent = RecordDotContent,
+                    style = BodyType,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    minLines = TIP_LINES,
+                    modifier = if (shown) Modifier else Modifier.alpha(0f).clearAndSetSemantics {},
+                )
+            }
+        }
     }
 }
 
