@@ -17,7 +17,7 @@ column at the side. Every dialog is an `AppDialog` (rounded, follows the back sw
 - Library pane: title "Recorder" + ⋮ (Record with the screen off, Microphone, Bookmarks only, Check for updates: always last);
   background banner while setup is needed; day labels (Today, Yesterday, 2 December) over cards. Card: play disc
   (red when current), name (+ yellow bookmark, loop sign), length, ⋮ (Loop, Overdub, Trim, Rename, Copy, Share,
-  Delete). Current card unfolds a seek bar with scrub sound, times and a speed button
+  Delete). Current card unfolds a seek bar with scrub sound, times and a speed pill (outlined, no lower than the times)
   (1×, 1.3×, 1.5×, 2×, each springing in). Swipe right: bookmark (tick, ding). Long-press:
   selection mode, the bar slides over the title (count, select all, share, delete; back leaves). Tap empty space:
   player closes. Bottom fade above the button.

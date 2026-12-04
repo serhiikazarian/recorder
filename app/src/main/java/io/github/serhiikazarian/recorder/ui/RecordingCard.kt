@@ -604,20 +604,21 @@ private fun SeekRow(playback: PlaybackUi, enabled: Boolean, actions: RecorderAct
         Row(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
         ) {
-            TimeLabel(position.toLong())
-            if (enabled) SpeedButton(playback.speed, actions.cycleSpeed)
-            TimeLabel(playback.durationMs)
+            // The pill's bottom sits on the times' baseline, never lower than the digits beside it.
+            TimeLabel(position.toLong(), Modifier.alignByBaseline())
+            if (enabled) SpeedButton(playback.speed, actions.cycleSpeed, Modifier.alignBy { it.measuredHeight })
+            TimeLabel(playback.durationMs, Modifier.alignByBaseline())
         }
     }
 }
 
 /** A time in the app's small style, with digits of equal width so it does not jitter as it counts. */
 @Composable
-internal fun TimeLabel(ms: Long) {
+internal fun TimeLabel(ms: Long, modifier: Modifier = Modifier) {
     Text(
         text = formatClock(ms),
+        modifier = modifier,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         fontSize = 13.sp,
         style = TextStyle(fontFeatureSettings = "tnum"),

@@ -11,14 +11,21 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -40,20 +47,33 @@ private const val SPEED_START_SCALE = 0.5f
 /** How fast the old speed leaves. */
 private const val SPEED_OUT_MS = 120
 
-/** Narrowest the button gets, so "1×" and "1.3×" do not shift the row. */
-private val SpeedMinWidth = 64.dp
+/** Narrowest the pill gets, so "1×" and "1.3×" do not shift the row. */
+private val SpeedMinWidth = 52.dp
 
-/** The playback speed under the current recording's seek bar; each tap springs in the next one. */
+/** Height of the pill; low enough that the times beside it set the row's height. */
+private val SpeedHeight = 26.dp
+
+/** Room between the speed and the pill's ends. */
+private val SpeedPadding = 12.dp
+
+/** Thickness of the pill's outline. */
+private val SpeedOutline = 1.dp
+
+/** The playback speed under the current recording's seek bar, in a pill outline; each tap springs in the next one. */
 @Composable
-internal fun SpeedButton(speed: Float, onClick: () -> Unit) {
+internal fun SpeedButton(speed: Float, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val still = reduceMotion()
     val description = stringResource(R.string.action_speed, formatSpeed(speed))
-    TextButton(
-        onClick = onClick,
-        modifier = Modifier
+    Box(
+        modifier = modifier
+            .height(SpeedHeight)
             .defaultMinSize(minWidth = SpeedMinWidth)
-            .semantics { contentDescription = description },
-        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
+            .clip(CircleShape)
+            .border(SpeedOutline, MaterialTheme.colorScheme.outline, CircleShape)
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = description }
+            .padding(horizontal = SpeedPadding),
+        contentAlignment = Alignment.Center,
     ) {
         AnimatedContent(
             targetState = speed,
@@ -72,7 +92,8 @@ internal fun SpeedButton(speed: Float, onClick: () -> Unit) {
         ) { shown ->
             Text(
                 text = formatSpeed(shown),
-                fontSize = 15.sp,
+                color = MaterialTheme.colorScheme.onSurface,
+                fontSize = 13.sp,
                 fontWeight = if (shown != 1f) FontWeight.Bold else FontWeight.Medium,
                 style = TextStyle(fontFeatureSettings = "tnum"),
             )
