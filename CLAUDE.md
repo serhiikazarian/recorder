@@ -153,7 +153,9 @@ column at the side. Every dialog is an `AppDialog` (rounded, follows the back sw
   jumps only to a player that stays a second off, and a loop turns by the clock. Paused, the thumb stays where it
   stopped while the player rests near it (`SeekGlideEffect`). It redraws no oftener than half a pixel of travel
   (`glideWaitMs`). Trim's dot still eases to the readings (`PlayheadGlide`, as in 2.11, 1× only). Not measured on
-  the phone: the size of its misreadings is a guess, the design does not depend on it.
+  the phone: the size of its misreadings is a guess, the design does not depend on it. At the end (2.27) the thumb
+  waits, never jumps back; `Player.tick` lets go of a play read at its end, since the phone's own word can come a
+  second late at 2×; the folding row keeps its recording and thumb, not an empty bar. Not tried on a phone.
 - The seek bar's scrub is a fake sound (`Sounds.scrub`); the player only pauses once per drag. Calls into
   `MediaPlayer` on every drag step made the drag lag (1.60-1.61).
 - A mask that hides a moving row belongs to the still thing it protects (the top day label's `cover`, drawn above the
