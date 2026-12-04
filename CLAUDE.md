@@ -15,7 +15,8 @@ Version: `versionName` in `app/build.gradle.kts`.
 One screen (`RecorderScreen`), the round record button fixed at the bottom; turned sideways the controls stand in a
 column at the side. Every dialog is an `AppDialog` (rounded, follows the back swipe); the timer alone is a bottom sheet.
 - Library pane: title "Recorder" + ⋮ (Record with the screen off, Microphone, Music mode (glows red while on), Bookmarks only, Check for updates: always
-  last; a finger dragged through any ⋮ menu ticks on each item);
+  last; in any ⋮ menu the item under a finger is shaded, the shade moves with a tick on each item as the finger drags, and
+  letting go chooses it, off the menu nothing);
   background banner while setup is needed; day labels (Today, Yesterday, 2 December) over cards. Card: play disc
   (red when current), name (+ yellow bookmark, loop sign), length, ⋮ (Loop, Overdub, Trim, Rename, Copy, Share,
   Delete). Current card unfolds a seek bar with scrub sound, times and a speed pill (outlined, centred on the times' line)
