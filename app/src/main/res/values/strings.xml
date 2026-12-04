@@ -25,8 +25,8 @@
     <string name="tip_countdown">Hold ● to start the countdown</string>
     <string name="tip_timer">Swipe up from ● to set how long to record</string>
     <string name="tip_bookmark">Swipe right to add to favorites</string>
-    <string name="tip_select">Hold a recording to select several, then share or delete them at once</string>
-    <string name="tip_menu_slide">In any ⋮ menu, slide your finger to an item and let go to choose it</string>
+    <string name="tip_select">Hold a recording to select several</string>
+    <string name="tip_menu_slide">In a ⋮ menu, slide your finger to an item and let go</string>
     <string name="bookmarks_empty">No bookmarks yet. Swipe right to add a bookmark.</string>
     <string name="bookmarked">Bookmarked</string>
     <string name="action_overdub">Overdub</string>

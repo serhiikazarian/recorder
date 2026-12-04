@@ -69,7 +69,7 @@ private const val RECORD_DOT = "recordDot"
 private const val RECORD_DOT_EM = 0.9f
 
 /** The tip's least lines, so a short tip leaves the card as tall as a longer one and the dots stay put. */
-private const val TIP_LINES = 3
+private const val TIP_LINES = 2
 
 /**
  * ⋮ > Tips: a small card with a bulb, one tip and the page dots; a swipe goes to the next tip. A tap outside the card

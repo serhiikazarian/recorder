@@ -25,8 +25,8 @@
     <string name="tip_countdown">Утримуйте ● аби запустити таймер</string>
     <string name="tip_timer">Проведіть угору від ● аби призначити тривалість запису</string>
     <string name="tip_bookmark">Змахніть вправо, аби додати в обране</string>
-    <string name="tip_select">Утримуйте запис, щоб вибрати кілька, а тоді поділитися ними чи видалити разом</string>
-    <string name="tip_menu_slide">У будь-якому меню ⋮ проведіть пальцем до пункту й відпустіть, щоб вибрати його</string>
+    <string name="tip_select">Утримуйте запис, аби вибрати кілька</string>
+    <string name="tip_menu_slide">У меню ⋮ проведіть пальцем до пункту й відпустіть</string>
     <string name="bookmarks_empty">Закладок ще немає. Змахніть праворуч, аби додати закладку.</string>
     <string name="bookmarked">У закладках</string>
     <string name="action_overdub">Овердаб</string>
