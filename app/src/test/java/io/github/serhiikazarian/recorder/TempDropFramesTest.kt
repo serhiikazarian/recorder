@@ -26,7 +26,7 @@ import org.robolectric.annotation.GraphicsMode
 // TEMP: renders the real stop -> drop sequence frame by frame, to look for hard edges.
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [34], qualifiers = "w412dp-h915dp-hdpi-night")
+@Config(sdk = [34], qualifiers = "w412dp-h915dp-night-hdpi")
 class TempDropFramesTest {
     @get:Rule val rule = createComposeRule()
 
