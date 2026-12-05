@@ -132,13 +132,9 @@ class RecordingService : Service() {
 
         var created: Uri? = null
         try {
-            // An overdub always records as music: the phone's automatic volume pumped the backing heard from the
-            // speaker and the voice together up to the ceiling (2.62). Not on the untouched path, which was too
-            // quiet: the speech-recognition one sits between (2.63).
-            val music = AudioInput.music(this) || overdub != null
-            val sources = AudioInput.sources(this, music, untouched = overdub == null)
+            val music = AudioInput.music(this)
             // Opened before the file, which is named for what it holds.
-            val wav = if (AudioInput.wav(this)) openWav(sources) else null
+            val wav = if (AudioInput.wav(this)) openWav(music) else null
             wavTake = wav
             val (uri, name) = Recordings.create(this, wav = wav != null)
             created = uri
@@ -149,7 +145,7 @@ class RecordingService : Service() {
             backing = overdub?.let { BackingTrack(this, it.uri, it.loop, ::backingInterrupted) }
             // In music mode the start is silent: a buzz would be heard at the top of the take.
             if (!music) vibrate()
-            startTake(wav, uri, sources, music)
+            startTake(wav, uri, music)
             check(backing?.play() != false) { "Android would not give the backing track the sound" }
             mutableLevels.value = FloatArray(0)
             mutableState.value = RecState.Active(
@@ -196,15 +192,14 @@ class RecordingService : Service() {
     }
 
     /**
-     * Opens and starts the recorder the best way the phone allows ([takeWays]) from [sources]: into a raw take
-     * ([Takes.rawFile]) before straight into the file, as before 2.03; in music mode, with as much of it as the phone
-     * takes. Neither music mode nor the raw take may ever stop a recording from starting, and a refusal goes unsaid
-     * (2.38).
+     * Opens and starts the recorder the best way the phone allows ([takeWays]): into a raw take ([Takes.rawFile])
+     * before straight into the file, as before 2.03; in music mode, with as much of it as the phone takes. Neither
+     * music mode nor the raw take may ever stop a recording from starting, and a refusal goes unsaid (2.38).
      */
-    private fun startRecorder(uri: Uri, sources: List<Int>, music: Boolean) {
+    private fun startRecorder(uri: Uri, music: Boolean) {
         val raw = Takes.rawFile(this, uri)
         var lastError: Exception? = null
-        for (way in takeWays(sources, music)) {
+        for (way in takeWays(AudioInput.sources(this, music), music)) {
             try {
                 // A raw take left behind, even an empty one, would be taken for this recording's sound.
                 check(raw.delete() || !raw.exists()) { "Could not clear $raw" }
@@ -221,19 +216,19 @@ class RecordingService : Service() {
     }
 
     /** Starts recording [uri]: into a WAV raw take with [wav], else as [startRecorder] does. */
-    private fun startTake(wav: WavTake?, uri: Uri, sources: List<Int>, music: Boolean) {
-        if (wav == null) return startRecorder(uri, sources, music)
+    private fun startTake(wav: WavTake?, uri: Uri, music: Boolean) {
+        if (wav == null) return startRecorder(uri, music)
         // An error that arrives late never stops a take of its own.
         wav.start(Takes.wavFile(this, uri)) { if (wavTake === wav) stopUnexpectedly() }
     }
 
     /**
-     * The WAV recorder, if the phone gives one: from the best of [sources] it allows,
+     * The WAV recorder, if the phone gives one: from the best microphone path it allows ([AudioInput.sources]),
      * stereo first, then mono. Null when it refuses them all: the take is then an .m4a, and the user is told.
      */
-    private fun openWav(sources: List<Int>): WavTake? {
+    private fun openWav(music: Boolean): WavTake? {
         val device = AudioInput.chosenDevice(this)
-        for (source in sources) {
+        for (source in AudioInput.sources(this, music)) {
             for (channels in intArrayOf(2, 1)) {
                 try {
                     val take = WavTake.open(source, channels, device)
