@@ -4,7 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** The live waveform's shape: heights as plain as the level, colour only where loud sound holds. */
+/** The live waveform's shape: levels, heights with room at the top, colour only where loud sound holds. */
 class WaveShapeTest {
     private val quiet = FloatArray(20) { 0.1f }
 
@@ -29,13 +29,48 @@ class WaveShapeTest {
     }
 
     @Test
-    fun heightsAreThePlainLevelFromDotsToTallBars() {
-        assertEquals(1f, waveShape(FloatArray(30) { 1f }).heights[15], 0.001f)
-        assertEquals(0.09f, waveShape(FloatArray(30) { 0.3f }).heights[15], 0.005f)
-        // A lone loud bar stays tall, as it used to; its neighbours get only a hint of it.
+    fun levelsReadEvenDecibelsAboveTheFloor() {
+        assertEquals(0f, levelOf(0, LevelScale.SPEECH), 0f)
+        assertEquals(1f, levelOf(32767, LevelScale.SPEECH), 0.001f)
+        assertEquals(0f, levelOf(1, LevelScale.SPEECH), 0f) // far below the -48 dB floor
+        assertEquals(0.5f, levelOf(2067, LevelScale.SPEECH), 0.01f) // -24 dB: halfway
+        // Music reaches 72 dB deep and is lifted 8 dB: -24 dB stands at 0.78, -8 dB already at the top.
+        assertEquals(0.778f, levelOf(2067, LevelScale.MUSIC), 0.01f)
+        assertEquals(1f, levelOf(13045, LevelScale.MUSIC), 0.001f)
+    }
+
+    @Test
+    fun barsKeepRoomAtTheTopSoLoudSpeechKeepsItsShape() {
+        assertEquals(0f, barHeight(0f), 0f)
+        assertEquals(1f, barHeight(1f), 0.0001f)
+        // Each step down the level shrinks the bar by the same ratio: no wall near the top, no jump at the bottom.
+        val heights = (0..10).map { barHeight(it / 10f) }
+        assertEquals(heights.sorted(), heights)
+        for (i in 1 until 10) assertTrue(heights[i + 1] - heights[i] > heights[i] - heights[i - 1])
+        // Loud speech, -3 dB and -6 dB below the ceiling, draws clearly lower than a full-scale peak.
+        assertTrue(barHeight(levelOf(23197, LevelScale.SPEECH)) < 0.85f)
+        assertTrue(barHeight(levelOf(16422, LevelScale.SPEECH)) < 0.7f)
+        // Ordinary talk at -24 dB still stands well above a dot.
+        assertTrue(barHeight(0.5f) > 0.15f)
+    }
+
+    @Test
+    fun musicReadsANotchTallerThanSpeechAtTheSameLoudness() {
+        for (amplitude in listOf(260, 1030, 4100, 8200)) { // -42, -30, -18, -12 dB
+            val speech = barHeight(levelOf(amplitude, LevelScale.SPEECH))
+            val music = barHeight(levelOf(amplitude, LevelScale.MUSIC))
+            assertTrue(music > speech * 1.5f)
+        }
+    }
+
+    @Test
+    fun heightsAreEachLevelsOwnFromDotsToTallBars() {
+        assertEquals(0f, waveShape(floatArrayOf(0f)).heights[0], 0f)
+        // A lone loud bar stands full; its neighbours take nothing from it.
         val lone = waveShape(FloatArray(41) { if (it == 20) 1f else 0.2f }).heights
-        assertTrue(lone[20] > 0.75f)
-        assertTrue(lone[19] < 0.2f && lone[21] < 0.2f)
+        assertEquals(1f, lone[20], 0.0001f)
+        assertEquals(barHeight(0.2f), lone[19], 0f)
+        assertEquals(barHeight(0.2f), lone[21], 0f)
     }
 
     @Test
@@ -80,11 +115,15 @@ class WaveShapeTest {
     }
 
     @Test
-    fun aBarIsHottestAtItsTipsAndOneStepCoolerAtItsHeart() {
-        assertEquals(1f, heatAt(1f, 1f), 0f) // yellow tips
-        assertEquals(0f, heatAt(1f, 0f), 0f) // over a plain heart
-        assertEquals(1f, heatAt(2f, 0f), 0f) // orange tops over a yellow heart
+    fun aBarIsOneColourUpToYellowAndNeverWhiteInside() {
+        for (fromHeart in listOf(0f, 0.5f, 1f)) {
+            assertEquals(0.5f, heatAt(0.5f, fromHeart), 0f) // a warming bar: one tint all through
+            assertEquals(1f, heatAt(1f, fromHeart), 0f) // yellow all through
+        }
+        assertEquals(1f, heatAt(1.5f, 0f), 0f) // hotter: a yellow heart, never white
+        assertEquals(1.5f, heatAt(1.5f, 1f), 0f) // under orange-going tips
+        assertEquals(1f, heatAt(2f, 0f), 0f) // orange tips over a yellow heart
         assertEquals(3f, heatAt(FULL_HEAT, 0f), 0f) // red all through
-        assertTrue(heatAt(1f, 0.5f) < 0.25f) // the colour keeps to the tips
+        assertTrue(heatAt(2f, 0.5f) < 1.25f) // the colour keeps to the tips
     }
 }

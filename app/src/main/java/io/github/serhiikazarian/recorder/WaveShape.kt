@@ -1,17 +1,20 @@
 package io.github.serhiikazarian.recorder
 
+import kotlin.math.exp
+import kotlin.math.log10
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
 
 /*
- * How the live waveform is shaped. A bar's height is its level, as it always was. Its colour is not: the phone hands
- * over only each moment's peak, and its own levelling pins ordinary close speech at the ceiling (1.94 drew that as a
- * red wall). So colour is an approximation of loudness: it comes only where loud sound holds without a pause.
+ * How the live waveform is shaped, from the phone's reading to a bar's height and colour. The phone hands over only
+ * each moment's peak, and its own levelling pins ordinary close speech near the ceiling (1.94 drew that as a red
+ * wall). So heights keep room at the top, where loud speech lives ([barHeight]), and colour is an approximation of
+ * loudness: it comes only where loud sound holds without a pause.
  */
 
-/** How much a bar's height leans on its neighbours: 0 is the plain level, 0.25 was still too smooth (1.98). */
-private const val LEGATO = 0.1f
+/** How steeply a bar grows near the top: higher leaves loud passages more shape and quiet ones lower (2.51). */
+private const val HEIGHT_CURVE = 3f
 
 /** How much deeper than measured a dip below the loudest bar nearby counts as a pause; the phone's are shallow. */
 private const val DIP_DEPTH = 3f
@@ -47,21 +50,40 @@ private const val TIP_CURVE = 2.5f
 const val FULL_HEAT = 4f
 
 /**
- * What to draw for each level, oldest first: a bar's height, 0..1, and how hot its colour is, 0 plain, 1 yellow
- * tips, 2 orange tips, 3 red tips, [FULL_HEAT] all red ([heatAt]).
+ * How the phone's peak readings become levels: [floorDb] below full scale and lower is silence, [gainDb] lifts the
+ * reading first. Music mode records without the phone's automatic volume, 20-30 dB quieter, so it reaches deeper
+ * (2.48) and is lifted a notch (2.51) to read like speech.
+ */
+enum class LevelScale(val floorDb: Float, val gainDb: Float) {
+    SPEECH(-48f, 0f),
+    MUSIC(-72f, 8f),
+}
+
+/** A 16-bit peak [amplitude] as a level, 0..1, in even decibel steps on [scale]. */
+fun levelOf(amplitude: Int, scale: LevelScale): Float {
+    if (amplitude <= 0) return 0f
+    val db = 20f * log10(amplitude / 32767f) + scale.gainDb
+    return ((db - scale.floorDb) / -scale.floorDb).coerceIn(0f, 1f)
+}
+
+/**
+ * A bar's height, 0..1, for a [level]: even steps of the level grow the bar by even ratios, so near the top each
+ * decibel still shows, a quiet room stays calm, and only a full-scale peak reaches the full height.
+ */
+fun barHeight(level: Float): Float = (exp(HEIGHT_CURVE * level) - 1) / (exp(HEIGHT_CURVE) - 1)
+
+/**
+ * What to draw for each level, oldest first: a bar's height, 0..1, and how hot its colour is, 0 plain, 1 yellow,
+ * 2 orange tips, 3 red tips, both over a yellow heart, [FULL_HEAT] all red ([heatAt]).
  */
 class WaveShape(val heights: FloatArray, val heats: FloatArray)
 
 /**
- * The shape of [levels] (each from [levelFromAmplitude], oldest first). Heights are the level squared, so a quiet
- * room stays calm and speech stands out, leaning only lightly on the neighbours. The last few values still change
- * a little as later levels arrive.
+ * The shape of [levels] (each from [levelOf], oldest first). Each height is its own level's alone ([barHeight]),
+ * fixed once drawn; only the colour of the last few bars still changes a little as later levels arrive.
  */
-fun waveShape(levels: FloatArray): WaveShape {
-    val heights = FloatArray(levels.size) { levels[it] * levels[it] }
-    soften(heights, LEGATO, LEGATO)
-    return WaveShape(heights, heats(levels))
-}
+fun waveShape(levels: FloatArray): WaveShape =
+    WaveShape(FloatArray(levels.size) { barHeight(levels[it]) }, heats(levels))
 
 /**
  * How hot each bar is: the loudest level near it, times how unbroken the sound around it is. Both change gently
@@ -105,10 +127,11 @@ private fun soften(values: FloatArray, past: Float, ahead: Float) {
 
 /**
  * The colour step at one point of a bar with this [heat]: 0 its own colour, 1 yellow, 2 orange, 3 and above red.
- * [fromHeart] runs from 0 at the middle to 1 at a tip. The tip has the bar's heat and the heart is one step cooler,
- * so a loud bar is yellow only at its tips, a louder one orange over a yellow heart, the loudest nearly all red.
+ * [fromHeart] runs from 0 at the middle to 1 at a tip. Up to yellow a bar is one colour all through; hotter, the
+ * tip has the bar's heat over a heart one step cooler but never under yellow, so a bar is never white inside
+ * (Serj, 2.51: "Leave gradient intact just щоби не біле всередині").
  */
 fun heatAt(heat: Float, fromHeart: Float): Float {
-    val heart = max(0f, heat - 1f)
+    val heart = max(min(heat, 1f), heat - 1f)
     return heart + (heat - heart) * fromHeart.pow(TIP_CURVE)
 }

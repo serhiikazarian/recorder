@@ -61,7 +61,7 @@ class RecordingService : Service() {
     /** The recorder of a WAV take ([AudioInput.wav]); null for an .m4a one, which [recorder] makes. */
     private var wavTake: WavTake? = null
 
-    /** The take was started in music mode: its waveform reads on [MUSIC_FLOOR_DB]'s deeper scale. */
+    /** The take was started in music mode: its waveform reads on [LevelScale.MUSIC]. */
     private var musicTake = false
     private var wakeLock: PowerManager.WakeLock? = null
     private var jobs: Job? = null
@@ -532,7 +532,7 @@ class RecordingService : Service() {
                     if (active.paused) continue
                     mutableLevels.value = appendLevel(
                         levels.value,
-                        levelFromAmplitude(readAmplitude(), if (musicTake) MUSIC_FLOOR_DB else SPEECH_FLOOR_DB),
+                        levelOf(readAmplitude(), if (musicTake) LevelScale.MUSIC else LevelScale.SPEECH),
                         MAX_LEVELS,
                     )
                 }

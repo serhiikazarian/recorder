@@ -47,19 +47,6 @@ class FormatTest {
     }
 
     @Test
-    fun levels() {
-        assertEquals(0f, levelFromAmplitude(0), 0f)
-        assertEquals(1f, levelFromAmplitude(32767), 0.001f)
-        assertEquals(0f, levelFromAmplitude(1), 0f) // far below the -48 dB floor
-        // -24 dB sits halfway up the scale
-        assertEquals(0.5f, levelFromAmplitude(2067), 0.01f)
-        // Music mode's deeper scale: -24 dB stands two thirds up, -36 dB halfway, the top stays the top
-        assertEquals(0.667f, levelFromAmplitude(2067, MUSIC_FLOOR_DB), 0.01f)
-        assertEquals(0.5f, levelFromAmplitude(518, MUSIC_FLOOR_DB), 0.01f)
-        assertEquals(1f, levelFromAmplitude(32767, MUSIC_FLOOR_DB), 0.001f)
-    }
-
-    @Test
     fun sanitizeNames() {
         assertEquals("Interview 2", Recordings.sanitize("  Interview / 2  "))
         assertEquals("a b", Recordings.sanitize("a:\t*b"))

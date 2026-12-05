@@ -32,43 +32,48 @@ import kotlinx.coroutines.flow.collectLatest
 /** How often the recording service adds a new level (RecordingService.LEVEL_INTERVAL_MS). */
 private const val LEVEL_STEP_MS = 60
 
+/** A bar's width. */
+private val BarWidth = 4.dp
+
+/** The gap from one bar to the next. */
+private val BarGap = 4.dp
+
 /** How wide the strip fades into each of its edges; the same on both sides. */
 private val EdgeFade = 72.dp
+
+/** How far the past dims on its way to the left edge, 0 not at all. */
+private const val AGE_DIM = 0.85f
+
+/** How bright a slot with no level draws its dot: before the take began, or still ahead. */
+private const val DOT_ALPHA = 0.35f
 
 /** How many colours a hot bar's gradient is built from, tip to tip; odd, so one sits at the heart. */
 private const val WARM_STOPS = 9
 
-/** The shape drawn now and the one a level ago ([waveShape]): each bar glides from the one to the other. */
-private class Shapes(val now: WaveShape, val before: WaveShape = WaveShape(FloatArray(0), FloatArray(0)))
-
 /**
- * Input level over the last few seconds, newest on the right, fading out to the left.
- * Slots with no data yet are drawn as dots so the strip never looks empty. Both ends dissolve
- * into the edges rather than stopping short: new bars emerge from the right, old ones fade away
- * on the left.
+ * Input level, the present moment at the centre: each new level is born there at its full height and glides one
+ * bar to the left over the 60 ms until the next, so the past runs off to the left and dims as it goes. Faint dots
+ * stand ahead on the right, as they do before the take began, so the strip never looks cut in half. Both ends
+ * dissolve into the edges. Heights and colours come from [waveShape].
  *
- * Each new level arrives every 60 ms; instead of jumping one bar to the left, the strip
- * glides there over that time, the newest bar grows up from the centre line, and the few before it
- * settle. Heights and colours come from [waveShape].
- *
- * Only loud sound that holds is coloured: yellow at a bar's tips, then orange over a yellow heart, then red.
+ * Only loud sound that holds is coloured: a yellow bar, then orange tips over a yellow heart, then red.
  *
  * [levels] is only read while drawing and inside the effect below, never during composition,
- * so new levels arriving 16 times a second redraw this strip without recomposing the screen.
+ * so new levels redraw this strip without recomposing the screen.
  */
 @Composable
 fun Waveform(levels: () -> FloatArray, color: Color, modifier: Modifier = Modifier) {
-    // 1 = the strip still sits one bar to the right of where it is heading, 0 = arrived.
+    // 1 = the newest bar still stands at the centre, where it was born; 0 = it has moved one bar to the left.
     val glide = remember { Animatable(0f) }
     // Shaped at once, so the first frame already shows the strip; read unobserved, to keep composition out of it.
-    var shapes by remember { mutableStateOf(Snapshot.withoutReadObservation { Shapes(waveShape(levels())) }) }
+    var shape by remember { mutableStateOf(Snapshot.withoutReadObservation { waveShape(levels()) }) }
     val still = reduceMotion()
     LaunchedEffect(still) {
         var previous: FloatArray? = null
         snapshotFlow { levels() }.collectLatest { current ->
             val isNewSample = previous != null && previous !== current && current.isNotEmpty()
             previous = current
-            shapes = Shapes(waveShape(current), shapes.now)
+            shape = waveShape(current)
             if (!isNewSample || still) {
                 glide.snapTo(0f)
                 return@collectLatest
@@ -78,54 +83,44 @@ fun Waveform(levels: () -> FloatArray, color: Color, modifier: Modifier = Modifi
         }
     }
 
-    Canvas(modifier.clipToBounds()) { drawBars(shapes, glide.value, color) }
+    Canvas(modifier.clipToBounds()) { drawBars(shape, glide.value, color) }
 }
 
-/** The strip's bars, the newest first; [shift] is 1 while they still sit one bar right of where they are heading. */
-private fun DrawScope.drawBars(shapes: Shapes, shift: Float, color: Color) {
-    val bar = 4.dp.toPx()
-    val step = bar + 4.dp.toPx()
-    // The newest bar stands half a step in from the right edge, as the oldest does from the left.
-    val right = size.width - step / 2
-    if (right <= 0f) return
-    val count = (right / step).toInt() + 1
+/** The strip's bars and dots; [glide] is 1 while the newest bar still stands at the centre. */
+private fun DrawScope.drawBars(shape: WaveShape, glide: Float, color: Color) {
+    val bar = BarWidth.toPx()
+    val step = bar + BarGap.toPx()
+    val centre = size.width / 2
+    if (centre <= 0f) return
     val midY = size.height / 2
     val fade = EdgeFade.toPx()
-    val plain = SolidColor(color)
-    for (i in 0..count) {
-        // The extra bar beyond the left edge only exists while gliding out of view.
-        if (i == count && shift == 0f) continue
-        val height = glided(shapes.before.heights, shapes.now.heights, i, shift)
-        val hot = glided(shapes.before.heats, shapes.now.heats, i, shift)
+    val newest = shape.heights.size - 1
+    // Slot 0 holds the newest level, higher slots the past to the left, negative ones the dots ahead.
+    val reach = (centre / step).toInt() + 2
+    for (slot in -reach..reach) {
+        val x = centre - (slot + 1 - glide) * step
+        val index = newest - slot
+        val known = slot >= 0 && index >= 0
+        val height = if (known) shape.heights[index] else 0f
+        val heat = if (known) shape.heats[index] else 0f
         val half = max(0.001f, height * (size.height - bar)) / 2
-        val slot = i - shift
-        val x = right - slot * step
-        val t = (slot / count).coerceIn(0f, 1f)
-        val age = 1f - t * t * 0.85f
+        val past = ((centre - x) / centre).coerceIn(0f, 1f)
         val edge = smoothstep(min(x, size.width - x) / fade)
-        // The gradient runs over the round ends too, so the tips carry the hottest colour.
+        // The colour runs over the round ends too, so the tips carry the hottest one.
         drawLine(
-            brush = if (hot > 0f) warmBrush(color, hot, midY - half - bar / 2, midY + half + bar / 2) else plain,
+            brush = paint(color, heat, midY - half - bar / 2, midY + half + bar / 2),
             start = Offset(x, midY - half),
             end = Offset(x, midY + half),
             strokeWidth = bar,
             cap = StrokeCap.Round,
-            alpha = age * edge * if (i < shapes.now.heights.size) 1f else 0.35f,
+            alpha = (1f - AGE_DIM * past * past) * edge * if (known) 1f else DOT_ALPHA,
         )
     }
 }
 
-/** Bar [i]'s value, 0 being the newest, on its way from one level ago to now; a slot with no level yet is 0. */
-private fun glided(before: FloatArray, now: FloatArray, i: Int, shift: Float): Float {
-    val index = now.size - 1 - i
-    if (index < 0) return 0f
-    // One level ago the same bar stood a place nearer the end; the newest was not there yet.
-    val was = before.getOrElse(before.size - i) { 0f }
-    return was + (now[index] - was) * (1f - shift)
-}
-
-/** A hot bar's paint from its top tip to its bottom one, coolest at the heart ([heatAt]). */
-private fun warmBrush(color: Color, heat: Float, top: Float, bottom: Float): Brush {
+/** A bar's paint from its top tip to its bottom one: one colour up to yellow, hotter at the tips beyond ([heatAt]). */
+private fun paint(color: Color, heat: Float, top: Float, bottom: Float): Brush {
+    if (heat <= 1f) return SolidColor(warmed(color, heat))
     val colors = List(WARM_STOPS) { stop -> warmed(color, heatAt(heat, abs(2f * stop / (WARM_STOPS - 1) - 1f))) }
     return Brush.verticalGradient(colors, startY = top, endY = bottom)
 }
