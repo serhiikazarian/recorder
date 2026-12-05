@@ -132,7 +132,9 @@ class RecordingService : Service() {
 
         var created: Uri? = null
         try {
-            val music = AudioInput.music(this)
+            // An overdub always records as music: the phone's automatic volume pumped the backing heard from the
+            // speaker and the voice together up to the ceiling (2.62).
+            val music = AudioInput.music(this) || overdub != null
             // Opened before the file, which is named for what it holds.
             val wav = if (AudioInput.wav(this)) openWav(music) else null
             wavTake = wav
