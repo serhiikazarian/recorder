@@ -122,7 +122,7 @@
     <string name="update_download_failed">Не вдалося завантажити оновлення</string>
     <string name="update_install_failed">Не вдалося відкрити інсталятор</string>
     <string name="update_failed_text">Перевірте підключення до інтернету й спробуйте ще раз.</string>
-    <string name="mic_title">Опції мікрофона</string>
+    <string name="mic_title">Опції запису</string>
     <string name="mic_wav">WAV</string>
     <string name="wav_refused">Телефон не дозволив WAV, триває звичайний запис</string>
     <string name="mic_automatic">Автоматично</string>
