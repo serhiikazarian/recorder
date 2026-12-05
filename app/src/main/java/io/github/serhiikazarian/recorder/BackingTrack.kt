@@ -5,7 +5,7 @@ import android.media.MediaPlayer
 import android.net.Uri
 
 /**
- * The recording an overdub plays quietly underneath the new one. Owned by [RecordingService], so
+ * The recording an overdub plays underneath the new one. Owned by [RecordingService], so
  * it carries on with the recording when the app is left, swiped away or the screen locks, and
  * pauses, resumes and ends with it. Main thread only.
  *
@@ -73,7 +73,7 @@ class BackingTrack(context: Context, uri: Uri, loop: Boolean, private val onInte
     }
 
     private companion object {
-        /** About a fifth as loud (-14 dB): the mic catches it from the speaker, so the new part sits on top (2.53). */
-        const val VOLUME = 0.21f
+        /** Four fifths as loud (-2 dB), close to the recording itself, to play or sing along to (Serj, 2.61). */
+        const val VOLUME = 0.8f
     }
 }
