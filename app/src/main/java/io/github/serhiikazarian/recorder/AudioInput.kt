@@ -45,12 +45,13 @@ object AudioInput {
     /**
      * The microphone paths to try for a take, best first; the usual one always last, so a take always has one. Music
      * mode's come first, each without the phone's noise reduction and automatic volume: the untouched one where the
-     * phone offers it, then the one meant for speech recognition, which leaves both out too.
+     * phone offers it and [untouched] allows, then the one meant for speech recognition, which leaves both out too
+     * and records some 18 dB louder (Android's set levels: -40 against -22 dBFS at 90 dB SPL).
      */
-    fun sources(context: Context, music: Boolean): List<Int> = buildList {
+    fun sources(context: Context, music: Boolean, untouched: Boolean = true): List<Int> = buildList {
         if (music) {
-            val untouched = audio(context).getProperty(AudioManager.PROPERTY_SUPPORT_AUDIO_SOURCE_UNPROCESSED)
-            if (untouched == "true") add(MediaRecorder.AudioSource.UNPROCESSED)
+            val offered = audio(context).getProperty(AudioManager.PROPERTY_SUPPORT_AUDIO_SOURCE_UNPROCESSED)
+            if (untouched && offered == "true") add(MediaRecorder.AudioSource.UNPROCESSED)
             add(MediaRecorder.AudioSource.VOICE_RECOGNITION)
         }
         add(MediaRecorder.AudioSource.MIC)
