@@ -38,6 +38,7 @@ import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.unit.dp
 import io.github.serhiikazarian.recorder.AudioInput
 import io.github.serhiikazarian.recorder.R
+import io.github.serhiikazarian.recorder.WavTake
 
 /** Space between the dialog's rows. */
 private val MicRowGap = 4.dp
@@ -45,12 +46,17 @@ private val MicRowGap = 4.dp
 /** Space above and below the WAV switch, setting it apart from the microphones. */
 private val WavRowPadding = 8.dp
 
+/** How strongly a switch the phone cannot honour is drawn, as Material draws a disabled one. */
+private const val DISABLED_ALPHA = 0.38f
+
 /** What the Microphone options dialog shows: plugged-in microphones, the choice, and whether takes are WAV. */
 class MicrophoneUi(
     val inputs: List<AudioInput.Input>,
     /** Key of the chosen microphone, null for automatic. */
     val chosen: String?,
     val wav: Boolean = false,
+    /** False on a phone that cannot record WAV at all: the switch is greyed out. */
+    val wavPossible: Boolean = true,
 )
 
 /** The dialog's taps, kept apart from [RecorderActions] so pictures stay simple. */
@@ -101,6 +107,7 @@ private fun micUi(context: Context) = MicrophoneUi(
     inputs = AudioInput.inputs(context),
     chosen = AudioInput.chosenKey(context),
     wav = AudioInput.wav(context),
+    wavPossible = WavTake.supported(),
 )
 
 /** ⋮ > Microphone options: which microphone records, and whether as WAV. */
@@ -124,7 +131,8 @@ fun MicrophoneDialog(ui: MicrophoneUi, actions: MicrophoneActions) {
                 } else if (ui.inputs.isEmpty()) {
                     Hint(stringResource(R.string.mic_none))
                 }
-                WavSwitch(ui.wav, actions.wav)
+                WavSwitch(ui.wav, ui.wavPossible, actions.wav)
+                if (!ui.wavPossible) Hint(stringResource(R.string.mic_no_wav))
                 Hint(stringResource(R.string.mic_next_recording))
             }
         },
@@ -155,13 +163,13 @@ private fun MicChoice(label: String, selected: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun WavSwitch(on: Boolean, onChange: (Boolean) -> Unit) {
+private fun WavSwitch(on: Boolean, possible: Boolean, onChange: (Boolean) -> Unit) {
     val haptics = LocalHapticFeedback.current
     Row(
         Modifier
             .fillMaxWidth()
             .padding(vertical = WavRowPadding)
-            .toggleable(value = on, role = Role.Switch) {
+            .toggleable(value = on, enabled = possible, role = Role.Switch) {
                 haptics.toggle(on = it)
                 onChange(it)
             },
@@ -171,9 +179,9 @@ private fun WavSwitch(on: Boolean, onChange: (Boolean) -> Unit) {
             stringResource(R.string.mic_wav),
             Modifier.weight(1f),
             style = BodyType,
-            color = MaterialTheme.colorScheme.onSurface,
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (possible) 1f else DISABLED_ALPHA),
         )
-        Switch(checked = on, onCheckedChange = null)
+        Switch(checked = on, onCheckedChange = null, enabled = possible)
     }
 }
 

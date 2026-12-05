@@ -356,6 +356,20 @@ fun MicrophoneWav() {
     }
 }
 
+/** ⋮ > Microphone options on a phone that cannot record WAV: the switch greyed out, with a word why. */
+@PreviewTest
+@PhoneDark
+@Composable
+fun MicrophoneNoWav() {
+    Screen()
+    RecorderTheme {
+        MicrophoneDialog(
+            MicrophoneUi(inputs = emptyList(), chosen = null, wavPossible = false),
+            MicrophoneActions(),
+        )
+    }
+}
+
 /** ⋮ > Microphone with nothing plugged in: the hint to plug one in. */
 @PreviewTest
 @PhoneDark

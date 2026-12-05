@@ -118,6 +118,11 @@ class WavTake private constructor(private val record: AudioRecord, private val c
     companion object {
         private const val TAG = "WavTake"
 
+        /** Whether this phone can record WAV at all, in stereo or mono; asks without opening the microphone. */
+        fun supported(): Boolean = intArrayOf(AudioFormat.CHANNEL_IN_STEREO, AudioFormat.CHANNEL_IN_MONO).any {
+            AudioRecord.getMinBufferSize(WAV_SAMPLE_RATE, it, AudioFormat.ENCODING_PCM_16BIT) > 0
+        }
+
         /**
          * A recorder from [source] with [channels] (2 or 1), on [device] if given, tried once; throws if the phone
          * refuses it.

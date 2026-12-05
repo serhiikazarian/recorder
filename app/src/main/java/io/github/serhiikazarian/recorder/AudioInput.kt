@@ -32,8 +32,11 @@ object AudioInput {
         prefs(context).edit().putBoolean(KEY_MUSIC, on).apply()
     }
 
-    /** ⋮ > Microphone options > WAV: takes are recorded as uncompressed WAV rather than .m4a (see [WavTake]). */
-    fun wav(context: Context): Boolean = prefs(context).getBoolean(KEY_WAV, false)
+    /**
+     * ⋮ > Microphone options > WAV: takes are recorded as uncompressed WAV rather than .m4a (see [WavTake]). Never on
+     * a phone that cannot record WAV at all: there the switch is greyed out.
+     */
+    fun wav(context: Context): Boolean = prefs(context).getBoolean(KEY_WAV, false) && WavTake.supported()
 
     fun setWav(context: Context, on: Boolean) {
         prefs(context).edit().putBoolean(KEY_WAV, on).apply()
