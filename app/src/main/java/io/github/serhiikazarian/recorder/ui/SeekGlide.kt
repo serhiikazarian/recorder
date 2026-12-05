@@ -113,10 +113,13 @@ internal fun SeekGlideEffect(playback: PlaybackUi, on: Boolean, thumb: MutableSt
             thumb.value = null
             return@LaunchedEffect
         }
-        val glide = SeekGlide(thumb.value ?: current.positionMs().toFloat())
+        var glide = SeekGlide(thumb.value ?: current.positionMs().toFloat())
         while (true) {
             withFrameMillis { frame ->
                 val reported = current.positionMs().toFloat()
+                // A tap lets go of the thumb within one frame, so the glide never stopped: it starts afresh from the
+                // tapped place (it went on from the old one, and only jumped after a second, 2.60).
+                if (thumb.value == null) glide = SeekGlide(reported)
                 val loops = current.id in current.looped
                 thumb.value = glide.at(frame, reported, current.durationMs.toFloat(), current.speed, loops)
             }

@@ -55,6 +55,9 @@ class Player(context: Context) {
     /** True while the seek bar is dragged; see [hold]. */
     private var held = false
 
+    /** True from [seekTo] until the phone has moved there: meanwhile it reads the old place, so it is not read. */
+    private var seeking = false
+
     /** A call or another player taking the sound, or the headphones coming out, pauses playback. */
     private val focus = AudioFocus(this.context) { pause() }
 
@@ -94,7 +97,10 @@ class Player(context: Context) {
     fun seekTo(ms: Long) {
         val target = PlayRules.seekTarget(ms, prepared, durationMs)
         positionMs = target
-        if (prepared) media?.seekTo(target, MediaPlayer.SEEK_CLOSEST)
+        if (prepared) {
+            seeking = true
+            media?.seekTo(target, MediaPlayer.SEEK_CLOSEST)
+        }
         if (held) {
             held = false
             if (playing) media?.start()
@@ -136,7 +142,7 @@ class Player(context: Context) {
      */
     fun tick() {
         val player = media ?: return
-        if (!prepared || !playing) return
+        if (!prepared || !playing || seeking) return
         positionMs = player.currentPosition.toLong()
         if (PlayRules.playedToEnd(positionMs, durationMs, loops(), previewing = stopAtMs != null)) close()
     }
@@ -146,7 +152,7 @@ class Player(context: Context) {
         try {
             media?.let {
                 it.pause()
-                positionMs = it.currentPosition.toLong()
+                if (!seeking) positionMs = it.currentPosition.toLong()
             }
         } catch (e: IllegalStateException) {
             // already stopped
@@ -236,6 +242,7 @@ class Player(context: Context) {
             }
             play()
         }
+        player.setOnSeekCompleteListener { if (media === it) seeking = false }
         // Not called while looping.
         player.setOnCompletionListener { close() }
         player.setOnErrorListener { _, _, _ ->
@@ -267,6 +274,7 @@ class Player(context: Context) {
         media?.let {
             it.setOnPreparedListener(null)
             it.setOnCompletionListener(null)
+            it.setOnSeekCompleteListener(null)
             it.setOnErrorListener(null)
             if (playing) {
                 try {
@@ -281,6 +289,7 @@ class Player(context: Context) {
         prepared = false
         playing = false
         held = false
+        seeking = false
         handler.removeCallbacks(stopCheck)
         focus.release()
     }
