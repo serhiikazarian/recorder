@@ -73,7 +73,7 @@ class BackingTrack(context: Context, uri: Uri, loop: Boolean, private val onInte
     }
 
     private companion object {
-        /** About a third as loud: the backing stays audible without drowning the new part. */
-        const val VOLUME = 0.3f
+        /** About a fifth as loud (-14 dB): the mic catches it from the speaker, so the new part sits on top (2.53). */
+        const val VOLUME = 0.21f
     }
 }
