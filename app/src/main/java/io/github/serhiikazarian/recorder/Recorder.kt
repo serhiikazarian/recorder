@@ -51,6 +51,16 @@ sealed interface RecState {
 internal fun capturedMs(accumulatedMs: Long, resumedAt: Long?, now: Long): Long =
     accumulatedMs + (resumedAt?.let { (now - it).coerceAtLeast(0) } ?: 0L)
 
+/**
+ * How much of an overdub's backing, [lengthMs] long, has played once the take has captured [capturedMs], 0..1:
+ * the two start, pause and resume together. A looped backing starts over each turn; one that has ended stays at 1.
+ */
+internal fun backingShare(capturedMs: Long, lengthMs: Long, loop: Boolean): Float = when {
+    lengthMs <= 0 -> 1f
+    loop -> (capturedMs % lengthMs).toFloat() / lengthMs
+    else -> (capturedMs.toFloat() / lengthMs).coerceAtMost(1f)
+}
+
 /** Process-wide recording state, shared by the service, the app UI and the widget. */
 object Recorder {
     const val ACTION_START = "io.github.serhiikazarian.recorder.action.START"

@@ -277,7 +277,7 @@ private fun LazyItemScope.ListedRecording(
             recording = recording,
             playback = playback.takeIf { it.id == recording.id } ?: leaving[recording.id],
             looping = recording.id in playback.looped,
-            overdubbing = recording.id == playback.overdubId,
+            overdub = playback.overdubMs.takeIf { recording.id == playback.overdubId },
             locked = locked,
             actions = actions,
             selection = if (selecting) recording.id in selected else null,

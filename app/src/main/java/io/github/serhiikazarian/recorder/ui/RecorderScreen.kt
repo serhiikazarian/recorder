@@ -104,6 +104,8 @@ data class PlaybackUi(
     val looped: Set<Long> = emptySet(),
     /** The recording a new one is being recorded over, if any. */
     val overdubId: Long? = null,
+    /** Time the overdub's take has captured so far, which its backing keeps in step with. */
+    val overdubMs: () -> Long = { 0L },
     /** Playback speed, 1 = normal. */
     val speed: Float = 1f,
     /** Held still (see [frozen]), so the seek bar does not glide on. */

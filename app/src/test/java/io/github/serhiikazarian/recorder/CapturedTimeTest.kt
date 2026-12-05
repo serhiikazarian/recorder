@@ -3,7 +3,7 @@ package io.github.serhiikazarian.recorder
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/** The recording time across pause and resume, as the screen, widget and notification show it. */
+/** The recording time across pause and resume, as the screen, widget and notification show it; an overdub's fill. */
 class CapturedTimeTest {
     @Test
     fun runningFromTheStart() = assertEquals(5_000L, capturedMs(0, resumedAt = 10_000, now = 15_000))
@@ -26,4 +26,13 @@ class CapturedTimeTest {
         val later = capturedMs(atPause, resumedAt = 50_000, now = 54_000)
         assertEquals(14_000L, later)
     }
+
+    @Test
+    fun anOverdubsBackingFillsWithTheTake() = assertEquals(0.25f, backingShare(15_000, 60_000, loop = false), 0f)
+
+    @Test
+    fun anEndedBackingStaysFull() = assertEquals(1f, backingShare(90_000, 60_000, loop = false), 0f)
+
+    @Test
+    fun aLoopedBackingStartsOverEachTurn() = assertEquals(0.5f, backingShare(90_000, 60_000, loop = true), 0f)
 }

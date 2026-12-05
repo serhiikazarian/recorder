@@ -119,6 +119,7 @@ class MainActivity : ComponentActivity() {
                 durationMs = player.durationMs,
                 looped = player.looped,
                 overdubId = (state as? RecState.Active)?.backingId,
+                overdubMs = { (state as? RecState.Active)?.elapsedMs() ?: 0L },
                 speed = player.speed,
             ),
             snackbar = snackbar,

@@ -194,13 +194,13 @@ fun PausedLight() = Screen(state = active(3_754_800, paused = true))
 @Composable
 fun LibraryPlayingLight() = Screen(playback = PlaybackUi(1, true, { 1_012_000 }, 2_734_000))
 
-/** Recording over the first recording, which plays quietly underneath; the list is locked. */
+/** Recording over the first recording, which plays underneath, 60% of it so far in orange; the list is locked. */
 @PreviewTest
 @PhoneDark
 @Composable
 fun Overdubbing() = Screen(
-    state = active(42_300, paused = false),
-    playback = PlaybackUi(1, true, { 42_300 }, 2_734_000, overdubId = 1),
+    state = active(1_640_400, paused = false),
+    playback = PlaybackUi(1, true, { 1_640_400 }, 2_734_000, overdubId = 1, overdubMs = { 1_640_400 }),
 )
 
 /** The phone turned sideways: the controls move to a column at the side. */

@@ -3,8 +3,12 @@ package io.github.serhiikazarian.recorder.ui
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.keyframes
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -33,11 +37,16 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -49,6 +58,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -64,7 +74,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.serhiikazarian.recorder.R
 import io.github.serhiikazarian.recorder.Recording
+import io.github.serhiikazarian.recorder.backingShare
 import io.github.serhiikazarian.recorder.formatClock
+import kotlinx.coroutines.delay
 
 /** The space on each side of a card. */
 private val CardInset = 16.dp
@@ -135,6 +147,18 @@ private const val DISC_LIGHT_MS = 280
 /** How far the play disc shrinks in the middle of its change between play and pause (0.08 = by 8%). */
 private const val DISC_DIP = 0.08f
 
+/** The play disc's width and height. */
+private val DiscSize = 52.dp
+
+/** How far an overdub's orange rises in the disc between looks at its backing, in pixels: finer would not show. */
+private const val FILL_STEP_PX = 0.5f
+
+/** Once the backing has ended, the full orange breathes down to this and back (1 = opaque). */
+private const val FULL_PULSE_LOW = 0.45f
+
+/** How long the full orange takes each way, the pace of the RECORDING label's pulse. */
+private const val FULL_PULSE_MS = 900
+
 /** How far from the play disc's middle the shade of a press on it reaches: just past its edge, short of the card's. */
 private val PressReach = 36.dp
 
@@ -151,8 +175,8 @@ internal fun RecordingCard(
     recording: Recording,
     playback: PlaybackUi?,
     looping: Boolean,
-    /** A new recording is being made over this one. */
-    overdubbing: Boolean,
+    /** While a new recording is made over this one, the time it has captured; null otherwise. */
+    overdub: (() -> Long)?,
     locked: Boolean,
     actions: RecorderActions,
     /** Null outside selection mode; otherwise whether this card is selected. */
@@ -181,7 +205,7 @@ internal fun RecordingCard(
             recording = recording,
             playback = playback,
             looping = looping,
-            overdubbing = overdubbing,
+            overdub = overdub,
             locked = locked,
             selection = selection,
             discTaps = Modifier.clearAndSetSemantics { }.then(discTaps),
@@ -273,7 +297,7 @@ private fun CardHeader(
     recording: Recording,
     playback: PlaybackUi?,
     looping: Boolean,
-    overdubbing: Boolean,
+    overdub: (() -> Long)?,
     locked: Boolean,
     selection: Boolean?,
     discTaps: Modifier,
@@ -286,6 +310,7 @@ private fun CardHeader(
     val checked = selection == true
     val current = playback != null
     val playing = playback?.playing == true
+    val overdubbing = overdub != null
 
     Row(
         Modifier.padding(start = 14.dp, top = 14.dp, bottom = 14.dp, end = 4.dp),
@@ -300,6 +325,7 @@ private fun CardHeader(
             },
             playing = playing,
             lit = if (selecting) checked else current || overdubbing,
+            fill = rememberBackingFill(overdub, recording.durationMs, looping),
             taps = discTaps,
         )
         Spacer(Modifier.width(14.dp))
@@ -470,15 +496,35 @@ private fun iconPopOut() = fadeOut(tween(ICON_OUT_MS)) + scaleOut(tween(ICON_OUT
 private enum class Disc { PlayPause, Overdub, Unchecked, Checked }
 
 /**
+ * How much of an overdub's backing, [lengthMs] long, has played, 0..1, while [overdub] gives the take's captured
+ * time; it keeps its last value after. Looked at once per [FILL_STEP_PX] of the disc's fill, and only while in view.
+ */
+@Composable
+private fun rememberBackingFill(overdub: (() -> Long)?, lengthMs: Long, loop: Boolean): State<Float> {
+    val heightPx = with(LocalDensity.current) { DiscSize.toPx() }
+    val captured by rememberUpdatedState(overdub)
+    return produceState(0f, overdub != null, lengthMs, loop) {
+        val stepMs = (lengthMs * FILL_STEP_PX / heightPx).toLong()
+        while (true) {
+            value = backingShare((captured ?: break)(), lengthMs, loop)
+            withFrameMillis { } // waits while the app is out of view
+            delay(stepMs)
+        }
+    }
+}
+
+/**
  * The round disc at the start of a card. It turns glossy red when [lit]: its recording is the
  * current one, or, in selection mode, it is checked (a check box that turns red with a white tick).
  * Its play sign turns into the pause sign and back with [playing], the disc dipping in a touch on the way.
+ * During an overdub, orange rises in it as the backing plays ([fill]) and breathes once the backing has ended.
  * It takes its own presses ([taps]), so that they show as a shade round it and not across the card.
  */
 @Composable
-private fun PlayDisc(disc: Disc, playing: Boolean, lit: Boolean, taps: Modifier) {
+private fun PlayDisc(disc: Disc, playing: Boolean, lit: Boolean, fill: State<Float>, taps: Modifier) {
     val toPause by animateFloatAsState(if (playing) 1f else 0f, spring(ICON_DAMPING, ICON_STIFFNESS), label = "toPause")
     val red by animateFloatAsState(if (lit) 1f else 0f, tween(DISC_LIGHT_MS, easing = EaseOutSoft), label = "red")
+    val orange = orangeAlpha(overdub = disc == Disc.Overdub, fill)
     val plain = MaterialTheme.colorScheme.surfaceContainerHighest
     val tint by animateColorAsState(
         if (lit) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
@@ -487,7 +533,7 @@ private fun PlayDisc(disc: Disc, playing: Boolean, lit: Boolean, taps: Modifier)
     )
     Box(
         Modifier
-            .size(52.dp)
+            .size(DiscSize)
             .then(taps)
             .graphicsLayer {
                 // Smallest half-way through the change; the spring's overshoot swells it a touch after.
@@ -498,10 +544,10 @@ private fun PlayDisc(disc: Disc, playing: Boolean, lit: Boolean, taps: Modifier)
             .clip(CircleShape)
             .drawBehind {
                 drawRect(plain)
-                if (red > 0f) {
-                    drawRect(glossyRed(size.height), alpha = red)
-                    drawRect(sheen(size.width, size.height, 0.22f), alpha = red)
-                }
+                if (red > 0f) drawRect(glossyRed(size.height), alpha = red)
+                val shown = orange()
+                if (shown > 0f) clipRect(top = size.height * (1f - fill.value)) { drawRect(LoudOrange, alpha = shown) }
+                if (red > 0f) drawRect(sheen(size.width, size.height, 0.22f), alpha = red)
             },
         contentAlignment = Alignment.Center,
     ) {
@@ -528,6 +574,31 @@ private fun PlayDisc(disc: Disc, playing: Boolean, lit: Boolean, taps: Modifier)
             }
         }
     }
+}
+
+/**
+ * How strongly the disc's orange [fill] shows, read as it is drawn: fading in while [overdub] and out after,
+ * and breathing once the backing has ended.
+ */
+@Composable
+private fun orangeAlpha(overdub: Boolean, fill: State<Float>): () -> Float {
+    val orange by animateFloatAsState(
+        if (overdub) 1f else 0f,
+        tween(DISC_LIGHT_MS, easing = EaseOutSoft),
+        label = "orange",
+    )
+    val full by remember(fill) { derivedStateOf { fill.value >= 1f } }
+    val breath = if (overdub && full && !reduceMotion()) {
+        rememberInfiniteTransition(label = "full").animateFloat(
+            initialValue = 1f,
+            targetValue = FULL_PULSE_LOW,
+            animationSpec = infiniteRepeatable(tween(FULL_PULSE_MS, easing = EaseInOutSoft), RepeatMode.Reverse),
+            label = "full",
+        )
+    } else {
+        null
+    }
+    return { orange * (breath?.value ?: 1f) }
 }
 
 /** The card's ⋮ and the menu it opens. */
