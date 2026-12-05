@@ -42,7 +42,7 @@ import kotlinx.coroutines.launch
  * A just-saved recording, or a copy just begun, drops into the top of the list: it falls from under the
  * top day label, bounces twice and rocks a little as it lands, while the label's cover hides it until it
  * comes out from under the label. The cover belongs to the still label, never to the moving card. A list
- * scrolled away from its top glides back there first, so the drop is seen.
+ * scrolled away from its top goes back there first, so the drop is seen.
  */
 
 /** How long a just-saved recording waits, so the list has faded in before it drops into place. */
@@ -115,8 +115,8 @@ private val CoverFade = listOf(
 internal class Arrival(val saving: (Long) -> Float? = { null }, val ahead: () -> Set<Long> = { emptySet() }) {
     var id by mutableStateOf<Long?>(null)
 
-    /** Set while the list glides up to show the arrival ([ShowArrival]): its card falls once the list is still. */
-    var gliding by mutableStateOf(false)
+    /** Set while the list goes to its top to show the arrival ([ShowArrival]): its card falls once it is there. */
+    var listMoving by mutableStateOf(false)
 
     /** How strongly the top day label covers the card dropping under it: 1 while it drops, 0 otherwise. */
     var cover by mutableFloatStateOf(0f)
@@ -150,8 +150,8 @@ internal fun rememberArrival(active: RecState.Active?, saving: (Long) -> Float?,
 }
 
 /**
- * When a recording arrives in the [list] while its top is out of view, the list glides up there, so the drop is
- * seen; the card waits meanwhile ([Arrival.gliding]). A finger on the list stops the glide.
+ * When a recording arrives in the [list] while its top is out of view, the list goes there
+ * ([TitleSpace.showTop]), so the drop is seen; the card waits meanwhile ([Arrival.listMoving]).
  */
 @Composable
 internal fun ShowArrival(arrival: Arrival, list: List<Recording>, title: TitleSpace) {
@@ -160,11 +160,11 @@ internal fun ShowArrival(arrival: Arrival, list: List<Recording>, title: TitleSp
     val still = reduceMotion()
     LaunchedEffect(coming) {
         if (coming == null) return@LaunchedEffect
-        arrival.gliding = true
+        arrival.listMoving = true
         try {
-            title.showTop(glide = !still)
+            title.showTop(still)
         } finally {
-            arrival.gliding = false
+            arrival.listMoving = false
         }
     }
 }
@@ -199,8 +199,8 @@ internal class DropIn(arriving: Boolean) {
         started = false
         landed = false
         delay(ARRIVE_DELAY_MS)
-        // A list gliding up to show it has to come to rest first.
-        snapshotFlow { arrival.gliding }.first { !it }
+        // A list on its way to the top to show it has to arrive first.
+        snapshotFlow { arrival.listMoving }.first { !it }
         // The card is still invisible here, so the cover can appear at once.
         arrival.cover = 1f
         started = true

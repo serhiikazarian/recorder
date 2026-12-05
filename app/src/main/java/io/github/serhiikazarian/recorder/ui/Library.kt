@@ -224,6 +224,7 @@ private fun RecordingList(
         modifier = Modifier
             .fillMaxSize()
             .then(modifier)
+            .seenAs(title)
             .pointerInput(selecting, locked) {
                 if (!selecting && !locked) detectTapGestures { actions.closePlayer() }
             },
