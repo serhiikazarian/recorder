@@ -26,6 +26,7 @@
     <string name="tip_timer">Swipe up from ● to set how long to record</string>
     <string name="tip_bookmark">Swipe right to add to favorites</string>
     <string name="bookmarks_empty">No bookmarks yet.</string>
+    <string name="wav_mark" translatable="false">wav</string>
     <string name="bookmarked">Bookmarked</string>
     <string name="action_overdub">Overdub</string>
     <string name="action_trim">Trim</string>

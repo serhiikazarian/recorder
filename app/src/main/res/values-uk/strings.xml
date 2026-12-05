@@ -26,6 +26,7 @@
     <string name="tip_timer">Проведіть угору від ● аби призначити тривалість запису</string>
     <string name="tip_bookmark">Змахніть вправо, аби додати в обране</string>
     <string name="bookmarks_empty">Закладок ще немає.</string>
+    <string name="wav_mark" translatable="false">wav</string>
     <string name="bookmarked">У закладках</string>
     <string name="action_overdub">Овердаб</string>
     <string name="action_trim">Обрізати</string>
