@@ -116,16 +116,16 @@ fun BackgroundSetupDialog(status: BackgroundStatus, actions: BackgroundActions) 
             ) {
                 Text(stringResource(R.string.background_intro), style = BodyType)
                 SetupRow(
-                    title = stringResource(R.string.background_battery_title),
-                    text = stringResource(R.string.background_battery_text),
-                    done = status.unrestrictedBattery,
-                    onClick = actions.battery,
-                )
-                SetupRow(
                     title = stringResource(R.string.background_activity_title),
                     // ColorOS does not report its own switch, only Android's "restricted" mode.
                     done = if (status.backgroundRestricted) false else null,
                     onClick = actions.appInfo,
+                )
+                SetupRow(
+                    title = stringResource(R.string.background_battery_title),
+                    text = stringResource(R.string.background_battery_text),
+                    done = status.unrestrictedBattery,
+                    onClick = actions.battery,
                 )
                 SetupRow(
                     title = stringResource(R.string.background_notifications_title),
