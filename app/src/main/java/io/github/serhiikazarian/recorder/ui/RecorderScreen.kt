@@ -133,8 +133,8 @@ class RecorderActions(
     val hold: () -> Unit,
     /** A drag on a recording's seek bar, at a point; [seek] on letting go ends it. */
     val scrub: (Recording, Long) -> Unit,
-    /** Makes playback pause by itself at a point (the trim's end handle); null plays on. */
-    val stopAt: (Long?) -> Unit,
+    /** Keeps playback between the trim's handles: it pauses at the end, or loops back to the start; null plays on. */
+    val stopAt: (LongRange?) -> Unit,
     /** Steps playback to the next speed. */
     val cycleSpeed: () -> Unit,
     val toggleLoop: (Recording) -> Unit,

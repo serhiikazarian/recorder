@@ -46,6 +46,9 @@ class Player(context: Context) {
 
     /** Where playback pauses by itself, for the trim preview; null to play on. */
     private var stopAtMs: Long? = null
+
+    /** Where a looped trim preview starts again on reaching [stopAtMs]: the start handle. */
+    private var loopFromMs = 0L
     private val handler = Handler(Looper.getMainLooper())
     private val stopCheck = Runnable { scheduleStop() }
 
@@ -76,7 +79,7 @@ class Player(context: Context) {
 
     /**
      * Whether the current recording should repeat. Never during the trim preview: a loop could
-     * jump back to the start before the stop at the end handle is checked, and play on.
+     * jump back to the start before the stop at the end handle is checked, and play on. There [scheduleStop] loops.
      */
     private fun loops() = currentId in looped && stopAtMs == null
 
@@ -118,9 +121,13 @@ class Player(context: Context) {
         applySpeed()
     }
 
-    /** Playback pauses by itself on reaching [ms], to the millisecond; null plays on to the end. */
-    fun stopAt(ms: Long?) {
-        stopAtMs = ms
+    /**
+     * Playback keeps to [window] (the trim's handles): on reaching its end, to the millisecond, it pauses, or, if
+     * the recording is looped, starts again at its start. Null plays on to the end.
+     */
+    fun stopAt(window: LongRange?) {
+        stopAtMs = window?.last
+        loopFromMs = window?.first ?: 0L
         applyLoop()
         scheduleStop()
     }
@@ -186,13 +193,22 @@ class Player(context: Context) {
         scheduleStop()
     }
 
-    /** Pauses at [stopAtMs] if playback has reached it, or checks again just when it will. */
+    /**
+     * At [stopAtMs], pauses, or for a looped recording starts again at [loopFromMs]; otherwise checks again just when
+     * playback will be there. After the turn it waits the whole window rather than read the position, which the
+     * phone may not have moved yet.
+     */
     private fun scheduleStop() {
         handler.removeCallbacks(stopCheck)
         val until = stopAtMs ?: return
         val player = media ?: return
         if (!prepared || !playing) return
-        val left = until - player.currentPosition
+        var left = until - player.currentPosition
+        if (left <= 0 && currentId in looped) {
+            player.seekTo(loopFromMs, MediaPlayer.SEEK_CLOSEST)
+            positionMs = loopFromMs
+            left = until - loopFromMs
+        }
         if (left <= 0) pause() else handler.postDelayed(stopCheck, (left / speed).toLong().coerceAtLeast(1))
     }
 

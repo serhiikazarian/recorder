@@ -59,6 +59,20 @@ class GlideTest {
         assertTrue(steps.filter { it >= 0 }.all { it in 14f..18f })
     }
 
+    /** In Trim the loop is the kept part: the dot turns at the end handle back to the start handle, never before it. */
+    @Test
+    fun aLoopedTrimTurnsBetweenTheHandles() {
+        val glide = SeekGlide(start = 1_000f)
+        val drawn = (0L until 600).map { it * FRAME_MS }.map { frame ->
+            val reported = 1_000f + (frame - 40f).coerceAtLeast(0f).mod(2_000f)
+            glide.at(frame, reported, end = 3_000f, speed = 1f, loops = true, from = 1_000f)
+        }
+        assertTrue(drawn.all { it in 1_000f..3_000f })
+        val turns = drawn.zipWithNext { a, b -> b - a }.filter { it < 0 }
+        assertEquals(2, turns.size)
+        assertTrue("$turns", turns.all { it < -1_900f })
+    }
+
     @Test
     fun aPlayerFarOffIsJumpedToOnlyOnceItStaysThere() {
         val glide = SeekGlide(start = 1_000f)

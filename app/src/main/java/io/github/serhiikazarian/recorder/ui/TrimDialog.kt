@@ -2,12 +2,15 @@ package io.github.serhiikazarian.recorder.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -26,9 +29,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -46,6 +52,10 @@ internal const val MIN_LENGTH_MS = 1_000f
 /** How near a handle the paused playback dot counts as sitting on it, where its time tag stays hidden. */
 private const val HANDLE_SLACK_MS = 100L
 
+/** The loop sign beside the play button, and the room round it that takes a tap. */
+private val LoopSize = 24.dp
+private val LoopPadding = 12.dp
+
 /** The longest the waveform may take to read before the window gives up on it. */
 private const val PEAKS_TIMEOUT_MS = 4_000L
 
@@ -57,8 +67,9 @@ private val RangeSaver = Saver<ClosedFloatingPointRange<Float>, FloatArray>(
 
 /**
  * Two handles cut off the start and the end of [recording]. The play button previews the
- * piece in between, using the app's own player, and stops at the end handle. While it is
- * open, a red dot shows the playback position and can be dragged to move it.
+ * piece in between, using the app's own player, and stops at the end handle, or loops back to the start one.
+ * Beside it the card's speed pill and a loop switch. While it is open, a red dot shows the playback position and
+ * can be dragged to move it.
  */
 @Composable
 internal fun TrimDialog(recording: Recording, playback: PlaybackUi, actions: RecorderActions, onDismiss: () -> Unit) {
@@ -68,6 +79,7 @@ internal fun TrimDialog(recording: Recording, playback: PlaybackUi, actions: Rec
     val endMs = range.endInclusive.toLong()
     val opened = playback.id == recording.id
     val previewing = opened && playback.playing
+    val looping = recording.id in playback.looped
     val changed = startMs > 0 || endMs < recording.durationMs
     // Paused somewhere between the handles. The position is read only while paused, so playing
     // never recomposes the window.
@@ -75,19 +87,12 @@ internal fun TrimDialog(recording: Recording, playback: PlaybackUi, actions: Rec
 
     val peaks by rememberPeaks(recording)
 
-    // The player itself pauses at the end handle, to the millisecond, and lets go when this closes.
-    LaunchedEffect(opened, endMs) { if (opened) actions.stopAt(endMs) }
+    // The player itself pauses at the end handle, to the millisecond, or loops back to the start handle, and lets go
+    // when this closes.
+    LaunchedEffect(opened, startMs, endMs) { if (opened) actions.stopAt(startMs..endMs) }
     DisposableEffect(Unit) { onDispose { actions.stopAt(null) } }
 
-    fun preview() {
-        if (previewing) {
-            actions.togglePlay(recording) // pauses
-            return
-        }
-        // From the dot if it sits inside the kept part, otherwise from the start handle.
-        val from = playback.positionMs().takeIf { opened && it in startMs until endMs } ?: startMs
-        actions.playFrom(recording, from)
-    }
+    val preview = { preview(recording, playback, actions, startMs, endMs) }
 
     val close = {
         if (opened) actions.closePlayer()
@@ -98,7 +103,12 @@ internal fun TrimDialog(recording: Recording, playback: PlaybackUi, actions: Rec
         onDismissRequest = close,
         title = stringResource(R.string.action_trim),
         text = {
-            TrimLayout(recording.name, startMs, endMs, previewing, ::preview) {
+            val controls = @Composable {
+                TrimControls(previewing, preview, playback.speed, actions.cycleSpeed, looping) {
+                    actions.toggleLoop(recording)
+                }
+            }
+            TrimLayout(recording.name, startMs, endMs, controls) {
                 TrimBar(
                     duration = duration,
                     range = range,
@@ -107,6 +117,7 @@ internal fun TrimDialog(recording: Recording, playback: PlaybackUi, actions: Rec
                     dot = if (opened) ({ playback.positionMs().toFloat() }) else null,
                     playing = previewing,
                     speed = playback.speed,
+                    looping = looping,
                     showTime = pausedInside,
                     onSeek = actions.seek,
                     onHold = actions.hold,
@@ -126,6 +137,20 @@ internal fun TrimDialog(recording: Recording, playback: PlaybackUi, actions: Rec
         },
         dismissButton = { NeutralButton(stringResource(R.string.action_cancel), close) },
     )
+}
+
+/**
+ * Pauses the preview of [recording], or plays it: from the dot if it sits inside the kept part, [startMs] until
+ * [endMs], otherwise from the start handle.
+ */
+private fun preview(recording: Recording, playback: PlaybackUi, actions: RecorderActions, startMs: Long, endMs: Long) {
+    val opened = playback.id == recording.id
+    if (opened && playback.playing) {
+        actions.togglePlay(recording) // pauses
+        return
+    }
+    val from = playback.positionMs().takeIf { opened && it in startMs until endMs } ?: startMs
+    actions.playFrom(recording, from)
 }
 
 /**
@@ -150,14 +175,13 @@ private fun rememberPeaks(recording: Recording): State<FloatArray?> {
     }
 }
 
-/** The recording's [name] over the trim [bar], the handles' times under it, and the play button. */
+/** The recording's [name] over the trim [bar], the handles' times under it, and the [controls] under them. */
 @Composable
 private fun TrimLayout(
     name: String,
     startMs: Long,
     endMs: Long,
-    previewing: Boolean,
-    onPreview: () -> Unit,
+    controls: @Composable () -> Unit,
     bar: @Composable () -> Unit,
 ) {
     Column {
@@ -175,8 +199,47 @@ private fun TrimLayout(
             TimeLabel(endMs)
         }
         Spacer(Modifier.height(12.dp))
-        PreviewButton(previewing, onPreview, Modifier.align(Alignment.CenterHorizontally))
+        controls()
     }
+}
+
+/**
+ * The play button between the card's speed pill on the left and the loop sign on the right, each in a third of
+ * the width, so the play button stays centred whatever the speed shows.
+ */
+@Composable
+private fun TrimControls(
+    previewing: Boolean,
+    onPreview: () -> Unit,
+    speed: Float,
+    onSpeed: () -> Unit,
+    looping: Boolean,
+    onLoop: () -> Unit,
+) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { SpeedButton(speed, onSpeed) }
+        PreviewButton(previewing, onPreview, Modifier)
+        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { LoopButton(looping, onLoop) }
+    }
+}
+
+/** The loop sign from a looping card, lit while [looping], dim while not; a tap turns the loop on or off. */
+@Composable
+private fun LoopButton(looping: Boolean, onClick: () -> Unit) {
+    val haptics = LocalHapticFeedback.current
+    Icon(
+        painter = painterResource(R.drawable.ic_repeat),
+        contentDescription = stringResource(R.string.action_loop),
+        tint = if (looping) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier
+            .clip(CircleShape)
+            .toggleable(looping, role = Role.Switch) {
+                haptics.toggle(on = it)
+                onClick()
+            }
+            .padding(LoopPadding)
+            .size(LoopSize),
+    )
 }
 
 /** Plays the kept part, or pauses it while [previewing]. */

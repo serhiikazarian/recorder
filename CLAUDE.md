@@ -34,7 +34,7 @@ column at the side. Every dialog is an `AppDialog` (rounded, follows the back sw
   Overdub keeps the library on screen, its backing card locked and marked.
 - Dialogs: Timer (a bottom sheet: Record alone and centred, no title or Cancel (a tap outside or Back closes it), "Turn the dial", and the top half of a black dome standing on the screen's
   bottom edge; white pointer line, click-stops 1, 3, 5, 15, 30, 55 min and Other fanned over it; at Other (from 1 h)
-  minute marks turn under a red mark, a sweep across adds an hour, up to 5 h; pushed past 5 h it knocks once, firmer than a click, and bounces a touch: `atFreeLimit`, `DialFeel`), Microphone options (Automatic or a wired/USB mic; a plain WAV switch), Trim (waveform bar, two handles, red playhead dot, preview, Save/Cancel), Rename, Delete confirm,
+  minute marks turn under a red mark, a sweep across adds an hour, up to 5 h; pushed past 5 h it knocks once, firmer than a click, and bounces a touch: `atFreeLimit`, `DialFeel`), Microphone options (Automatic or a wired/USB mic; a plain WAV switch), Trim (waveform bar, two handles, red playhead dot; the card's speed pill, preview, loop switch in a row (a loop repeats the kept part); Save/Cancel), Rename, Delete confirm,
   Update (notes, download bar, install), Tips (a small card: bulb, one tip, page dots, swiped; a ● in a tip's text is drawn
   as a red dot; a tap outside or Back closes it), screen-off setup guide (a row per setting), microphone permission.
   Snackbars for errors.
@@ -152,7 +152,7 @@ column at the side. Every dialog is an `AppDialog` (rounded, follows the back sw
   (`SeekGlide`, 2.24): at the playback speed from where it is, a reading only bends its pace by a tenth at most, it
   jumps only to a player that stays a second off, and a loop turns by the clock. Paused, the thumb stays where it
   stopped while the player rests near it (`SeekGlideEffect`). It redraws no oftener than half a pixel of travel
-  (`glideWaitMs`). Trim's dot runs on the same `SeekGlide` (2.30), at the playback speed; grabbing it silences playback (`Player.hold`, 2.29). Not measured on
+  (`glideWaitMs`). Trim's dot runs on the same `SeekGlide` (2.30), at the playback speed; grabbing it silences playback (`Player.hold`, 2.29); a looped preview turns at the end handle back to the start one (`Player.scheduleStop`, `SeekGlide`'s `from`, 2.31). Not measured on
   the phone: the size of its misreadings is a guess, the design does not depend on it. At the end (2.27) the thumb
   waits, never jumps back; `Player.tick` lets go of a play read at its end, since the phone's own word can come a
   second late at 2×; the folding row keeps its recording and thumb, not an empty bar. Not tried on a phone.

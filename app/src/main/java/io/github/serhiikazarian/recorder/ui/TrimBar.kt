@@ -173,6 +173,8 @@ internal fun TrimBar(
     playing: Boolean,
     /** The playback speed, 1 = normal: the dot glides at it. */
     speed: Float,
+    /** Whether playback starts again at the start handle on reaching the end one. */
+    looping: Boolean,
     /** Whether a flag on the dot's line shows its time; it also shows while the dot is dragged. */
     showTime: Boolean,
     onSeek: (Long) -> Unit,
@@ -182,7 +184,7 @@ internal fun TrimBar(
     val look = trimBarLook()
     val drag = remember { DotDrag() }
     val dragging by remember { derivedStateOf { drag.at != null } }
-    val playhead = rememberPlayhead(dot, playing, dragging || drag.returning.isRunning, range.endInclusive, speed)
+    val playhead = rememberPlayhead(dot, playing, dragging || drag.returning.isRunning, range, speed, looping)
     val shownDot: (() -> Float)? = dot?.let { { playhead.at(it) } }
     // Both read only while drawing, like the dot, so they fade without recomposing anything.
     val flag by animateFloatAsState(if (showTime || dragging) 1f else 0f, tween(TAG_FADE_MS), label = "flag")
@@ -278,11 +280,24 @@ private class Playhead {
         glided = null
     }
 
-    /** Glides the dot with the clock until cancelled; [dot] is the player's position, null once closed. */
-    suspend fun glide(dot: () -> Float?, end: () -> Float, speed: () -> Float) {
+    /**
+     * Glides the dot with the clock until cancelled, between the handles of [range] if it [loops]; [dot] is the
+     * player's position, null once closed.
+     */
+    suspend fun glide(
+        dot: () -> Float?,
+        range: () -> ClosedFloatingPointRange<Float>,
+        speed: () -> Float,
+        loops: () -> Boolean,
+    ) {
         val player = dot() ?: return
         val glide = SeekGlide(glided?.takeIf { near(it, player) } ?: player)
-        while (true) withFrameMillis { frame -> dot()?.let { glided = glide.at(frame, it, end(), speed()) } }
+        while (true) {
+            withFrameMillis { frame ->
+                val (from, end) = range().let { it.start to it.endInclusive }
+                dot()?.let { glided = glide.at(frame, it, end, speed(), loops(), from) }
+            }
+        }
     }
 
     /** Keeps the paused dot where it stopped until the player is elsewhere (a seek) or closed. */
@@ -294,25 +309,27 @@ private class Playhead {
 }
 
 /**
- * The playback dot's [Playhead]: gliding at [speed] while [playing] and not [touched], never past [end] (the end
- * handle, where playback stops).
+ * The playback dot's [Playhead]: gliding at [speed] while [playing] and not [touched], never past the end handle of
+ * [range], where playback stops, or, [looping], turns back to the start handle.
  */
 @Composable
 private fun rememberPlayhead(
     dot: (() -> Float)?,
     playing: Boolean,
     touched: Boolean,
-    end: Float,
+    range: ClosedFloatingPointRange<Float>,
     speed: Float,
+    looping: Boolean,
 ): Playhead {
     val playhead = remember { Playhead() }
     val currentDot by rememberUpdatedState(dot)
-    val currentEnd by rememberUpdatedState(end)
+    val currentRange by rememberUpdatedState(range)
     val currentSpeed by rememberUpdatedState(speed)
+    val currentLooping by rememberUpdatedState(looping)
     LaunchedEffect(playing, touched) {
         when {
             touched -> playhead.letGo()
-            playing -> playhead.glide({ currentDot?.invoke() }, { currentEnd }, { currentSpeed })
+            playing -> playhead.glide({ currentDot?.invoke() }, { currentRange }, { currentSpeed }, { currentLooping })
             else -> playhead.rest { currentDot?.invoke() }
         }
     }

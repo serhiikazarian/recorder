@@ -54,22 +54,24 @@ internal class SeekGlide(start: Float) {
 
     /**
      * Where to draw the thumb at [frameMs], the player last having read [reported], in a recording [end] long
-     * that plays at [speed] times the clock and, if it [loops], starts again at its end.
+     * that plays at [speed] times the clock and, if it [loops], starts again at [from] (the trim's start handle) on
+     * reaching its end.
      */
-    fun at(frameMs: Long, reported: Float, end: Float, speed: Float, loops: Boolean = false): Float {
+    fun at(frameMs: Long, reported: Float, end: Float, speed: Float, loops: Boolean = false, from: Float = 0f): Float {
         val elapsed = frameMs - (lastFrame ?: frameMs)
         if (lastFrame == null || reported != report) {
             report = reported
             reportedAt = frameMs
         }
         lastFrame = frameMs
-        val turns = loops && end > 0
+        val period = end - from
+        val turns = loops && period > 0
         // Where the player is by now, going by its last reading and the time since, and how far that is from the thumb.
         val player = report + (frameMs - reportedAt) * speed.toDouble()
         val moved = shown + elapsed * speed
         var gap = player - moved
         // Round a loop the short way: just after the turn the two are a whole recording apart, and yet together.
-        if (turns) gap -= end * round(gap / end)
+        if (turns) gap -= period * round(gap / period)
         when {
             abs(gap) <= SEEK_JUMP_MS -> farSince = null
             farSince == null -> farSince = frameMs
@@ -78,7 +80,10 @@ internal class SeekGlide(start: Float) {
         val jump = (turns || shown < end) && (farSince?.let { frameMs - it >= SEEK_JUMP_AFTER_MS } ?: false)
         val most = (SEEK_BEND * speed).toDouble()
         shown = if (jump) player else moved + elapsed * (gap / SEEK_EASE_MS).coerceIn(-most, most)
-        shown = if (turns) shown.mod(end.toDouble()) else shown.coerceIn(0.0, max(end, reported).toDouble())
+        shown = when {
+            turns -> from + (shown - from).mod(period.toDouble())
+            else -> shown.coerceIn(0.0, max(end, reported).toDouble())
+        }
         return shown.toFloat()
     }
 }
