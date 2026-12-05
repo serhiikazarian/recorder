@@ -29,7 +29,12 @@ sealed interface RecState {
         val backingId: Long? = null,
         /** Captured time at which it stops and saves itself: the chosen time of a timed recording, or the cap. */
         val limitMs: Long = MAX_RECORDING_MS,
+        /** Started in music mode: its waveform reads on [LevelScale.MUSIC]. */
+        val music: Boolean = false,
     ) : RecState {
+        /** The scale its waveform reads on. */
+        val scale: LevelScale get() = if (music) LevelScale.MUSIC else LevelScale.SPEECH
+
         /** Stopping at a time the user chose, rather than at the cap. */
         val timed: Boolean get() = limitMs < MAX_RECORDING_MS
 

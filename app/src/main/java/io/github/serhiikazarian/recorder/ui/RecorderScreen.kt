@@ -292,6 +292,7 @@ private fun RecordingPane(active: RecState.Active, levels: () -> FloatArray) {
         )
         Waveform(
             levels = levels,
+            scale = active.scale,
             color = waveColor,
             modifier = Modifier
                 .fillMaxWidth()

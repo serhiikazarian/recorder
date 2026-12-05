@@ -55,12 +55,26 @@ class WaveShapeTest {
     }
 
     @Test
-    fun musicReadsANotchTallerThanSpeechAtTheSameLoudness() {
+    fun musicReadsTallerThanSpeechAtTheSameLoudness() {
         for (amplitude in listOf(260, 1030, 4100, 8200)) { // -42, -30, -18, -12 dB
             val speech = barHeight(levelOf(amplitude, LevelScale.SPEECH))
-            val music = barHeight(levelOf(amplitude, LevelScale.MUSIC))
+            val music = barHeight(levelOf(amplitude, LevelScale.MUSIC), LevelScale.MUSIC)
             assertTrue(music > speech * 1.5f)
         }
+    }
+
+    @Test
+    fun musicReactsHalfAgainStrongerThanIn254YetLoudMusicKeepsRoom() {
+        // 2.54 drew music on the speech curve; quiet and middle music now stands at least half as tall again.
+        for (amplitude in listOf(65, 130, 330, 1030)) { // -54, -48, -40, -30 dB
+            val level = levelOf(amplitude, LevelScale.MUSIC)
+            assertTrue(barHeight(level, LevelScale.MUSIC) >= 1.5f * barHeight(level))
+        }
+        // Still never shorter, and only music 8 dB under full scale reaches the top.
+        for (step in 0..10) assertTrue(barHeight(step / 10f, LevelScale.MUSIC) >= barHeight(step / 10f))
+        assertTrue(barHeight(levelOf(8200, LevelScale.MUSIC), LevelScale.MUSIC) < 0.95f) // -12 dB
+        val music = waveShape(FloatArray(20) { 0.6f }, LevelScale.MUSIC).heights[10]
+        assertEquals(barHeight(0.6f, LevelScale.MUSIC), music, 0.001f)
     }
 
     @Test

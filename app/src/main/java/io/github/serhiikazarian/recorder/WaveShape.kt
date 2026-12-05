@@ -13,9 +13,6 @@ import kotlin.math.pow
  * loudness: it comes only where loud sound holds without a pause.
  */
 
-/** How steeply a bar grows near the top: higher leaves loud passages more shape and quiet ones lower (2.51). */
-private const val HEIGHT_CURVE = 3f
-
 /** How much a bar's height leans on its neighbours each way, 0 not at all: a touch, so words flow (2.54). */
 private const val SMOOTHING = 0.28f
 
@@ -53,13 +50,15 @@ private const val TIP_CURVE = 2.5f
 const val FULL_HEAT = 4f
 
 /**
- * How the phone's peak readings become levels: [floorDb] below full scale and lower is silence, [gainDb] lifts the
- * reading first. Music mode records without the phone's automatic volume, 20-30 dB quieter, so it reaches deeper
- * (2.48) and is lifted a notch (2.51) to read like speech.
+ * How the phone's peak readings become levels and bars: [floorDb] below full scale and lower is silence, [gainDb]
+ * lifts the reading first, and [heightCurve] is how steeply a bar grows near the top ([barHeight]): higher leaves
+ * loud passages more shape and quiet ones lower (2.51). Music mode records without the phone's automatic volume,
+ * 20-30 dB quieter, so it reaches deeper (2.48), is lifted (2.51) and grows on a gentler curve, so quiet and middle
+ * sound stands half as tall again or more (2.55, Serj: "make it react stronger at least up to 50%").
  */
-enum class LevelScale(val floorDb: Float, val gainDb: Float) {
-    SPEECH(-48f, 0f),
-    MUSIC(-72f, 8f),
+enum class LevelScale(val floorDb: Float, val gainDb: Float, val heightCurve: Float) {
+    SPEECH(-48f, 0f, 3f),
+    MUSIC(-72f, 8f, 1.2f),
 }
 
 /** A 16-bit peak [amplitude] as a level, 0..1, in even decibel steps on [scale]. */
@@ -70,10 +69,11 @@ fun levelOf(amplitude: Int, scale: LevelScale): Float {
 }
 
 /**
- * A bar's height, 0..1, for a [level]: even steps of the level grow the bar by even ratios, so near the top each
- * decibel still shows, a quiet room stays calm, and only a full-scale peak reaches the full height.
+ * A bar's height, 0..1, for a [level] on [scale]: even steps of the level grow the bar by even ratios, so near the
+ * top each decibel still shows, a quiet room stays calm, and only a full-scale peak reaches the full height.
  */
-fun barHeight(level: Float): Float = (exp(HEIGHT_CURVE * level) - 1) / (exp(HEIGHT_CURVE) - 1)
+fun barHeight(level: Float, scale: LevelScale = LevelScale.SPEECH): Float =
+    (exp(scale.heightCurve * level) - 1) / (exp(scale.heightCurve) - 1)
 
 /**
  * What to draw for each level, oldest first: a bar's height, 0..1, and how hot its colour is, 0 plain, 1 yellow,
@@ -82,12 +82,12 @@ fun barHeight(level: Float): Float = (exp(HEIGHT_CURVE * level) - 1) / (exp(HEIG
 class WaveShape(val heights: FloatArray, val heats: FloatArray)
 
 /**
- * The shape of [levels] (each from [levelOf], oldest first). Each height is its level's ([barHeight]) leaning a
+ * The shape of [levels] (each from [levelOf] on [scale], oldest first). Each height is its level's ([barHeight]) leaning a
  * touch on its neighbours, so a word rises and falls as one; the room [barHeight] keeps at the top stays, so loud
  * talk is never a wall. The last few bars still change a little as later levels arrive.
  */
-fun waveShape(levels: FloatArray): WaveShape {
-    val heights = FloatArray(levels.size) { barHeight(levels[it]) }
+fun waveShape(levels: FloatArray, scale: LevelScale = LevelScale.SPEECH): WaveShape {
+    val heights = FloatArray(levels.size) { barHeight(levels[it], scale) }
     soften(heights, SMOOTHING, SMOOTHING)
     return WaveShape(heights, heats(levels))
 }

@@ -21,6 +21,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.dp
+import io.github.serhiikazarian.recorder.LevelScale
 import io.github.serhiikazarian.recorder.WaveShape
 import io.github.serhiikazarian.recorder.heatAt
 import io.github.serhiikazarian.recorder.waveShape
@@ -55,7 +56,7 @@ private const val WARM_STOPS = 9
  * from the edge and glides one bar to the left over the 60 ms until the next, so the past runs off to the left and
  * dims as it goes (2.51 put now at the centre; Serj: "looks weird and cut in the center", 2.52). Slots with no
  * level yet are dots, so the strip never looks empty. Both ends dissolve into the edges. Heights and colours come
- * from [waveShape].
+ * from [waveShape], on the take's [scale].
  *
  * Only loud sound that holds is coloured: a yellow bar, then orange tips over a yellow heart, then red.
  *
@@ -63,18 +64,18 @@ private const val WARM_STOPS = 9
  * so new levels redraw this strip without recomposing the screen.
  */
 @Composable
-fun Waveform(levels: () -> FloatArray, color: Color, modifier: Modifier = Modifier) {
+fun Waveform(levels: () -> FloatArray, scale: LevelScale, color: Color, modifier: Modifier = Modifier) {
     // 1 = the strip still sits one bar to the right of where it is heading, 0 = arrived.
     val glide = remember { Animatable(0f) }
     // Shaped at once, so the first frame already shows the strip; read unobserved, to keep composition out of it.
-    var shape by remember { mutableStateOf(Snapshot.withoutReadObservation { waveShape(levels()) }) }
+    var shape by remember { mutableStateOf(Snapshot.withoutReadObservation { waveShape(levels(), scale) }) }
     val still = reduceMotion()
-    LaunchedEffect(still) {
+    LaunchedEffect(still, scale) {
         var previous: FloatArray? = null
         snapshotFlow { levels() }.collectLatest { current ->
             val isNewSample = previous != null && previous !== current && current.isNotEmpty()
             previous = current
-            shape = waveShape(current)
+            shape = waveShape(current, scale)
             if (!isNewSample || still) {
                 glide.snapTo(0f)
                 return@collectLatest
