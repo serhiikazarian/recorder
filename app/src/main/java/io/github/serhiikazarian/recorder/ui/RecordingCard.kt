@@ -37,16 +37,12 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -58,7 +54,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Shadow
-import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -74,9 +69,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.serhiikazarian.recorder.R
 import io.github.serhiikazarian.recorder.Recording
-import io.github.serhiikazarian.recorder.backingShare
 import io.github.serhiikazarian.recorder.formatClock
-import kotlinx.coroutines.delay
 
 /** The space on each side of a card. */
 private val CardInset = 16.dp
@@ -146,12 +139,6 @@ private const val DISC_LIGHT_MS = 280
 
 /** How far the play disc shrinks in the middle of its change between play and pause (0.08 = by 8%). */
 private const val DISC_DIP = 0.08f
-
-/** The play disc's width and height. */
-private val DiscSize = 52.dp
-
-/** How far an overdub's orange rises in the disc between looks at its backing, in pixels: finer would not show. */
-private const val FILL_STEP_PX = 0.5f
 
 /** Once the backing has ended, the full orange breathes down to this and back (1 = opaque). */
 private const val FULL_PULSE_LOW = 0.45f
@@ -496,36 +483,18 @@ private fun iconPopOut() = fadeOut(tween(ICON_OUT_MS)) + scaleOut(tween(ICON_OUT
 private enum class Disc { PlayPause, Overdub, Unchecked, Checked }
 
 /**
- * How much of an overdub's backing, [lengthMs] long, has played, 0..1, while [overdub] gives the take's captured
- * time; it keeps its last value after. Looked at once per [FILL_STEP_PX] of the disc's fill, and only while in view.
- */
-@Composable
-private fun rememberBackingFill(overdub: (() -> Long)?, lengthMs: Long, loop: Boolean): State<Float> {
-    val heightPx = with(LocalDensity.current) { DiscSize.toPx() }
-    val captured by rememberUpdatedState(overdub)
-    // Right from its first frame, so a card scrolled back into view never shows it empty for a moment.
-    return produceState(overdub?.let { backingShare(it(), lengthMs, loop) } ?: 0f, overdub != null, lengthMs, loop) {
-        val stepMs = (lengthMs * FILL_STEP_PX / heightPx).toLong()
-        while (true) {
-            value = backingShare((captured ?: break)(), lengthMs, loop)
-            withFrameMillis { } // waits while the app is out of view
-            delay(stepMs)
-        }
-    }
-}
-
-/**
  * The round disc at the start of a card. It turns glossy red when [lit]: its recording is the
  * current one, or, in selection mode, it is checked (a check box that turns red with a white tick).
  * Its play sign turns into the pause sign and back with [playing], the disc dipping in a touch on the way.
- * During an overdub, orange rises in it as the backing plays ([fill]) and breathes once the backing has ended.
+ * During an overdub, orange rises in it in waves as the backing plays ([fill]) and breathes once it has ended.
  * It takes its own presses ([taps]), so that they show as a shade round it and not across the card.
  */
 @Composable
-private fun PlayDisc(disc: Disc, playing: Boolean, lit: Boolean, fill: State<Float>, taps: Modifier) {
+private fun PlayDisc(disc: Disc, playing: Boolean, lit: Boolean, fill: BackingFill, taps: Modifier) {
     val toPause by animateFloatAsState(if (playing) 1f else 0f, spring(ICON_DAMPING, ICON_STIFFNESS), label = "toPause")
     val red by animateFloatAsState(if (lit) 1f else 0f, tween(DISC_LIGHT_MS, easing = EaseOutSoft), label = "red")
     val orange = orangeAlpha(overdub = disc == Disc.Overdub, fill)
+    val still = reduceMotion()
     val plain = MaterialTheme.colorScheme.surfaceContainerHighest
     val tint by animateColorAsState(
         if (lit) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
@@ -534,7 +503,7 @@ private fun PlayDisc(disc: Disc, playing: Boolean, lit: Boolean, fill: State<Flo
     )
     Box(
         Modifier
-            .size(DiscSize)
+            .size(52.dp)
             .then(taps)
             .graphicsLayer {
                 // Smallest half-way through the change; the spring's overshoot swells it a touch after.
@@ -547,7 +516,7 @@ private fun PlayDisc(disc: Disc, playing: Boolean, lit: Boolean, fill: State<Flo
                 drawRect(plain)
                 if (red > 0f) drawRect(glossyRed(size.height), alpha = red)
                 val shown = orange()
-                if (shown > 0f) clipRect(top = size.height * (1f - fill.value)) { drawRect(LoudOrange, alpha = shown) }
+                if (shown > 0f) drawBackingFill(fill, shown, still)
                 if (red > 0f) drawRect(sheen(size.width, size.height, 0.22f), alpha = red)
             },
         contentAlignment = Alignment.Center,
@@ -582,13 +551,13 @@ private fun PlayDisc(disc: Disc, playing: Boolean, lit: Boolean, fill: State<Flo
  * and breathing once the backing has ended.
  */
 @Composable
-private fun orangeAlpha(overdub: Boolean, fill: State<Float>): () -> Float {
+private fun orangeAlpha(overdub: Boolean, fill: BackingFill): () -> Float {
     val orange by animateFloatAsState(
         if (overdub) 1f else 0f,
         tween(DISC_LIGHT_MS, easing = EaseOutSoft),
         label = "orange",
     )
-    val full by remember(fill) { derivedStateOf { fill.value >= 1f } }
+    val full by remember(fill) { derivedStateOf { fill.level >= 1f } }
     val breath = if (overdub && full && !reduceMotion()) {
         rememberInfiniteTransition(label = "full").animateFloat(
             initialValue = 1f,
