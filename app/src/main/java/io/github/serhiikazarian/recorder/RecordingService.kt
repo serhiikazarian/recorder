@@ -134,7 +134,7 @@ class RecordingService : Service() {
             created = uri
             // From here on, should the process die before finish(), the next start deals with the file.
             // Without that note on disk, a file cut off now could never be found again: do not record.
-            check(Recordings.rememberInProgress(this, uri)) { "Could not note the new recording" }
+            check(Takes.rememberInProgress(this, uri)) { "Could not note the new recording" }
             // Opened before the recorder, so the two start together.
             backing = overdub?.let { BackingTrack(this, it.uri, it.loop, ::backingInterrupted) }
             // In music mode the start is silent: a buzz would be heard at the top of the take.
@@ -154,7 +154,7 @@ class RecordingService : Service() {
             Log.e(TAG, "Could not start recording", e)
             releaseBacking()
             releaseRecorder()
-            created?.let { Recordings.discard(this, it) }
+            created?.let { Takes.discard(this, it) }
             Recorder.notify(this, if (overdub != null) R.string.error_overdub else R.string.error_start)
             return
         }
@@ -184,12 +184,12 @@ class RecordingService : Service() {
     }
 
     /**
-     * Opens and starts the recorder the safest way the phone allows: into a raw take ([Recordings.rawFile]), in
+     * Opens and starts the recorder the safest way the phone allows: into a raw take ([Takes.rawFile]), in
      * music mode if [music]; then into a raw take as usual; last, straight into the file, as before 2.03. Neither
      * music mode nor the raw take may ever stop a recording from starting; the user is told what was refused.
      */
     private fun startRecorder(uri: Uri, music: Boolean) {
-        val raw = Recordings.rawFile(this, uri)
+        val raw = Takes.rawFile(this, uri)
         val ways = buildList<Pair<File?, Boolean>> {
             if (music) add(raw to true)
             add(raw to false)
@@ -218,7 +218,7 @@ class RecordingService : Service() {
     private fun startTake(wav: WavTake?, uri: Uri, music: Boolean) {
         if (wav == null) return startRecorder(uri, music)
         // An error that arrives late never stops a take of its own.
-        wav.start(Recordings.wavFile(this, uri)) { if (wavTake === wav) stopUnexpectedly() }
+        wav.start(Takes.wavFile(this, uri)) { if (wavTake === wav) stopUnexpectedly() }
     }
 
     /**
@@ -370,7 +370,7 @@ class RecordingService : Service() {
         releaseBacking()
         // A discard is noted before the file is closed, so a process that dies from here on still
         // removes it on the next start instead of bringing it back.
-        if (!keep) Recordings.noteDiscard(this, active.uri)
+        if (!keep) Takes.noteDiscard(this, active.uri)
 
         val stopped = try {
             recorder?.stop()
@@ -381,7 +381,7 @@ class RecordingService : Service() {
         }
         releaseRecorder()
         // Deleting can take a moment; nothing waits for it.
-        if (keep) save(active, stopped, tell) else Recordings.discard(this, active.uri)
+        if (keep) save(active, stopped, tell) else Takes.discard(this, active.uri)
 
         mutableLevels.value = FloatArray(0)
         if (shutdownRegistered) {
@@ -393,7 +393,7 @@ class RecordingService : Service() {
     }
 
     /**
-     * Has the stopped recording written out and published ([Recordings.finishRecording]), and keeps the service,
+     * Has the stopped recording written out and published ([Takes.finishRecording]), and keeps the service,
      * in the foreground and awake, until that is done: left alone in the background the app may be put to sleep
      * halfway, and the take would wait for the next start. A long take needs a while, so once it has taken
      * [SAVING_SIGN_MS] the notification says that it is being saved; in the app, its card comes down slowly
@@ -405,7 +405,7 @@ class RecordingService : Service() {
         val lasted = active.elapsedMs() >= HARDLY_BEGUN_MS
         saving++
         holdCpu()
-        val done = Recordings.finishRecording(this, active.uri, active.elapsedMs(), stopped) { saved ->
+        val done = Takes.finishRecording(this, active.uri, active.elapsedMs(), stopped) { saved ->
             when (saved) {
                 Saved.LATER -> Recorder.notify(app, R.string.error_saving)
                 Saved.YES -> if (tell) Recorder.notify(app, R.string.error_interrupted)
@@ -562,7 +562,7 @@ class RecordingService : Service() {
             } catch (e: RuntimeException) {
                 Long.MAX_VALUE
             }
-            val taken = Recordings.rawFile(this, active.uri).length() + Recordings.wavFile(this, active.uri).length()
+            val taken = Takes.rawFile(this, active.uri).length() + Takes.wavFile(this, active.uri).length()
             if (free < MIN_FREE_BYTES + taken) {
                 Recorder.notify(this, R.string.error_storage)
                 finish(keep = true)
@@ -686,7 +686,7 @@ class RecordingService : Service() {
 
         /**
          * The app is about to die of an uncaught error: closes the recording's file while that can still be
-         * done. Closed, it plays, and the next start lists it ([Recordings.settleUnfinished]); left open
+         * done. Closed, it plays, and the next start lists it ([Takes.settleUnfinished]); left open
          * it has no index, and the whole take is lost. Any thread. A WAV take needs nothing: what it heard is on disk.
          */
         fun saveOnCrash() {

@@ -198,7 +198,7 @@ class MainViewModel(private val app: Application) : AndroidViewModel(app) {
      */
     fun usable(recording: Recording): Boolean {
         val busy = when {
-            Recordings.isTrimming(recording.id) -> R.string.busy_trimming
+            Trims.isTrimming(recording.id) -> R.string.busy_trimming
             Recordings.isSaving(recording.id) -> R.string.state_saving
             else -> return true
         }
@@ -221,7 +221,7 @@ class MainViewModel(private val app: Application) : AndroidViewModel(app) {
         // The file is about to be rewritten under the player.
         if (recording.id == player.currentId) player.close()
         // Runs on, and keeps the recording shut, even if this screen closes before it is done.
-        val trimmed = Recordings.trimInBackground(app, recording, startMs, endMs)
+        val trimmed = Trims.trimInBackground(app, recording, startMs, endMs)
         viewModelScope.launch {
             val ok = trimmed.await()
             if (!ok) Recorder.notify(app, R.string.error_trim)
@@ -254,7 +254,7 @@ class MainViewModel(private val app: Application) : AndroidViewModel(app) {
 
     fun delete(chosen: List<Recording>) {
         // One being trimmed or still being saved stays; the rest go.
-        val recordings = chosen.filterNot { Recordings.isTrimming(it.id) || Recordings.isSaving(it.id) }
+        val recordings = chosen.filterNot { Trims.isTrimming(it.id) || Recordings.isSaving(it.id) }
         if (recordings.size < chosen.size) {
             val saving = chosen.any { Recordings.isSaving(it.id) }
             Recorder.notify(app, if (saving) R.string.state_saving else R.string.busy_trimming)

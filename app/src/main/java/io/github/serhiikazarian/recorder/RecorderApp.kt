@@ -41,13 +41,13 @@ class RecorderApp : Application() {
         // memory, the microphone permission revoked) may have left an unfinished file behind,
         // and an update downloaded by the previous process is no longer needed. Read now, before
         // a new recording can take its place.
-        val unfinished = Recordings.unfinished(this)
+        val unfinished = Takes.unfinished(this)
         // A recording an interrupted trim was rewriting stays shut until the trim is finished.
-        val trimDone = Recordings.holdInterruptedTrim(this)
+        val trimDone = Trims.holdInterruptedTrim(this)
         appScope.launch {
-            unfinished.forEach { (uri, step) -> Recordings.settleUnfinished(this@RecorderApp, uri, step) }
+            unfinished.forEach { (uri, step) -> Takes.settleUnfinished(this@RecorderApp, uri, step) }
             try {
-                Recordings.finishInterruptedTrim(this@RecorderApp)
+                Trims.finishInterruptedTrim(this@RecorderApp)
             } finally {
                 trimDone()
             }

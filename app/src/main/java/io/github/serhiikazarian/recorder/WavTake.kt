@@ -25,7 +25,7 @@ private const val CHUNK_MS = 50
 private const val STOP_WAIT_MS = 1_000L
 
 /**
- * Records 16-bit sound at 48 kHz into a WAV raw take ([Recordings.wavFile]): a header, then every sample as it comes
+ * Records 16-bit sound at 48 kHz into a WAV raw take ([Takes.wavFile]): a header, then every sample as it comes
  * in, written straight to the file. MediaRecorder cannot write WAV, so this reads the microphone itself, on a thread of
  * its own. Main thread, apart from that thread.
  */

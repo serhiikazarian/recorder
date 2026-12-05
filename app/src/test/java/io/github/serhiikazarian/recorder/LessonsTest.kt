@@ -43,7 +43,7 @@ class LessonsTest {
     /** 1.31 and before emptied the recording before the cut was open: a missing cut lost the recording. */
     @Test
     fun trimOpensTheCutBeforeEmptyingTheRecording() {
-        val copyBack = body(source("Recordings.kt"), "copyBack")
+        val copyBack = body(source("Trims.kt"), "copyBack")
         val opensCut = copyBack.indexOf("cut.inputStream()")
         val empties = copyBack.indexOf("\"wt\"")
         assertTrue("copyBack reads the cut", opensCut >= 0)
@@ -82,7 +82,7 @@ class LessonsTest {
     /** 1.81 overwrote the recording even when the trim note had not reached the disk. */
     @Test
     fun trimGoesThroughTheSafeSteps() {
-        val trim = body(source("Recordings.kt"), "trim")
+        val trim = body(source("Trims.kt"), "trim")
         assertTrue(trim.contains("trimInSteps("))
         assertFalse("no bare copy outside the steps", Regex("""\bcopyBack\(context""").findAll(trim).count() > 1)
     }

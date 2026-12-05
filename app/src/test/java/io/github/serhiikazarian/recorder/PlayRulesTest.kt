@@ -1,0 +1,77 @@
+package io.github.serhiikazarian.recorder
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** The edges of a play ([PlayRules]): the loop, the trim preview's end handle, the end of the recording. */
+class PlayRulesTest {
+    @Test
+    fun theTrimPreviewNeverLeavesTheLoopToThePhone() {
+        assertTrue(PlayRules.repeats(looped = true, previewing = false))
+        assertFalse("the preview turns at the end handle itself", PlayRules.repeats(looped = true, previewing = true))
+        assertFalse(PlayRules.repeats(looped = false, previewing = false))
+    }
+
+    /** 2.27: the phone's own word that a play ended came late at 2×, and the card waited on it. */
+    @Test
+    fun aPlayReadAtItsEndIsLetGo() {
+        assertTrue(PlayRules.playedToEnd(60_000, 60_000, repeats = false, previewing = false))
+        assertTrue(PlayRules.playedToEnd(60_040, 60_000, repeats = false, previewing = false))
+        assertFalse(PlayRules.playedToEnd(59_990, 60_000, repeats = false, previewing = false))
+    }
+
+    @Test
+    fun aLoopedPlayOrATrimPreviewIsNeverLetGoAtTheEnd() {
+        assertFalse(PlayRules.playedToEnd(60_000, 60_000, repeats = true, previewing = false))
+        assertFalse(PlayRules.playedToEnd(60_000, 60_000, repeats = false, previewing = true))
+    }
+
+    @Test
+    fun anUnknownLengthNeverEndsAPlay() {
+        assertFalse(PlayRules.playedToEnd(5_000, 0, repeats = false, previewing = false))
+    }
+
+    @Test
+    fun theSpeedGoesBackToNormalAfterAPlayUnlessLooped() {
+        assertEquals(1f, PlayRules.speedAfterEnd(2f, looped = false), 0f)
+        assertEquals(1.5f, PlayRules.speedAfterEnd(1.5f, looped = true), 0f)
+    }
+
+    @Test
+    fun aSeekStaysWithinTheRecordingOnceItIsOpen() {
+        assertEquals(60_000L, PlayRules.seekTarget(75_000, prepared = true, durationMs = 60_000))
+        assertEquals(0L, PlayRules.seekTarget(-10, prepared = true, durationMs = 60_000))
+        assertEquals("the length is unsure until then", 75_000L, PlayRules.seekTarget(75_000, false, 60_000))
+        assertEquals(0L, PlayRules.seekTarget(-10, prepared = false, durationMs = 60_000))
+    }
+
+    @Test
+    fun beforeTheEndHandleThePreviewChecksAgainJustWhenItGetsThere() {
+        val check = PlayRules.atWindowEnd(positionMs = 7_000, endMs = 9_000, fromMs = 2_000, looped = false, speed = 1f)
+        assertEquals(WindowCheck(turnToMs = null, waitMs = 2_000), check)
+        val fast = PlayRules.atWindowEnd(positionMs = 7_000, endMs = 9_000, fromMs = 2_000, looped = false, speed = 2f)
+        assertEquals("twice as fast, half the wait", 1_000L, fast.waitMs)
+    }
+
+    @Test
+    fun atTheEndHandleThePreviewPauses() {
+        val check = PlayRules.atWindowEnd(positionMs = 9_000, endMs = 9_000, fromMs = 2_000, looped = false, speed = 1f)
+        assertEquals(WindowCheck(turnToMs = null, waitMs = null), check)
+    }
+
+    /** 2.31: a looped preview turns at the end handle back to the start one, then waits the whole window. */
+    @Test
+    fun aLoopedPreviewTurnsBackToTheStartHandle() {
+        val check = PlayRules.atWindowEnd(positionMs = 9_010, endMs = 9_000, fromMs = 2_000, looped = true, 1.5f)
+        assertEquals(WindowCheck(turnToMs = 2_000, waitMs = 4_666), check)
+    }
+
+    @Test
+    fun theWaitIsNeverZero() {
+        val check = PlayRules.atWindowEnd(positionMs = 8_999, endMs = 9_000, fromMs = 2_000, looped = false, speed = 2f)
+        assertEquals(1L, check.waitMs)
+    }
+}

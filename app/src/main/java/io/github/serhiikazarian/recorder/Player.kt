@@ -77,11 +77,8 @@ class Player(context: Context) {
         if (prepared) media?.isLooping = loops()
     }
 
-    /**
-     * Whether the current recording should repeat. Never during the trim preview: a loop could
-     * jump back to the start before the stop at the end handle is checked, and play on. There [scheduleStop] loops.
-     */
-    private fun loops() = currentId in looped && stopAtMs == null
+    /** Whether the phone's player repeats the current recording by itself ([PlayRules.repeats]). */
+    private fun loops() = PlayRules.repeats(currentId in looped, previewing = stopAtMs != null)
 
     /** Plays [recording] from [ms], opening it first if it is not the current one. */
     fun playFrom(recording: Recording, ms: Long) {
@@ -95,7 +92,7 @@ class Player(context: Context) {
      * the length certain, so only then is the position held to it.
      */
     fun seekTo(ms: Long) {
-        val target = if (prepared) ms.coerceIn(0, durationMs) else ms.coerceAtLeast(0)
+        val target = PlayRules.seekTarget(ms, prepared, durationMs)
         positionMs = target
         if (prepared) media?.seekTo(target, MediaPlayer.SEEK_CLOSEST)
         if (held) {
@@ -141,7 +138,7 @@ class Player(context: Context) {
         val player = media ?: return
         if (!prepared || !playing) return
         positionMs = player.currentPosition.toLong()
-        if (durationMs > 0 && positionMs >= durationMs && !loops() && stopAtMs == null) finish()
+        if (PlayRules.playedToEnd(positionMs, durationMs, loops(), previewing = stopAtMs != null)) finish()
     }
 
     fun pause() {
@@ -195,21 +192,21 @@ class Player(context: Context) {
 
     /**
      * At [stopAtMs], pauses, or for a looped recording starts again at [loopFromMs]; otherwise checks again just when
-     * playback will be there. After the turn it waits the whole window rather than read the position, which the
-     * phone may not have moved yet.
+     * playback will be there ([PlayRules.atWindowEnd]).
      */
     private fun scheduleStop() {
         handler.removeCallbacks(stopCheck)
         val until = stopAtMs ?: return
         val player = media ?: return
         if (!prepared || !playing) return
-        var left = until - player.currentPosition
-        if (left <= 0 && currentId in looped) {
-            player.seekTo(loopFromMs, MediaPlayer.SEEK_CLOSEST)
-            positionMs = loopFromMs
-            left = until - loopFromMs
+        val at = player.currentPosition.toLong()
+        val check = PlayRules.atWindowEnd(at, until, loopFromMs, looped = currentId in looped, speed)
+        check.turnToMs?.let {
+            player.seekTo(it, MediaPlayer.SEEK_CLOSEST)
+            positionMs = it
         }
-        if (left <= 0) pause() else handler.postDelayed(stopCheck, (left / speed).toLong().coerceAtLeast(1))
+        val wait = check.waitMs
+        if (wait == null) pause() else handler.postDelayed(stopCheck, wait)
     }
 
     /**
@@ -259,7 +256,7 @@ class Player(context: Context) {
      * (ending only in a trim preview) keeps it.
      */
     private fun finish() {
-        if (currentId !in looped) speed = 1f
+        speed = PlayRules.speedAfterEnd(speed, looped = currentId in looped)
         close()
     }
 
