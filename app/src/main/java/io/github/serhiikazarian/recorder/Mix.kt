@@ -113,7 +113,11 @@ internal class Backing(
         if (first < 0 || first >= frames) return 0f
         val c = channel.coerceAtMost(channels - 1)
         val a = samples.get((first * channels + c).toInt())
-        val next = if (first + 1 < frames) first + 1 else if (loop) 0 else first
+        val next = when {
+            first + 1 < frames -> first + 1
+            loop -> 0
+            else -> first
+        }
         val b = samples.get((next * channels + c).toInt())
         return (a + (b - a) * (place - first).toFloat()) / 32768f
     }
