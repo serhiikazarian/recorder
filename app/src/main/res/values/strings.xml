@@ -63,36 +63,34 @@
     <string name="rename_hint">Name</string>
 
     <string name="mic_permission_title">Allow microphone access</string>
-    <string name="mic_permission_text">Allow microphone access in settings to record.</string>
+    <string name="mic_permission_text">To record, allow microphone access</string>
 
     <string name="error_start">Couldn’t start recording</string>
-    <string name="error_no_mic">Recorder needs microphone access. Tap the record button again to allow it.</string>
+    <string name="error_no_mic">Microphone access needed. Tap the record button again to allow it.</string>
     <string name="error_storage">Recording stopped: storage is almost full</string>
     <string name="error_interrupted">Recording stopped unexpectedly. What was captured has been saved.</string>
     <string name="error_lost">Recording stopped unexpectedly and couldn’t be saved</string>
     <string name="state_saving">Saving the recording…</string>
-    <string name="error_saving">Couldn’t finish saving the recording. Nothing is lost: Recorder will finish it the next time it opens.</string>
-    <string name="raw_refused">This phone refused the safer way of recording, so this take records the old way.</string>
+    <string name="error_saving">Couldn’t finish saving the recording. Nothing is lost: Recorder will try again the next time it opens.</string>
     <string name="error_rename">Couldn’t rename</string>
     <string name="error_bookmark">Couldn’t change the bookmark</string>
     <string name="error_delete">Couldn’t delete</string>
     <string name="error_trim">Couldn’t trim</string>
-    <string name="busy_trimming">Still trimming, one moment</string>
+    <string name="busy_trimming">Please wait</string>
     <string name="error_copy">Couldn’t copy</string>
     <string name="error_play">Couldn’t play this recording</string>
     <string name="error_overdub">Couldn’t start the overdub</string>
-    <string name="paused_for_call">Recording paused for a call.</string>
     <string name="overdub_interrupted">Recording paused: the backing track stopped</string>
 
     <string name="notification_channel">Recording</string>
     <string name="widget_description">Start and stop a recording from the home screen</string>
     <string name="shortcut_record_short">New recording</string>
     <string name="shortcut_record_long">Start a new recording</string>
-    <string name="background_banner_title">Record with the screen off</string>
-    <string name="background_banner_fix">Some phone settings may stop long recordings</string>
-    <string name="background_banner_check">Check one battery setting on your phone</string>
+    <string name="background_banner_title">Background work</string>
+    <string name="background_banner_fix">Long recordings may stop because of phone settings</string>
+    <string name="background_banner_check">Check this battery setting</string>
     <string name="background_set_up">Set up</string>
-    <string name="background_title">Record with the screen off</string>
+    <string name="background_title">Background work</string>
     <string name="background_intro">Recording continues when the screen turns off. These settings keep it running without interruption.</string>
     <string name="background_battery_title">No battery limits</string>
     <string name="background_battery_text">Choose “Allow” when your phone asks.</string>
@@ -101,7 +99,6 @@
     <string name="background_notifications_text">For Pause and Stop while you’re in other apps.</string>
     <string name="background_pill_title">Live updates</string>
     <string name="background_pill_text">Shows the recording in the pill at the top of the screen.</string>
-    <string name="background_lock_tip">Tip: lock Recorder in Recent apps.</string>
     <string name="background_on">Allowed</string>
     <string name="background_turn_on">Allow</string>
     <string name="background_open">Open</string>
@@ -117,23 +114,22 @@
     <string name="update_ok">OK</string>
     <string name="update_downloading">Downloading Recorder %1$s…</string>
     <string name="update_permission_title">Allow Recorder to install the update</string>
-    <string name="update_permission_text">Turn on Allow from this source once, then come back. The update installs right away.</string>
+    <string name="update_permission_text">Turn on Allow from this source, then come back. The update installs right away.</string>
     <string name="update_check_failed">Couldn’t check for updates</string>
     <string name="update_download_failed">Couldn’t download the update</string>
     <string name="update_install_failed">Couldn’t open the installer</string>
     <string name="update_failed_text">Check your internet connection and try again.</string>
     <string name="mic_title">Microphone options</string>
     <string name="mic_wav">WAV</string>
-    <string name="wav_refused">This phone didn’t allow WAV just now, so this take records as usual.</string>
+    <string name="wav_refused">The phone didn’t allow WAV, recording as usual</string>
     <string name="mic_automatic">Automatic</string>
     <string name="mic_wired">Wired microphone</string>
     <string name="mic_usb">USB microphone</string>
     <string name="music_mode">Music mode</string>
-    <string name="music_refused">This phone kept its own sound processing on just now; the rest of music mode stays on for this take.</string>
     <string name="mic_none">Plug in a wired or USB microphone.</string>
-    <string name="mic_unplugged">The microphone you chose isn’t plugged in. Until it is, Recorder uses the automatic one.</string>
+    <string name="mic_unplugged">External microphone not plugged in, recording with the usual one</string>
     <string name="mic_no_wav">This phone can’t record WAV.</string>
-    <string name="mic_next_recording">Changes apply from the next recording.</string>
+    <string name="mic_next_recording">Changes apply from the next recording</string>
     <string name="action_speed">Speed %1$s</string>
 
     <string name="action_record_timed">Timed recording</string>
@@ -142,8 +138,8 @@
     <string name="timer_unit_hours">h  min</string>
     <string name="timer_other">Other</string>
     <string name="timer_hint_presets">Turn the dial</string>
-    <string name="timer_hint_other">Keep turning for more, up to 5 hours</string>
+    <string name="timer_hint_other">Turn up to 5 hours</string>
     <string name="timer_start">Record</string>
     <string name="recording_stops_at">Stops after %1$s</string>
-    <string name="stopped_at_cap">Recording reached 5 hours: stopped and saved</string>
+    <string name="stopped_at_cap">Recording reached 5 hours and was saved</string>
 </resources>

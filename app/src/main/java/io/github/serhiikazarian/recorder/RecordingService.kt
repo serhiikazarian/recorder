@@ -16,7 +16,6 @@ import android.graphics.Color
 import android.graphics.drawable.Icon
 import android.media.AudioManager
 import android.media.MediaRecorder
-import android.media.MediaRecorder.AudioSource
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -193,7 +192,7 @@ class RecordingService : Service() {
     /**
      * Opens and starts the recorder the best way the phone allows ([takeWays]): into a raw take ([Takes.rawFile])
      * before straight into the file, as before 2.03; in music mode, with as much of it as the phone takes. Neither
-     * music mode nor the raw take may ever stop a recording from starting; the user is told what was refused.
+     * music mode nor the raw take may ever stop a recording from starting, and a refusal goes unsaid (2.38).
      */
     private fun startRecorder(uri: Uri, music: Boolean) {
         val raw = Takes.rawFile(this, uri)
@@ -204,8 +203,6 @@ class RecordingService : Service() {
                 check(raw.delete() || !raw.exists()) { "Could not clear $raw" }
                 openRecorder(raw.takeIf { way.rawTake }, uri, way)
                 recorder!!.start()
-                if (music && way.source == AudioSource.MIC) Recorder.notify(this, R.string.music_refused)
-                if (!way.rawTake) Recorder.notify(this, R.string.raw_refused)
                 return
             } catch (e: Exception) {
                 Log.w(TAG, "Refused: $way", e)
@@ -233,7 +230,6 @@ class RecordingService : Service() {
             for (channels in intArrayOf(2, 1)) {
                 try {
                     val take = WavTake.open(source, channels, device)
-                    if (music && source == AudioSource.MIC) Recorder.notify(this, R.string.music_refused)
                     return take
                 } catch (e: Exception) {
                     Log.w(TAG, "WAV refused from source $source with $channels channel(s)", e)
@@ -336,7 +332,6 @@ class RecordingService : Service() {
         if (mode == AudioManager.MODE_NORMAL || mode == AudioManager.MODE_RINGTONE) return
         if ((state.value as? RecState.Active)?.paused != false) return
         pause()
-        if ((state.value as? RecState.Active)?.paused == true) Recorder.notify(this, R.string.paused_for_call)
     }
 
     private fun audio() = getSystemService(AudioManager::class.java)

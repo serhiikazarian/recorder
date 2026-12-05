@@ -66,36 +66,34 @@
     <string name="rename_hint">Назва</string>
 
     <string name="mic_permission_title">Надайте доступ до мікрофона</string>
-    <string name="mic_permission_text">Щоб записувати, дозвольте доступ до мікрофона в налаштуваннях.</string>
+    <string name="mic_permission_text">Щоб записати, дозвольте доступ до мікрофона</string>
 
     <string name="error_start">Не вдалося почати запис</string>
-    <string name="error_no_mic">Диктофону потрібен доступ до мікрофона. Натисніть кнопку запису ще раз, щоб дозволити.</string>
+    <string name="error_no_mic">Потрібен доступ до мікрофона. Натисніть кнопку запису ще раз, щоби дозволити.</string>
     <string name="error_storage">Запис зупинено: пам’ять майже заповнена</string>
     <string name="error_interrupted">Запис несподівано зупинився. Записане збережено.</string>
     <string name="error_lost">Запис несподівано зупинився, і його не вдалося зберегти</string>
     <string name="state_saving">Зберігаю запис…</string>
-    <string name="error_saving">Не вдалося завершити збереження запису. Нічого не втрачено: Recorder завершить його під час наступного запуску.</string>
-    <string name="raw_refused">Телефон не дозволив безпечніший спосіб запису, тож цей запис іде по-старому.</string>
+    <string name="error_saving">Не вдалося завершити збереження запису. Нічого не втрачено: диктофон завершить спробу під час наступного запуску.</string>
     <string name="error_rename">Не вдалося перейменувати</string>
     <string name="error_bookmark">Не вдалося змінити закладку</string>
     <string name="error_delete">Не вдалося видалити</string>
     <string name="error_trim">Не вдалося обрізати</string>
-    <string name="busy_trimming">Ще обрізається, зачекайте мить</string>
+    <string name="busy_trimming">Зачекайте</string>
     <string name="error_copy">Не вдалося скопіювати</string>
     <string name="error_play">Не вдалося відтворити цей запис</string>
     <string name="error_overdub">Не вдалося почати овердаб</string>
-    <string name="paused_for_call">Запис призупинено через дзвінок.</string>
     <string name="overdub_interrupted">Запис на паузі: фонова доріжка зупинилася</string>
 
     <string name="notification_channel">Запис</string>
     <string name="widget_description">Починайте й зупиняйте запис просто з головного екрана</string>
     <string name="shortcut_record_short">Новий запис</string>
     <string name="shortcut_record_long">Почати новий запис</string>
-    <string name="background_banner_title">Запис із вимкненим екраном</string>
-    <string name="background_banner_fix">Деякі налаштування телефона можуть обірвати довгий запис</string>
-    <string name="background_banner_check">Перевірте одне налаштування батареї</string>
+    <string name="background_banner_title">Фонова робота</string>
+    <string name="background_banner_fix">Тривалий запис може обірватися через налаштування телефона</string>
+    <string name="background_banner_check">Перевірте це налаштування батареї</string>
     <string name="background_set_up">Налаштувати</string>
-    <string name="background_title">Запис із вимкненим екраном</string>
+    <string name="background_title">Фонова робота</string>
     <string name="background_intro">Запис триває, коли екран гасне. Ці налаштування забезпечують безперебійну роботу.</string>
     <string name="background_battery_title">Без обмежень батареї</string>
     <string name="background_battery_text">Коли телефон запитає, виберіть «Дозволити».</string>
@@ -104,7 +102,6 @@
     <string name="background_notifications_text">Для кнопок «Пауза» і «Стоп», коли ви в інших застосунках.</string>
     <string name="background_pill_title">Живі оновлення</string>
     <string name="background_pill_text">Показує запис у «пігулці» вгорі екрана.</string>
-    <string name="background_lock_tip">Порада: закріпіть Диктофон у недавніх застосунках.</string>
     <string name="background_on">Дозволено</string>
     <string name="background_turn_on">Дозволити</string>
     <string name="background_open">Відкрити</string>
@@ -120,23 +117,22 @@
     <string name="update_ok">Гаразд</string>
     <string name="update_downloading">Завантажуємо Диктофон %1$s…</string>
     <string name="update_permission_title">Дозвольте Диктофону встановити оновлення</string>
-    <string name="update_permission_text">Один раз увімкніть «Дозволити з цього джерела» і поверніться. Оновлення встановиться одразу.</string>
+    <string name="update_permission_text">Увімкніть «Дозволити з цього джерела» і поверніться. Оновлення встановиться одразу.</string>
     <string name="update_check_failed">Не вдалося перевірити оновлення</string>
     <string name="update_download_failed">Не вдалося завантажити оновлення</string>
     <string name="update_install_failed">Не вдалося відкрити інсталятор</string>
     <string name="update_failed_text">Перевірте підключення до інтернету й спробуйте ще раз.</string>
     <string name="mic_title">Опції мікрофона</string>
     <string name="mic_wav">WAV</string>
-    <string name="wav_refused">Телефон зараз не дозволив WAV, тож цей запис іде як звичайно.</string>
+    <string name="wav_refused">Телефон не дозволив WAV, триває звичайний запис</string>
     <string name="mic_automatic">Автоматично</string>
     <string name="mic_wired">Дротовий мікрофон</string>
     <string name="mic_usb">USB-мікрофон</string>
     <string name="music_mode">Музичний режим</string>
-    <string name="music_refused">Телефон зараз не вимкнув власну обробку звуку; решта музичного режиму для цього запису працює.</string>
     <string name="mic_none">Під’єднайте дротовий або USB-мікрофон.</string>
-    <string name="mic_unplugged">Вибраний мікрофон не під’єднано. Поки його немає, запис іде через автоматичний.</string>
+    <string name="mic_unplugged">Зовнішній мікрофон не під’єднано, запис триває на звичайний</string>
     <string name="mic_no_wav">Цей телефон не може записувати WAV.</string>
-    <string name="mic_next_recording">Зміни діють з наступного запису.</string>
+    <string name="mic_next_recording">Зміни подіють з нового запису</string>
     <string name="action_speed">Швидкість %1$s</string>
 
     <string name="action_record_timed">Запис із таймером</string>
@@ -145,8 +141,8 @@
     <string name="timer_unit_hours">год  хв</string>
     <string name="timer_other">Інше</string>
     <string name="timer_hint_presets">Покрутіть диск</string>
-    <string name="timer_hint_other">Крутіть далі: до 5 годин</string>
+    <string name="timer_hint_other">Прокрутіть до 5 годин</string>
     <string name="timer_start">Записати</string>
     <string name="recording_stops_at">Зупиниться через %1$s</string>
-    <string name="stopped_at_cap">Запис досяг 5 годин: зупинено й збережено</string>
+    <string name="stopped_at_cap">Запис сягнув 5 годин і був збережений</string>
 </resources>

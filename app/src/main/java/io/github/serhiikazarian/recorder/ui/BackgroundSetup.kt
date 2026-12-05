@@ -141,11 +141,6 @@ fun BackgroundSetupDialog(status: BackgroundStatus, actions: BackgroundActions) 
                         onClick = actions.pill,
                     )
                 }
-                Text(
-                    text = stringResource(R.string.background_lock_tip),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = NoteType,
-                )
             }
         },
         confirmButton = {
