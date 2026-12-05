@@ -126,6 +126,7 @@ internal fun slideMs(way: Float, screen: Int): Int {
     val ms = if (screens > 1f) SLIDE_MS * sqrt(screens) else SLIDE_MIN_MS + (SLIDE_MS - SLIDE_MIN_MS) * max(screens, 0f)
     return ms.roundToInt().coerceAtMost(SLIDE_MAX_MS)
 }
+
 /** The title's space for a list [width] by [height]: a part of an upright list's height, none of a wide one's. */
 @Composable
 internal fun rememberTitleSpace(width: Dp, height: Dp): TitleSpace {
