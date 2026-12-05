@@ -60,6 +60,9 @@ class RecordingService : Service() {
 
     /** The recorder of a WAV take ([AudioInput.wav]); null for an .m4a one, which [recorder] makes. */
     private var wavTake: WavTake? = null
+
+    /** The take was started in music mode: its waveform reads on [MUSIC_FLOOR_DB]'s deeper scale. */
+    private var musicTake = false
     private var wakeLock: PowerManager.WakeLock? = null
     private var jobs: Job? = null
 
@@ -132,6 +135,7 @@ class RecordingService : Service() {
         var created: Uri? = null
         try {
             val music = AudioInput.music(this)
+            musicTake = music
             // Opened before the file, which is named for what it holds.
             val wav = if (AudioInput.wav(this)) openWav(music) else null
             wavTake = wav
@@ -528,7 +532,7 @@ class RecordingService : Service() {
                     if (active.paused) continue
                     mutableLevels.value = appendLevel(
                         levels.value,
-                        levelFromAmplitude(readAmplitude()),
+                        levelFromAmplitude(readAmplitude(), if (musicTake) MUSIC_FLOOR_DB else SPEECH_FLOOR_DB),
                         MAX_LEVELS,
                     )
                 }

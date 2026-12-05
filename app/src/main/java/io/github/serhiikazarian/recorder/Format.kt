@@ -6,6 +6,12 @@ import java.time.Instant
 import java.time.ZoneId
 import kotlin.math.log10
 
+/** The waveform's floor: anything this far below full scale draws as silence. The phone lifts speech near the top. */
+const val SPEECH_FLOOR_DB = -48f
+
+/** Music mode's floor: without the phone's automatic volume, music comes in 20-30 dB lower, so it reaches deeper. */
+const val MUSIC_FLOOR_DB = -72f
+
 /**
  * `00:42`, or `1:02:42` from an hour up. Always Latin digits, whatever the phone's language,
  * and cheap enough to call on every tick of the big timer.
@@ -46,11 +52,11 @@ fun formatSpeed(speed: Float): String {
     return rounded.toPlainString() + "×"
 }
 
-/** Maps a 16-bit peak amplitude to 0..1 on a decibel scale (-48 dB and below is silence). */
-fun levelFromAmplitude(amplitude: Int): Float {
+/** Maps a 16-bit peak amplitude to 0..1 on a decibel scale, [floorDb] and below being silence. */
+fun levelFromAmplitude(amplitude: Int, floorDb: Float = SPEECH_FLOOR_DB): Float {
     if (amplitude <= 0) return 0f
     val db = 20f * log10(amplitude / 32767f)
-    return ((db + 48f) / 48f).coerceIn(0f, 1f)
+    return ((db - floorDb) / -floorDb).coerceIn(0f, 1f)
 }
 
 /**
