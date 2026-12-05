@@ -1,6 +1,8 @@
 package io.github.serhiikazarian.recorder.ui
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -31,6 +33,9 @@ import androidx.compose.ui.unit.dp
 import io.github.serhiikazarian.recorder.R
 import io.github.serhiikazarian.recorder.Recordings
 
+// Extra room between a dialog's two buttons, so Cancel stands apart from the main one (Serj, 2.40).
+private val DismissGap = 12.dp
+
 /**
  * The app's dialogs: rounded, on the raised surface colour, and following the back swipe before
  * they close (see [BackPreview]).
@@ -54,7 +59,7 @@ internal fun AppDialog(
         },
         text = text,
         confirmButton = confirmButton,
-        dismissButton = dismissButton,
+        dismissButton = dismissButton?.let { button -> { Box(Modifier.padding(end = DismissGap)) { button() } } },
         shape = RoundedCornerShape(28.dp),
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
     )
