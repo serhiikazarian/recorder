@@ -140,6 +140,7 @@ class MainActivity : ComponentActivity() {
             togglePlay = { if (viewModel.usable(it)) player.toggle(it) },
             playFrom = { recording, ms -> if (viewModel.usable(recording)) player.playFrom(recording, ms) },
             seek = player::seekTo,
+            hold = player::hold,
             scrub = viewModel::scrub,
             stopAt = player::stopAt,
             cycleSpeed = player::cycleSpeed,

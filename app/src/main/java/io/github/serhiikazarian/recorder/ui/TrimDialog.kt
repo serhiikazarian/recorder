@@ -108,6 +108,7 @@ internal fun TrimDialog(recording: Recording, playback: PlaybackUi, actions: Rec
                     playing = previewing,
                     showTime = pausedInside,
                     onSeek = actions.seek,
+                    onHold = actions.hold,
                 )
             }
         },

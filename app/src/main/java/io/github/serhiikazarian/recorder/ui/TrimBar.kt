@@ -191,7 +191,7 @@ internal fun moveHandle(
  * The waveform is bright between the handles and faint where it will be cut away. While the dot
  * is dragged, the bars beside it glow red, most vividly the nearest, and lift as much as they are loud.
  * A touch takes whichever of the three is nearest (see [gripAt]) and drags it; a dragged dot
- * seeks where it is let go. A handle let go past the dot brings it along: the dot glides back
+ * is silent while held and seeks where it is let go. A handle let go past the dot brings it along: the dot glides back
  * onto that handle and playback moves there.
  */
 @Composable
@@ -208,6 +208,8 @@ internal fun TrimBar(
     /** Whether a flag on the dot's line shows its time; it also shows while the dot is dragged. */
     showTime: Boolean,
     onSeek: (Long) -> Unit,
+    /** The dot is grabbed: playback goes quiet until [onSeek] on letting go. */
+    onHold: () -> Unit,
 ) {
     val look = trimBarLook()
     val playhead = rememberPlayhead(dot, playing, range.endInclusive)
@@ -224,6 +226,7 @@ internal fun TrimBar(
     val currentDot by rememberUpdatedState(shownDot)
     val currentOnRangeChange by rememberUpdatedState(onRangeChange)
     val currentOnSeek by rememberUpdatedState(onSeek)
+    val currentOnHold by rememberUpdatedState(onHold)
     val scope = rememberCoroutineScope()
     val tick = rememberTick()
     val reveal = rememberReveal(peaks)
@@ -238,7 +241,10 @@ internal fun TrimBar(
                     range = { currentRange },
                     dotMs = { currentDot?.invoke() },
                     onRangeChange = { currentOnRangeChange(it) },
-                    onDotMove = drag::moveTo,
+                    onDotMove = {
+                        if (drag.at == null) currentOnHold() // Grabbed: silent until let go.
+                        drag.moveTo(it)
+                    },
                     onLetGo = { grip, kept ->
                         drag.letGo()?.let { currentOnSeek(it.toLong()) }
                         if (grip != Grip.Dot) {
