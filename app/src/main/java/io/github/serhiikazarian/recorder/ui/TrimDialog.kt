@@ -58,9 +58,8 @@ private const val HANDLE_SLACK_MS = 100L
 private val LoopSize = 24.dp
 private val LoopPadding = 12.dp
 
-/** The loop sign sits a little left of its half's centre and a touch up, by eye (Serj, 2.41). */
-private val LoopShiftX = (-6).dp
-private val LoopShiftY = (-2).dp
+/** The loop sign sits a little left of its half's centre, by eye (Serj, 2.41, 2.43). */
+private val LoopShift = (-8).dp
 
 /** The longest the waveform may take to read before the window gives up on it. */
 private const val PEAKS_TIMEOUT_MS = 4_000L
@@ -253,7 +252,7 @@ private fun LoopButton(looping: Boolean, onClick: () -> Unit) {
         contentDescription = stringResource(R.string.action_loop),
         tint = if (looping) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier
-            .offset(LoopShiftX, LoopShiftY)
+            .offset(x = LoopShift)
             .clip(CircleShape)
             .toggleable(looping, role = Role.Switch) {
                 haptics.toggle(on = it)
