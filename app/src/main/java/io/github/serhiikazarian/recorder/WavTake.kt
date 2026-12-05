@@ -21,6 +21,9 @@ private const val WAV_SAMPLE_RATE = 48_000
 /** How much sound is read and written at a time, in milliseconds: at most this much is lost to a kill. */
 private const val CHUNK_MS = 50
 
+/** At most this many reads clear the sound heard between [WavTake.open] and [WavTake.start]. */
+private const val MAX_CLEARING_READS = 64
+
 /** How long Stop waits for the last chunk to reach the file. */
 private const val STOP_WAIT_MS = 1_000L
 
@@ -41,16 +44,23 @@ class WavTake private constructor(private val record: AudioRecord, private val c
     @Volatile private var paused = false
     private var pump: Thread? = null
 
-    /** Starts writing into [file]. [onError], on the main thread, hears that the microphone or the storage failed. */
+    /**
+     * Starts writing into [file], from this moment: the microphone already listens ([open]), and what it heard while
+     * the file was being made is let go, so an overdub's backing stays in step. [onError], on the main thread, hears
+     * that the microphone or the storage failed.
+     */
     fun start(file: File, onError: () -> Unit) {
         val out = FileOutputStream(file)
         try {
             out.write(wavHeader(WAV_SAMPLE_RATE, channels, 0))
-            record.startRecording()
-            check(record.recordingState == AudioRecord.RECORDSTATE_RECORDING) { "The microphone did not start" }
         } catch (e: Exception) {
             out.close()
             throw e
+        }
+        val heard = ByteArray(WAV_SAMPLE_RATE * CHUNK_MS / 1000 * channels * 2)
+        var reads = 0
+        while (reads++ < MAX_CLEARING_READS && record.read(heard, 0, heard.size, AudioRecord.READ_NON_BLOCKING) > 0) {
+            // Let go of it: heard before the take began.
         }
         running = true
         pump = thread(name = "wav-take") { pump(out, onError) }
@@ -124,8 +134,8 @@ class WavTake private constructor(private val record: AudioRecord, private val c
         }
 
         /**
-         * A recorder from [source] with [channels] (2 or 1), on [device] if given, tried once; throws if the phone
-         * refuses it.
+         * A recorder from [source] with [channels] (2 or 1), on [device] if given, already listening; throws if the
+         * phone refuses it. [start] or [release] must follow.
          * The caller has checked the microphone permission.
          */
         @SuppressLint("MissingPermission")
@@ -150,12 +160,12 @@ class WavTake private constructor(private val record: AudioRecord, private val c
                 error("The phone refused a $channels-channel WAV")
             }
             device?.let { record.setPreferredDevice(it) }
-            // Some phones build a recorder they then will not start: tried now, while another way can still be
-            // chosen, since the take's file is named .wav once this returns.
+            // Started here, once: some phones build a recorder they then will not start, and another way can still
+            // be chosen now, before the take's file is named .wav. It goes on listening into [start], since a second
+            // start of the microphone held the screen still for a moment (2.43).
             try {
                 record.startRecording()
                 check(record.recordingState == AudioRecord.RECORDSTATE_RECORDING) { "The phone would not start it" }
-                record.stop()
             } catch (e: Exception) {
                 record.release()
                 throw e
