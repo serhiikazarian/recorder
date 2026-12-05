@@ -503,7 +503,8 @@ private enum class Disc { PlayPause, Overdub, Unchecked, Checked }
 private fun rememberBackingFill(overdub: (() -> Long)?, lengthMs: Long, loop: Boolean): State<Float> {
     val heightPx = with(LocalDensity.current) { DiscSize.toPx() }
     val captured by rememberUpdatedState(overdub)
-    return produceState(0f, overdub != null, lengthMs, loop) {
+    // Right from its first frame, so a card scrolled back into view never shows it empty for a moment.
+    return produceState(overdub?.let { backingShare(it(), lengthMs, loop) } ?: 0f, overdub != null, lengthMs, loop) {
         val stepMs = (lengthMs * FILL_STEP_PX / heightPx).toLong()
         while (true) {
             value = backingShare((captured ?: break)(), lengthMs, loop)
