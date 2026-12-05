@@ -25,7 +25,7 @@
     <string name="tip_countdown">Утримуйте ● аби запустити таймер</string>
     <string name="tip_timer">Проведіть угору від ● аби призначити тривалість запису</string>
     <string name="tip_bookmark">Змахніть вправо, аби додати в обране</string>
-    <string name="bookmarks_empty">Закладок ще немає. Змахніть праворуч, аби додати закладку.</string>
+    <string name="bookmarks_empty">Закладок ще немає.</string>
     <string name="bookmarked">У закладках</string>
     <string name="action_overdub">Овердаб</string>
     <string name="action_trim">Обрізати</string>
@@ -141,7 +141,7 @@
     <string name="timer_unit_hours">год  хв</string>
     <string name="timer_other">Інше</string>
     <string name="timer_hint_presets">Покрутіть диск</string>
-    <string name="timer_hint_other">Прокрутіть до 5 годин</string>
+    <string name="timer_hint_other">Прокрутіть аж до 5 годин</string>
     <string name="timer_start">Записати</string>
     <string name="recording_stops_at">Зупиниться через %1$s</string>
     <string name="stopped_at_cap">Запис сягнув 5 годин і був збережений</string>

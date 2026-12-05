@@ -25,7 +25,7 @@
     <string name="tip_countdown">Hold ● to start the countdown</string>
     <string name="tip_timer">Swipe up from ● to set how long to record</string>
     <string name="tip_bookmark">Swipe right to add to favorites</string>
-    <string name="bookmarks_empty">No bookmarks yet. Swipe right to add a bookmark.</string>
+    <string name="bookmarks_empty">No bookmarks yet.</string>
     <string name="bookmarked">Bookmarked</string>
     <string name="action_overdub">Overdub</string>
     <string name="action_trim">Trim</string>
@@ -138,7 +138,7 @@
     <string name="timer_unit_hours">h  min</string>
     <string name="timer_other">Other</string>
     <string name="timer_hint_presets">Turn the dial</string>
-    <string name="timer_hint_other">Turn up to 5 hours</string>
+    <string name="timer_hint_other">Turn all the way up to 5 hours</string>
     <string name="timer_start">Record</string>
     <string name="recording_stops_at">Stops after %1$s</string>
     <string name="stopped_at_cap">Recording reached 5 hours and was saved</string>
