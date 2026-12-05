@@ -204,8 +204,8 @@ internal fun MenuItem(label: Int, icon: Int, checked: Boolean? = null, lit: Bool
     )
 }
 
-/** A soft red light behind an icon, fading out around it. */
-private fun Modifier.glow(): Modifier = drawBehind {
+/** A soft red light behind an icon, fading out around it: music mode's look, in the menu and on its note. */
+internal fun Modifier.glow(): Modifier = drawBehind {
     val reach = GlowReach.toPx()
     drawCircle(
         Brush.radialGradient(listOf(RecordRed.copy(alpha = GLOW_ALPHA), Color.Transparent), center, reach),

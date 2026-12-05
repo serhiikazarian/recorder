@@ -154,20 +154,23 @@ internal fun ControlBar(active: RecState.Active?, countdown: Countdown, actions:
             )
         }
     }
+    val shutterSize = if (vertical) 80.dp else 96.dp
     val shutter = @Composable {
-        ShutterButton(
-            recording = active != null,
-            onClick = when {
-                active != null -> actions.stop
-                countdown.running -> countdown::cancel
-                else -> actions.record
-            },
-            // A long press records after 3, 2, 1, to put the phone down or get ready first.
-            onLongClick = countdown::start.takeIf { active == null && !countdown.running },
-            // A swipe up opens the timer, to record for a set time.
-            onSwipeUp = { timing = true }.takeIf { active == null && !countdown.running },
-            size = if (vertical) 80.dp else 96.dp,
-        )
+        MusicNoteCue(recording = active != null, size = shutterSize, sideways = vertical) {
+            ShutterButton(
+                recording = active != null,
+                onClick = when {
+                    active != null -> actions.stop
+                    countdown.running -> countdown::cancel
+                    else -> actions.record
+                },
+                // A long press records after 3, 2, 1, to put the phone down or get ready first.
+                onLongClick = countdown::start.takeIf { active == null && !countdown.running },
+                // A swipe up opens the timer, to record for a set time.
+                onSwipeUp = { timing = true }.takeIf { active == null && !countdown.running },
+                size = shutterSize,
+            )
+        }
     }
     val pauseSlot = @Composable {
         SideSlot(visible = active != null) {
