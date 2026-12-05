@@ -106,6 +106,7 @@ internal fun TrimDialog(recording: Recording, playback: PlaybackUi, actions: Rec
                     peaks = peaks,
                     dot = if (opened) ({ playback.positionMs().toFloat() }) else null,
                     playing = previewing,
+                    speed = playback.speed,
                     showTime = pausedInside,
                     onSeek = actions.seek,
                     onHold = actions.hold,

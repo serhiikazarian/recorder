@@ -1,6 +1,5 @@
 package io.github.serhiikazarian.recorder
 
-import io.github.serhiikazarian.recorder.ui.PlayheadGlide
 import io.github.serhiikazarian.recorder.ui.SeekGlide
 import io.github.serhiikazarian.recorder.ui.glideWaitMs
 import org.junit.Assert.assertEquals
@@ -10,7 +9,7 @@ import org.junit.Test
 /** One frame of a 120 Hz screen, near enough. */
 private const val FRAME_MS = 8L
 
-/** The seek bar's thumb on its own clock ([SeekGlide]), and Trim's dot between the player's steps. */
+/** The seek bar's thumb on its own clock ([SeekGlide]), which Trim's dot runs on too. */
 class GlideTest {
     /** The thumb's pace from each frame to the next, as a share of the playback [speed]: 1 is dead even. */
     private fun paces(drawn: List<Float>, speed: Float) = drawn.zipWithNext { a, b -> (b - a) / (FRAME_MS * speed) }
@@ -83,14 +82,6 @@ class GlideTest {
         }
         assertTrue(drawn.zipWithNext().all { (a, b) -> b >= a })
         assertEquals(10_000f, drawn.last(), 0f)
-    }
-
-    @Test
-    fun trimsDotJumpsToASeekAtOnce() {
-        val glide = PlayheadGlide()
-        glide.at(0, reported = 1_000f, end = 60_000f)
-        assertEquals(30_000f, glide.at(FRAME_MS, reported = 30_000f, end = 60_000f), 0f)
-        assertEquals(2_000f, glide.at(2 * FRAME_MS, reported = 2_000f, end = 60_000f), 0f)
     }
 
     /** A short recording is drawn every frame; a long one waits, but never so long that the time counts unevenly. */

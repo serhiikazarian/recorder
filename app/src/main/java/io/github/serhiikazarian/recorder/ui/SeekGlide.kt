@@ -34,6 +34,9 @@ private const val SEEK_JUMP_AFTER_MS = 400L
 /** How near the thumb a paused player must rest for the thumb to stay where it stopped. */
 private const val SEEK_HOLD_MS = 500f
 
+/** Whether a paused thumb at [shown] counts as resting where the player reads [player]. */
+internal fun near(shown: Float, player: Float): Boolean = abs(player - shown) <= SEEK_HOLD_MS
+
 /**
  * Where the seek bar's thumb is while a recording plays. It runs on the clock, at the playback speed, from where
  * it [start]s, and no reading of the player ever moves it: the phone reads the position unevenly at speeds other
@@ -101,7 +104,7 @@ internal fun SeekGlideEffect(playback: PlaybackUi, on: Boolean, thumb: MutableSt
     LaunchedEffect(on) {
         if (!on) {
             val rest = thumb.value ?: return@LaunchedEffect
-            snapshotFlow { current.id == null || abs(current.positionMs() - rest) > SEEK_HOLD_MS }.first { it }
+            snapshotFlow { current.id == null || !near(rest, current.positionMs().toFloat()) }.first { it }
             thumb.value = null
             return@LaunchedEffect
         }

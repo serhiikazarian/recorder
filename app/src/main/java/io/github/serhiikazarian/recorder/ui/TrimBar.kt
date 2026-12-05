@@ -24,6 +24,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -50,6 +51,7 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /** How fast the time tag above the playback line fades in and out. */
@@ -90,12 +92,6 @@ private const val RETURN_MS = 280
 /** How long the playback dot takes to fade in as playback opens, and out as it closes. */
 private const val DOT_FADE_MS = 200
 
-/** How far the player's new position may be from where its last one would be by now, before the dot jumps (a seek). */
-private const val GLIDE_JUMP_MS = 250f
-
-/** How quickly the gliding dot eases into the player's position: about two thirds of the gap in this time. */
-private const val GLIDE_EASE_MS = 150f
-
 /** How far either side of a dragged dot the bars lift, and how far its red glow spreads. */
 private val LiftReach = 16.dp
 private val GlowReach = 8.dp
@@ -124,36 +120,6 @@ internal class DotTicks {
         val tick = arrived && !atHandle
         atHandle = arrived
         return tick
-    }
-}
-
-/**
- * Moves the playing dot on with the clock every frame, rather than in the player's coarse steps,
- * while easing it towards where the player says it is. A big gap, as after a seek, is jumped at once.
- */
-internal class PlayheadGlide {
-    private var shown = 0f
-    private var lastFrame: Long? = null
-    private var report = 0f
-    private var reportedAt = 0L
-
-    /** Where to draw the dot at [frameMs], the player last having said [reported]; never past [end]. */
-    fun at(frameMs: Long, reported: Float, end: Float): Float {
-        val first = lastFrame == null
-        val elapsed = (frameMs - (lastFrame ?: frameMs)).toFloat()
-        val fresh = reported != report
-        val jump = first || (fresh && abs(reported - report - (frameMs - reportedAt)) > GLIDE_JUMP_MS)
-        if (first || fresh) {
-            report = reported
-            reportedAt = frameMs
-        }
-        lastFrame = frameMs
-        // Where the player is by now, going by its last report and the time since.
-        val player = report + (frameMs - reportedAt)
-        val moved = shown + elapsed
-        shown = if (jump) player else moved + (player - moved) * (1 - exp(-elapsed / GLIDE_EASE_MS))
-        shown = shown.coerceAtMost(max(end, reported))
-        return shown
     }
 }
 
@@ -205,6 +171,8 @@ internal fun TrimBar(
     dot: (() -> Float)?,
     /** Whether playback is running, so the dot glides along every frame. */
     playing: Boolean,
+    /** The playback speed, 1 = normal: the dot glides at it. */
+    speed: Float,
     /** Whether a flag on the dot's line shows its time; it also shows while the dot is dragged. */
     showTime: Boolean,
     onSeek: (Long) -> Unit,
@@ -212,10 +180,10 @@ internal fun TrimBar(
     onHold: () -> Unit,
 ) {
     val look = trimBarLook()
-    val playhead = rememberPlayhead(dot, playing, range.endInclusive)
-    val shownDot: (() -> Float)? = dot?.let { { playhead.at(it) } }
     val drag = remember { DotDrag() }
     val dragging by remember { derivedStateOf { drag.at != null } }
+    val playhead = rememberPlayhead(dot, playing, dragging || drag.returning.isRunning, range.endInclusive, speed)
+    val shownDot: (() -> Float)? = dot?.let { { playhead.at(it) } }
     // Both read only while drawing, like the dot, so they fade without recomposing anything.
     val flag by animateFloatAsState(if (showTime || dragging) 1f else 0f, tween(TAG_FADE_MS), label = "flag")
     val still = reduceMotion()
@@ -241,10 +209,7 @@ internal fun TrimBar(
                     range = { currentRange },
                     dotMs = { currentDot?.invoke() },
                     onRangeChange = { currentOnRangeChange(it) },
-                    onDotMove = {
-                        if (drag.at == null) currentOnHold() // Grabbed: silent until let go.
-                        drag.moveTo(it)
-                    },
+                    onDotMove = { if (drag.moveTo(it)) currentOnHold() }, // Grabbed: silent until let go.
                     onLetGo = { grip, kept ->
                         drag.letGo()?.let { currentOnSeek(it.toLong()) }
                         if (grip != Grip.Dot) {
@@ -276,9 +241,12 @@ private class DotDrag {
     /** Shown in place of the dot while it glides back inside the handles; playback is already there. */
     val returning = Animatable(0f)
 
-    fun moveTo(ms: Float) {
+    /** Drags the dot to [ms]; true if this grabbed it. */
+    fun moveTo(ms: Float): Boolean {
+        val grabbed = at == null
         at = ms
         rippleMs = ms
+        return grabbed
     }
 
     /** The finger has let go: where the dot was dragged to, if it was. */
@@ -289,11 +257,14 @@ private class DotDrag {
 }
 
 /**
- * Where to draw the playback dot: while playing, gliding every frame (see [PlayheadGlide]), otherwise
- * where the player is. Once playback closes, it stays where it was last drawn, to fade out there.
+ * Where to draw the playback dot. While playing it runs on its own clock (see [SeekGlide], as the card's seek bar
+ * does), since the phone reads the position unevenly and wrongly for a moment after a start (Serj: "dot jutters,
+ * jumps back a little sometimes"). Paused, it stays where it stopped while the player rests near it. Once playback
+ * closes, it stays where it was last drawn, to fade out there.
  */
 @Stable
 private class Playhead {
+    /** Where the dot glides, or stopped gliding; null shows the player's own position. */
     private var glided by mutableStateOf<Float?>(null)
 
     /** Where the dot was last drawn, in ms. */
@@ -302,25 +273,48 @@ private class Playhead {
 
     fun at(dot: () -> Float): Float = (glided ?: dot()).also { last = it }
 
-    /** Glides the dot along with the clock until cancelled; [dot] is the player's position, null once closed. */
-    suspend fun glide(dot: () -> Float?, end: () -> Float) {
-        val glide = PlayheadGlide()
-        try {
-            while (true) withFrameMillis { frame -> dot()?.let { glided = glide.at(frame, it, end()) } }
-        } finally {
-            glided = null
-        }
+    /** The dot is moved by hand: once let go it starts afresh from the player, which is already there. */
+    fun letGo() {
+        glided = null
+    }
+
+    /** Glides the dot with the clock until cancelled; [dot] is the player's position, null once closed. */
+    suspend fun glide(dot: () -> Float?, end: () -> Float, speed: () -> Float) {
+        val player = dot() ?: return
+        val glide = SeekGlide(glided?.takeIf { near(it, player) } ?: player)
+        while (true) withFrameMillis { frame -> dot()?.let { glided = glide.at(frame, it, end(), speed()) } }
+    }
+
+    /** Keeps the paused dot where it stopped until the player is elsewhere (a seek) or closed. */
+    suspend fun rest(dot: () -> Float?) {
+        val stopped = glided ?: return
+        snapshotFlow { dot()?.let { near(stopped, it) } ?: false }.first { !it }
+        glided = null
     }
 }
 
-/** The playback dot's [Playhead], gliding while [playing], never past [end] (the end handle, where playback stops). */
+/**
+ * The playback dot's [Playhead]: gliding at [speed] while [playing] and not [touched], never past [end] (the end
+ * handle, where playback stops).
+ */
 @Composable
-private fun rememberPlayhead(dot: (() -> Float)?, playing: Boolean, end: Float): Playhead {
+private fun rememberPlayhead(
+    dot: (() -> Float)?,
+    playing: Boolean,
+    touched: Boolean,
+    end: Float,
+    speed: Float,
+): Playhead {
     val playhead = remember { Playhead() }
     val currentDot by rememberUpdatedState(dot)
     val currentEnd by rememberUpdatedState(end)
-    LaunchedEffect(playing) {
-        if (playing) playhead.glide({ currentDot?.invoke() }, { currentEnd })
+    val currentSpeed by rememberUpdatedState(speed)
+    LaunchedEffect(playing, touched) {
+        when {
+            touched -> playhead.letGo()
+            playing -> playhead.glide({ currentDot?.invoke() }, { currentEnd }, { currentSpeed })
+            else -> playhead.rest { currentDot?.invoke() }
+        }
     }
     return playhead
 }

@@ -57,7 +57,7 @@ column at the side. Every dialog is an `AppDialog` (rounded, follows the back sw
   dialogs, "Bookmarks only" filter), `Arrival` (a new recording's drop and the day label's cover), `TitleSpace` (the empty space above the title, the
   list's scroll through it, where a let-go scroll rests), `SelectionBar`,
   `RecordingCard` (row, seek bar, menu), `SeekGlide` (the seek bar's thumb on its own clock while playing), `SwipeToBookmark` (row swipe), `TrimDialog` (window, preview), `TimerDialog` (the timer's sheet and panel), `Tips` (⋮ > Tips card), `TimerDial` (half-dome knob: state, click-stops, drawing; its maths in `TimedRecording`), `TrimBar`
-  (handles, dot, `DotTicks`, `PlayheadGlide`, drawing), `Dialogs`, `UpdateDialog`, `BackgroundSetup`, `Countdown`,
+  (handles, dot on `SeekGlide`, `DotTicks`, drawing), `Dialogs`, `UpdateDialog`, `BackgroundSetup`, `Countdown`,
   `BackPreview`, `Waveform` (live waveform; its heights and colour steps in `WaveShape`), `MicrophoneDialog`, `SpeedButton`, `Menu` (`AppMenu`, `MenuItem`, `MenuTicks`, `MoreButton`: every ⋮ and its round press shade, `toggle`: the on/off haptic of Music mode, WAV, play/pause),
   `PlainRipple` (a press's shade: a ring round the play disc or out from a ⋮, or even across a card; the system ripple draws a sparkle
   of noise, grainy on a held card), `PlayPauseGlyph` (the play sign turning into the pause sign),
@@ -152,7 +152,7 @@ column at the side. Every dialog is an `AppDialog` (rounded, follows the back sw
   (`SeekGlide`, 2.24): at the playback speed from where it is, a reading only bends its pace by a tenth at most, it
   jumps only to a player that stays a second off, and a loop turns by the clock. Paused, the thumb stays where it
   stopped while the player rests near it (`SeekGlideEffect`). It redraws no oftener than half a pixel of travel
-  (`glideWaitMs`). Trim's dot still eases to the readings (`PlayheadGlide`, as in 2.11, 1× only). Not measured on
+  (`glideWaitMs`). Trim's dot runs on the same `SeekGlide` (2.30), at the playback speed; grabbing it silences playback (`Player.hold`, 2.29). Not measured on
   the phone: the size of its misreadings is a guess, the design does not depend on it. At the end (2.27) the thumb
   waits, never jumps back; `Player.tick` lets go of a play read at its end, since the phone's own word can come a
   second late at 2×; the folding row keeps its recording and thumb, not an empty bar. Not tried on a phone.
