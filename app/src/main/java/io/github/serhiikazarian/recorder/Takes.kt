@@ -328,5 +328,4 @@ object Takes {
         MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, sampleRate, channels).apply {
             setByteBuffer("csd-0", ByteBuffer.wrap(config()))
         }
-
 }
