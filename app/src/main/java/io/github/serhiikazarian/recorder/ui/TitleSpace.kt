@@ -15,12 +15,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -28,6 +23,7 @@ import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+import kotlin.math.sqrt
 
 /** How much of the list's height stays empty above the title at the top of an upright list. */
 private const val TITLE_SPACE = 0.27f
@@ -44,11 +40,8 @@ private const val SLIDE_MS = 600
 /** How long the shortest slide there takes; ways in between take in between. */
 private const val SLIDE_MIN_MS = 280
 
-/** How long a list too far from its top to slide all the way takes to fade out, before its last screenful. */
-private const val SLIDE_FADE_OUT_MS = 100
-
-/** How far into that last screenful, 0 to 1, it is fully back in sight. */
-private const val SLIDE_SEEN_AT = 0.5f
+/** How long the longest slide takes, from far down the list: past a screenful it grows ever more slowly. */
+private const val SLIDE_MAX_MS = 1400
 
 /**
  * Where a scroll that would stop [end] px down the list rests instead: the nearer end of the title's
@@ -84,65 +77,55 @@ internal class TitleSpace(val list: LazyListState, val height: Dp, val px: Int) 
             return max(0, last.offset + last.size + info.afterContentPadding - info.viewportEndOffset).toFloat()
         }
 
-    /** How much of the list is in sight, 0 to 1: under 1 only while it comes back from afar ([showTop]). */
-    var seen by mutableFloatStateOf(1f)
-        private set
-
     /**
-     * Brings the first rows back into view, the title staying at the top of the screen, sliding up as under a
-     * thumb; at once when [still]; nothing while the title is in view, as the first rows are then too. Only
-     * [nearTop] does it slide all the way. From further off it fades out, comes back a screenful from its top
-     * and slides that: sliding a long way builds every row it passes, in several pushes, which "jumps or
-     * stutters" (Serj, 2.47's `animateScrollToItem`).
+     * Brings the first rows back into view, the title staying at the top of the screen, in one eased slide up
+     * from however far down, as under a thumb; at once when [still]; nothing while the title is in view, as the
+     * first rows are then too. Rows out of view are guessed as tall as those in view, and every frame moves its
+     * share of the way left as it reads now, so the guess comes true by the end without a jump. 2.56 faded out
+     * from afar instead, to dodge `animateScrollToItem`'s pushes (2.47, "jumps or stutters"); Serj wants one
+     * slide, "no jarring fades" (2.58).
      */
     suspend fun showTop(still: Boolean) {
-        val first = list.firstVisibleItemIndex
-        if (first == 0) return
-        val offset = list.firstVisibleItemScrollOffset
-        val near = nearTop(first, list.layoutInfo.visibleItemsInfo.size)
-        val fade = tween<Float>(SLIDE_FADE_OUT_MS, easing = EaseSteady)
-        try {
-            if (!still && !near) animate(1f, 0f, animationSpec = fade) { at, _ -> seen = at }
-            list.scrollToItem(0, px)
-            if (still) return
-            // Its old first row, seen from the top, tells how far down it was; it goes back there to slide.
-            val way = list.layoutInfo.visibleItemsInfo.find { near && it.index == first }?.let { it.offset + offset }
-            if (way == null) seen = 0f
-            slideUp(way ?: list.layoutInfo.viewportSize.height, veiled = way == null)
-        } finally {
-            seen = 1f
+        if (list.firstVisibleItemIndex == 0) return
+        if (still) return list.scrollToItem(0, px)
+        val row = list.layoutInfo.run { visibleItemsInfo.map { it.size }.average().toFloat() + mainAxisItemSpacing }
+        list.scroll {
+            var before = 1f
+            val ms = slideMs(wayUp(row), list.layoutInfo.viewportSize.height)
+            animate(1f, 0f, animationSpec = tween(ms, easing = EaseOutSoft)) { left, _ ->
+                scrollBy(-slideStep(wayUp(row), left, before))
+                before = left
+                // A guess too long carries it into the title's space: straight back to its edge, before a frame.
+                val over = px - list.firstVisibleItemScrollOffset
+                if (list.firstVisibleItemIndex == 0 && over > 0) scrollBy(over.toFloat())
+            }
         }
+        // By the end the way is read, not guessed: this moves it a pixel or two at most.
+        list.scrollToItem(0, px)
     }
 
-    /** Puts the list [way] px below its top and, before a frame is drawn, slides it up; [veiled], fading in. */
-    private suspend fun slideUp(way: Int, veiled: Boolean) = list.scroll {
-        val whole = scrollBy(way.toFloat())
-        if (whole <= 0f) return@scroll
-        var left = whole
-        val ms = slideMs(whole, list.layoutInfo.viewportSize.height)
-        animate(whole, 0f, animationSpec = tween(ms, easing = EaseOutSoft)) { at, _ ->
-            scrollBy(at - left)
-            left = at
-            if (veiled) seen = ((1f - at / whole) / SLIDE_SEEN_AT).coerceAtMost(1f)
-        }
+    /** How far the list is below its top: exact once its first row is in view, else [row] px a row above. */
+    private fun wayUp(row: Float): Float {
+        val first = list.firstVisibleItemIndex
+        val offset = list.firstVisibleItemScrollOffset.toFloat()
+        // The first row is the title's space plus about a row: the space is where it stops.
+        return if (first == 0) offset - px else first * row + offset
     }
 }
 
-/** Shows the list as much as it is in sight while it comes back from afar ([TitleSpace.showTop]). */
-internal fun Modifier.seenAs(title: TitleSpace): Modifier = graphicsLayer { alpha = title.seen }
-
 /**
- * Whether a list whose first row in view is its row number [first], with [shown] rows in view, is near enough
- * to its top to slide all the way there: within about half a screenful.
+ * How far to slide this frame, the [way] to the top as it reads now, when the share of the slide still left
+ * eases from [before] to [left]: all of it at the end, nothing once there.
  */
-internal fun nearTop(first: Int, shown: Int): Boolean = first <= shown / 2
+internal fun slideStep(way: Float, left: Float, before: Float): Float =
+    if (before <= 0f) 0f else way * (1f - left / before)
 
 /** How long the list slides [way] px up to its top on a screen [screen] px tall: longer for a longer way. */
 internal fun slideMs(way: Float, screen: Int): Int {
-    val share = (way / screen.coerceAtLeast(1)).coerceIn(0f, 1f)
-    return (SLIDE_MIN_MS + (SLIDE_MS - SLIDE_MIN_MS) * share).roundToInt()
+    val screens = way / screen.coerceAtLeast(1)
+    val ms = if (screens > 1f) SLIDE_MS * sqrt(screens) else SLIDE_MIN_MS + (SLIDE_MS - SLIDE_MIN_MS) * max(screens, 0f)
+    return ms.roundToInt().coerceAtMost(SLIDE_MAX_MS)
 }
-
 /** The title's space for a list [width] by [height]: a part of an upright list's height, none of a wide one's. */
 @Composable
 internal fun rememberTitleSpace(width: Dp, height: Dp): TitleSpace {

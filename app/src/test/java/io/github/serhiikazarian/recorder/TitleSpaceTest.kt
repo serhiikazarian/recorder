@@ -1,10 +1,9 @@
 package io.github.serhiikazarian.recorder
 
-import io.github.serhiikazarian.recorder.ui.nearTop
 import io.github.serhiikazarian.recorder.ui.slideMs
+import io.github.serhiikazarian.recorder.ui.slideStep
 import io.github.serhiikazarian.recorder.ui.titleRest
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -33,23 +32,30 @@ class TitleSpaceTest {
         assertEquals(null, titleRest(end = 120f, space = 0f))
     }
 
-    /** Only from near its top does the list slide all the way there to show a new card (2.56). */
+    /** From any way down, one slide: guessed or read, its steps take it all the way, the last one too (2.58). */
     @Test
-    fun onlyWithinHalfAScreenfulItSlidesAllTheWay() {
-        assertTrue(nearTop(first = 1, shown = 9))
-        assertTrue(nearTop(first = 4, shown = 9))
-        assertFalse(nearTop(first = 5, shown = 9))
-        assertFalse(nearTop(first = 200, shown = 9))
-        assertFalse(nearTop(first = 1, shown = 0))
+    fun theStepsCoverTheWholeWay() {
+        var way = 9_000f
+        var before = 1f
+        for (frame in 1..60) {
+            val left = 1f - frame / 60f
+            way -= slideStep(way, left, before)
+            before = left
+        }
+        assertEquals(0f, way, 0.01f)
+        assertEquals(0f, slideStep(way = 500f, left = 0f, before = 0f))
     }
 
     @Test
-    fun aLongerSlideTakesLongerUpToAScreenful() {
-        val short = slideMs(way = 300f, screen = 3_000)
-        val long = slideMs(way = 3_000f, screen = 3_000)
-        assertTrue(short < slideMs(way = 1_500f, screen = 3_000))
-        assertTrue(slideMs(way = 1_500f, screen = 3_000) < long)
-        assertEquals(long, slideMs(way = 9_000f, screen = 3_000))
-        assertEquals(long, slideMs(way = 100f, screen = 0))
+    fun aLongerSlideTakesLongerUpToTheLongest() {
+        val screen = 3_000
+        val short = slideMs(way = 300f, screen)
+        val one = slideMs(way = 3_000f, screen)
+        assertTrue(short < slideMs(way = 1_500f, screen))
+        assertTrue(slideMs(way = 1_500f, screen) < one)
+        assertTrue(one < slideMs(way = 9_000f, screen))
+        assertTrue(slideMs(way = 9_000f, screen) < slideMs(way = 30_000f, screen))
+        assertEquals(1_400, slideMs(way = 300_000f, screen))
+        assertEquals(slideMs(way = 0f, screen), slideMs(way = -50f, screen))
     }
 }
