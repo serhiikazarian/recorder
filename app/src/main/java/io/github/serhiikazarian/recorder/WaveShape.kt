@@ -16,6 +16,9 @@ import kotlin.math.pow
 /** How steeply a bar grows near the top: higher leaves loud passages more shape and quiet ones lower (2.51). */
 private const val HEIGHT_CURVE = 3f
 
+/** How much a bar's height leans on its neighbours each way, 0 not at all: a touch, so words flow (2.54). */
+private const val SMOOTHING = 0.28f
+
 /** How much deeper than measured a dip below the loudest bar nearby counts as a pause; the phone's are shallow. */
 private const val DIP_DEPTH = 3f
 
@@ -79,11 +82,15 @@ fun barHeight(level: Float): Float = (exp(HEIGHT_CURVE * level) - 1) / (exp(HEIG
 class WaveShape(val heights: FloatArray, val heats: FloatArray)
 
 /**
- * The shape of [levels] (each from [levelOf], oldest first). Each height is its own level's alone ([barHeight]),
- * fixed once drawn; only the colour of the last few bars still changes a little as later levels arrive.
+ * The shape of [levels] (each from [levelOf], oldest first). Each height is its level's ([barHeight]) leaning a
+ * touch on its neighbours, so a word rises and falls as one; the room [barHeight] keeps at the top stays, so loud
+ * talk is never a wall. The last few bars still change a little as later levels arrive.
  */
-fun waveShape(levels: FloatArray): WaveShape =
-    WaveShape(FloatArray(levels.size) { barHeight(levels[it]) }, heats(levels))
+fun waveShape(levels: FloatArray): WaveShape {
+    val heights = FloatArray(levels.size) { barHeight(levels[it]) }
+    soften(heights, SMOOTHING, SMOOTHING)
+    return WaveShape(heights, heats(levels))
+}
 
 /**
  * How hot each bar is: the loudest level near it, times how unbroken the sound around it is. Both change gently

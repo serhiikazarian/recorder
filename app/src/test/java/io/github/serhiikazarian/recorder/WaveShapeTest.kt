@@ -64,13 +64,25 @@ class WaveShapeTest {
     }
 
     @Test
-    fun heightsAreEachLevelsOwnFromDotsToTallBars() {
+    fun heightsLeanATouchOnTheirNeighboursFromDotsToTallBars() {
         assertEquals(0f, waveShape(floatArrayOf(0f)).heights[0], 0f)
-        // A lone loud bar stands full; its neighbours take nothing from it.
+        assertEquals(1f, waveShape(FloatArray(41) { 1f }).heights[20], 0.001f) // held full: still full
+        // A lone loud bar stays the tallest by far; its neighbours take a little of it.
         val lone = waveShape(FloatArray(41) { if (it == 20) 1f else 0.2f }).heights
-        assertEquals(1f, lone[20], 0.0001f)
-        assertEquals(barHeight(0.2f), lone[19], 0f)
-        assertEquals(barHeight(0.2f), lone[21], 0f)
+        assertTrue(lone[20] > 0.5f)
+        assertTrue(lone[19] > barHeight(0.2f) && lone[19] < lone[20] / 2)
+        assertTrue(lone[21] > barHeight(0.2f) && lone[21] < lone[20] / 2)
+    }
+
+    @Test
+    fun loudTalkIsNoWallEvenSmoothed() {
+        // Loud words pinned near the ceiling with -3 dB dips between syllables: the dips still show clearly.
+        val dip = levelOf(23197, LevelScale.SPEECH)
+        val talk = FloatArray(40) { if (it % 4 == 3) dip else 1f }
+        val heights = waveShape(talk).heights
+        for (at in listOf(15, 19, 23)) {
+            assertTrue(heights[at] < heights[at - 2] - 0.06f)
+        }
     }
 
     @Test
