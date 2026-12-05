@@ -45,6 +45,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Owns the microphone. Runs as a foreground service so a recording keeps going
@@ -58,8 +59,11 @@ class RecordingService : Service() {
     private var backing: BackingTrack? = null
     private var output: ParcelFileDescriptor? = null
 
-    /** The recorder of a WAV take ([AudioInput.wav]); null for an .m4a one, which [recorder] makes. */
+    /** The recorder of a WAV take ([AudioInput.wav]) or of an overdub's voice; null for an .m4a one ([recorder]). */
     private var wavTake: WavTake? = null
+
+    /** Waits for the voice's and the backing's clocks after each start, for the mix ([anchorBacking]). */
+    private var anchoring: Job? = null
 
     private var wakeLock: PowerManager.WakeLock? = null
     private var jobs: Job? = null
@@ -108,14 +112,62 @@ class RecordingService : Service() {
 
     /** Starts recording, with [overdub] playing underneath if given, to stop by itself at [limitMs]. */
     private fun start(overdub: Overdub?, limitMs: Long) {
-        if (state.value is RecState.Active) return
+        if (state.value is RecState.Active || !goForeground()) return
+        var created: Uri? = null
+        try {
+            val music = AudioInput.music(this)
+            val wavFile = AudioInput.wav(this)
+            // An overdub records the voice alone, on the clean path, and mixes its backing in on Stop (Mixdown);
+            // into the file the WAV switch asks for. Should the phone refuse, it records as any take does.
+            // Opened before the file, which is named for what it holds.
+            val wav = if (wavFile || overdub != null) openWav(music || overdub != null, tell = wavFile) else null
+            wavTake = wav
+            val mix = overdub?.takeIf { wav != null }?.let { MixNote(it.uri.toString(), it.loop, wavFile) }
+            val clean = music || mix != null
+            val (uri, name) = Recordings.create(this, wav = wavFile && wav != null)
+            created = uri
+            // From here on, should the process die before finish(), the next start deals with the file.
+            // Without that note on disk, a file cut off now could never be found again: do not record.
+            check(Takes.rememberInProgress(this, uri)) { "Could not note the new recording" }
+            // Without its note, the voice could not be told from a WAV take: do not record.
+            mix?.let { Mixdown.begin(this, uri, it) }
+            // Opened before the recorder, so the two start together.
+            backing = overdub?.let { BackingTrack(this, it.uri, it.loop, ::backingInterrupted) }
+            // On the clean path the start is silent: a buzz would be heard at the top of the take.
+            if (!clean) vibrate()
+            startTake(wav, uri, music)
+            check(backing?.play() != false) { "Android would not give the backing track the sound" }
+            anchorBacking(uri)
+            mutableLevels.value = FloatArray(0)
+            mutableState.value = RecState.Active(
+                uri = uri,
+                name = name,
+                accumulatedMs = 0,
+                resumedAt = SystemClock.elapsedRealtime(),
+                backingId = overdub?.id,
+                limitMs = limitMs,
+                music = clean,
+            )
+        } catch (e: Exception) {
+            Log.e(TAG, "Could not start recording", e)
+            releaseBacking()
+            releaseRecorder()
+            created?.let { Takes.discard(this, it) }
+            Recorder.notify(this, if (overdub != null) R.string.error_overdub else R.string.error_start)
+            return
+        }
+        watch()
+    }
+
+    /** Puts the service in the foreground for the microphone; false, with the user told, when it may not. */
+    private fun goForeground(): Boolean {
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             // Microphone access was taken away after the widget was drawn. The widget's
             // next tap opens the app, where it can be asked for again.
             settleForeground()
             RecorderWidget.updateAll(this)
             Recorder.notify(this, R.string.error_no_mic)
-            return
+            return false
         }
         try {
             startForeground(
@@ -127,45 +179,9 @@ class RecordingService : Service() {
             Log.e(TAG, "Not allowed to start the microphone service", e)
             settleForeground()
             Recorder.notify(this, R.string.error_start)
-            return
+            return false
         }
-
-        var created: Uri? = null
-        try {
-            val music = AudioInput.music(this)
-            // Opened before the file, which is named for what it holds.
-            val wav = if (AudioInput.wav(this)) openWav(music) else null
-            wavTake = wav
-            val (uri, name) = Recordings.create(this, wav = wav != null)
-            created = uri
-            // From here on, should the process die before finish(), the next start deals with the file.
-            // Without that note on disk, a file cut off now could never be found again: do not record.
-            check(Takes.rememberInProgress(this, uri)) { "Could not note the new recording" }
-            // Opened before the recorder, so the two start together.
-            backing = overdub?.let { BackingTrack(this, it.uri, it.loop, ::backingInterrupted) }
-            // In music mode the start is silent: a buzz would be heard at the top of the take.
-            if (!music) vibrate()
-            startTake(wav, uri, music)
-            check(backing?.play() != false) { "Android would not give the backing track the sound" }
-            mutableLevels.value = FloatArray(0)
-            mutableState.value = RecState.Active(
-                uri = uri,
-                name = name,
-                accumulatedMs = 0,
-                resumedAt = SystemClock.elapsedRealtime(),
-                backingId = overdub?.id,
-                limitMs = limitMs,
-                music = music,
-            )
-        } catch (e: Exception) {
-            Log.e(TAG, "Could not start recording", e)
-            releaseBacking()
-            releaseRecorder()
-            created?.let { Takes.discard(this, it) }
-            Recorder.notify(this, if (overdub != null) R.string.error_overdub else R.string.error_start)
-            return
-        }
-        watch()
+        return true
     }
 
     /**
@@ -224,9 +240,10 @@ class RecordingService : Service() {
 
     /**
      * The WAV recorder, if the phone gives one: from the best microphone path it allows ([AudioInput.sources]),
-     * stereo first, then mono. Null when it refuses them all: the take is then an .m4a, and the user is told.
+     * stereo first, then mono. Null when it refuses them all: the take is then an .m4a, and with [tell] the user is
+     * told so.
      */
-    private fun openWav(music: Boolean): WavTake? {
+    private fun openWav(music: Boolean, tell: Boolean): WavTake? {
         val device = AudioInput.chosenDevice(this)
         for (source in AudioInput.sources(this, music)) {
             for (channels in intArrayOf(2, 1)) {
@@ -238,7 +255,7 @@ class RecordingService : Service() {
                 }
             }
         }
-        Recorder.notify(this, R.string.wav_refused)
+        if (tell) Recorder.notify(this, R.string.wav_refused)
         return null
     }
 
@@ -298,6 +315,7 @@ class RecordingService : Service() {
             return
         }
         backing?.pause()
+        anchoring?.cancel()
         mutableState.value = active.copy(accumulatedMs = active.elapsedMs(), resumedAt = null)
         // Nothing is being captured, so the phone may sleep until Resume.
         releaseCpu()
@@ -321,6 +339,7 @@ class RecordingService : Service() {
             return
         }
         holdCpu()
+        anchorBacking(active.uri)
         mutableState.value = active.copy(resumedAt = SystemClock.elapsedRealtime())
         publish()
     }
@@ -337,6 +356,26 @@ class RecordingService : Service() {
     }
 
     private fun audio() = getSystemService(AudioManager::class.java)
+
+    /**
+     * Notes, for the mix, which moment of the backing the voice was recorded under in this run ([Anchor]), once the
+     * microphone and the player can both tell when they heard what: so the backing is mixed in exactly where it was
+     * heard, whatever the speaker's and the microphone's delays. Untold, the mix takes them as started together.
+     */
+    private fun anchorBacking(uri: Uri) {
+        if (wavTake == null || backing == null) return
+        anchoring?.cancel()
+        anchoring = scope.launch {
+            repeat(ANCHOR_TRIES) {
+                delay(ANCHOR_WAIT_MS)
+                val heard = wavTake?.heard() ?: return@repeat
+                val backingUs = backing?.heardAt(heard.nanoTime) ?: return@repeat
+                val anchor = Anchor(heard.from, heard.frame, backingUs)
+                withContext(Dispatchers.IO) { Mixdown.note(applicationContext, uri, anchor) }
+                return@launch
+            }
+        }
+    }
 
     /** The backing stopped on its own: the recording pauses too, so the two stay in step. */
     private fun backingInterrupted() {
@@ -360,6 +399,7 @@ class RecordingService : Service() {
         RecorderWidget.updateAll(this)
         jobs?.cancel()
         jobs = null
+        anchoring?.cancel()
         releaseBacking()
         // A discard is noted before the file is closed, so a process that dies from here on still
         // removes it on the next start instead of bringing it back.
@@ -713,6 +753,12 @@ class RecordingService : Service() {
         /** How long writing a stopped take out may take before the notification says "Saving". */
         private const val SAVING_SIGN_MS = 1_000L
         private const val LIMIT_CHECK_MS = 1_000L
+
+        /** How long after each start the clocks are first asked for the mix ([anchorBacking]), settled by then... */
+        private const val ANCHOR_WAIT_MS = 500L
+
+        /** ...and how often in all, that far apart, before the run is left as started together. */
+        private const val ANCHOR_TRIES = 10
         private const val MIN_FREE_BYTES = 64L * 1024 * 1024
         private const val LINE_LENGTH = 100
 

@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.media.AudioDeviceInfo
 import android.media.AudioFormat
 import android.media.AudioRecord
+import android.media.AudioTimestamp
 import android.os.Handler
 import android.os.Looper
 import android.os.Process
@@ -44,6 +45,15 @@ class WavTake private constructor(private val record: AudioRecord, private val c
     @Volatile private var paused = false
     private var pump: Thread? = null
 
+    /** Frames written into the file so far. */
+    @Volatile private var written = 0L
+
+    /**
+     * The file's frame that the microphone's first frame since it last started is, or would be: what it counts its
+     * timestamps from ([heard]). Before the file's start for the first run, by what was let go there.
+     */
+    @Volatile private var runStart = 0L
+
     /**
      * Starts writing into [file], from this moment: the microphone already listens ([open]), and what it heard while
      * the file was being made is let go, so an overdub's backing stays in step. [onError], on the main thread, hears
@@ -59,8 +69,11 @@ class WavTake private constructor(private val record: AudioRecord, private val c
         }
         val heard = ByteArray(WAV_SAMPLE_RATE * CHUNK_MS / 1000 * channels * 2)
         var reads = 0
-        while (reads++ < MAX_CLEARING_READS && record.read(heard, 0, heard.size, AudioRecord.READ_NON_BLOCKING) > 0) {
+        while (reads++ < MAX_CLEARING_READS) {
             // Let go of it: heard before the take began.
+            val read = record.read(heard, 0, heard.size, AudioRecord.READ_NON_BLOCKING)
+            if (read <= 0) break
+            runStart -= read / (channels * 2)
         }
         running = true
         pump = thread(name = "wav-take") { pump(out, onError) }
@@ -75,10 +88,26 @@ class WavTake private constructor(private val record: AudioRecord, private val c
         record.startRecording()
         check(record.recordingState == AudioRecord.RECORDSTATE_RECORDING) { "The microphone did not resume" }
         lock.withLock {
+            // The pump waits, so nothing was read since the start: the microphone counts from here.
+            runStart = written
             paused = false
             wake.signalAll()
         }
     }
+
+    /**
+     * When a frame of the file was heard: the frame, from the run it is in ([Heard.from]), and the moment, on the
+     * [System.nanoTime] clock, it reached the microphone. Null until the phone can tell, soon after each start.
+     */
+    fun heard(): Heard? {
+        val stamp = AudioTimestamp()
+        if (record.getTimestamp(stamp, AudioTimestamp.TIMEBASE_MONOTONIC) != AudioRecord.SUCCESS) return null
+        val start = runStart
+        return Heard(start.coerceAtLeast(0), start + stamp.framePosition, stamp.nanoTime)
+    }
+
+    /** The file's frame [frame] reached the microphone at [nanoTime]; its run began at the file's frame [from]. */
+    class Heard(val from: Long, val frame: Long, val nanoTime: Long)
 
     /** The loudest sample since the last call, 0 to 32767, as MediaRecorder.getMaxAmplitude gives. */
     fun maxAmplitude(): Int = peak.getAndSet(0)
@@ -113,6 +142,7 @@ class WavTake private constructor(private val record: AudioRecord, private val c
                     val read = record.read(buffer, 0, buffer.size)
                     if (read > 0) {
                         it.write(buffer, 0, read)
+                        written += read / (channels * 2)
                         peak.accumulateAndGet(peakOf(buffer, read)) { a, b -> maxOf(a, b) }
                     } else if (read < 0 && running && !paused) {
                         error("The microphone failed: $read")

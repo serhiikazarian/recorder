@@ -65,6 +65,18 @@ class BackingTrack(context: Context, uri: Uri, loop: Boolean, private val onInte
         focus.release()
     }
 
+    /**
+     * Where the backing was, in µs, when it was heard at [nanoTime] ([System.nanoTime]'s clock): the player's own
+     * account, which knows how late the speaker sounds. Null while it does not play, or cannot tell yet.
+     */
+    fun heardAt(nanoTime: Long): Long? {
+        if (!playing) return null
+        val stamp = media?.timestamp ?: return null
+        if (stamp.mediaClockRate == 0f) return null
+        val sinceUs = (nanoTime - stamp.anchorSystemNanoTime) / 1000
+        return stamp.anchorMediaTimeUs + (sinceUs * stamp.mediaClockRate).toLong()
+    }
+
     /** Paused from outside; the recording pauses with it and can resume both. */
     private fun interrupt() {
         if (!playing) return
@@ -73,7 +85,10 @@ class BackingTrack(context: Context, uri: Uri, loop: Boolean, private val onInte
     }
 
     private companion object {
-        /** Four fifths as loud (-2 dB), close to the recording itself, to play or sing along to (Serj, 2.61). */
+        /**
+         * Four fifths as loud (-2 dB), to play or sing along to (Serj, 2.61). The microphone hears some of it too, in
+         * step with the backing mixed in afterwards (Mixdown), so it only colours it a little; headphones keep it out.
+         */
         const val VOLUME = 0.8f
     }
 }

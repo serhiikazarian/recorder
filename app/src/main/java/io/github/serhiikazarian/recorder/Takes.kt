@@ -44,6 +44,10 @@ object Takes {
     /** A raw take is AAC frames with a header each (ADTS). */
     private const val RAW_EXTENSION = ".aac"
 
+    /** An overdub's note ([MixNote]), and its backing while decoded for the mix ([Mixdown]). */
+    private const val MIX_EXTENSION = ".mix"
+    private const val BACKING_EXTENSION = ".backing"
+
     /** How far a file written from a raw take may differ in length from what its frames add up to: this... */
     private const val LENGTH_SLACK_MS = 1_000L
 
@@ -179,22 +183,26 @@ object Takes {
             val pending = Recordings.isPending(context, target)
             // Already a saved recording, perhaps trimmed since: never written over.
             if (pending == false) return true
+            val mix = try {
+                Mixdown.read(context, uri)
+            } catch (e: IOException) {
+                return false
+            }
             if (pending == null) {
                 if (Recordings.exists(context, target) != false) return false
                 // Android removes an unfinished file after a week. The take gets a new one, named by when it ended.
-                val isWav = wav.exists()
+                val endedAt = (if (wav.exists()) wav else raw).lastModified()
                 target = try {
-                    val endedAt = (if (isWav) wav else raw).lastModified()
-                    Recordings.insertPending(context, Recordings.takeName(endedAt), isWav)
+                    Recordings.insertPending(context, Recordings.takeName(endedAt), mix?.wav ?: wav.exists())
                 } catch (e: RuntimeException) {
                     return false
                 }
             }
             return try {
-                if (wav.exists()) {
-                    writeFromWav(context, wav, target, onProgress)
-                } else {
-                    writeFromRaw(context, raw, target, onProgress)
+                when {
+                    mix != null -> writeFromMix(context, wav, mix, backingFile(context, uri), target, onProgress)
+                    wav.exists() -> writeFromWav(context, wav, target, onProgress)
+                    else -> writeFromRaw(context, raw, target, onProgress)
                 }
                 true
             } catch (e: Exception) {
@@ -203,7 +211,9 @@ object Takes {
             }
         }
 
-        override fun dropRaw() = (raw.delete() || !raw.exists()) && (wav.delete() || !wav.exists())
+        override fun dropRaw() = listOf(raw, wav, mixFile(context, uri), backingFile(context, uri)).all {
+            it.delete() || !it.exists()
+        }
 
         override fun look() = Recordings.look(context, target)
 
@@ -224,6 +234,13 @@ object Takes {
     /** A WAV take's raw take ([WavTake]): a WAV whose header does not yet say how long it is. Named as [rawFile]. */
     fun wavFile(context: Context, uri: Uri): File =
         File(takesDir(context), uri.lastPathSegment + Recordings.WAV_EXTENSION)
+
+    /** An overdub's note, beside its voice ([MixNote]). Named as [rawFile]. */
+    fun mixFile(context: Context, uri: Uri): File = File(takesDir(context), uri.lastPathSegment + MIX_EXTENSION)
+
+    /** An overdub's backing, decoded for the while its mix is written ([Mixdown]). Named as [rawFile]. */
+    private fun backingFile(context: Context, uri: Uri): File =
+        File(takesDir(context), uri.lastPathSegment + BACKING_EXTENSION)
 
     private fun takesDir(context: Context) = File(context.filesDir, "takes").apply { mkdirs() }
 
@@ -263,10 +280,34 @@ object Takes {
                 Recordings.copyRange(from, found.dataStart, found.dataBytes, out, onProgress)
                 found
             }
-            val writtenMs = Recordings.probeDuration(it.fileDescriptor)
-            check(abs(writtenMs - layout.durationMs) <= LENGTH_SLACK_MS + layout.durationMs / LENGTH_SLACK_SHARE) {
-                "Written $writtenMs ms of ${layout.durationMs} ms"
-            }
+            checkLength(it.fileDescriptor, layout.durationMs)
+        }
+    }
+
+    /**
+     * Writes the overdub [target] from its voice, the WAV raw take [voice], and its [note]: the backing mixed in
+     * ([Mixdown]), decoded into [decoded] meanwhile. Then makes sure the result plays as long as the voice, as
+     * [writeFromRaw] does. Throws when it could not; the raw take is untouched either way. Blocking.
+     */
+    private fun writeFromMix(
+        context: Context,
+        voice: File,
+        note: MixNote,
+        decoded: File,
+        target: Uri,
+        onProgress: (Float) -> Unit,
+    ) {
+        val fd = context.contentResolver.openFileDescriptor(target, "rwt") ?: error("Cannot open $target for writing")
+        fd.use {
+            checkLength(it.fileDescriptor, Mixdown.write(context, voice, decoded, note, it.fileDescriptor, onProgress))
+        }
+    }
+
+    /** Makes sure the file just written to [fd] plays about [expectedMs] long; throws if not. */
+    private fun checkLength(fd: FileDescriptor, expectedMs: Long) {
+        val writtenMs = Recordings.probeDuration(fd)
+        check(abs(writtenMs - expectedMs) <= LENGTH_SLACK_MS + expectedMs / LENGTH_SLACK_SHARE) {
+            "Written $writtenMs ms of $expectedMs ms"
         }
     }
 
@@ -280,11 +321,7 @@ object Takes {
         val fd = context.contentResolver.openFileDescriptor(target, "rwt") ?: error("Cannot open $target for writing")
         fd.use {
             val (format, frames) = copyFrames(raw, it.fileDescriptor, onProgress)
-            val expectedMs = format.timeUs(frames) / 1000
-            val writtenMs = Recordings.probeDuration(it.fileDescriptor)
-            check(abs(writtenMs - expectedMs) <= LENGTH_SLACK_MS + expectedMs / LENGTH_SLACK_SHARE) {
-                "Written $writtenMs ms of $expectedMs ms"
-            }
+            checkLength(it.fileDescriptor, format.timeUs(frames) / 1000)
         }
     }
 
