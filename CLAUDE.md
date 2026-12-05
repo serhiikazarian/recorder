@@ -3,11 +3,11 @@
 Plain voice recorder for Android (OnePlus 15, ColorOS 17). Kotlin + Compose, module `app`, package `io.github.serhiikazarian.recorder`, English and Ukrainian. Version: `versionName` in `app/build.gradle.kts`.
 
 ## Code rule (Serj, standing)
-"I prefer my code tight, precise and don't add spaghetti code when implementing changes." So: the smallest surgical change; reuse the pieces that exist; one home per piece of logic (no second path to the same thing); delete what a change makes dead.
+"I prefer code to be tight, precise. Don't add spaghetti code when implementing changes." So: the smallest surgical change; reuse the pieces that exist; one home per piece of logic (no second path to the same thing); delete what a change makes dead.
 
 ## Working with Serj
-- He does not code: plain, short, he/him. Report progress. Before anything slow, say what runs and how long (Check and release together ~2½ min). At the end: what changed, what was checked, what to try on the phone.
-- Do just what he asked. If it reads more than one way (look, sound, behaviour, workflow), ask once with options first. Offer other ideas separately. Quote his feedback faithfully, never in words he did not use.
+- Serj does not code: plain, concise, he/him. Report progress. Before anything slow, say what runs and how long. At the end: what changed, what was checked, what to try on the phone.
+- Do what he asked. If it reads more than one way (look, sound, behaviour, workflow), ask once with options first. Offer other ideas separately. Quote his feedback faithfully, never in words he did not use.
 - He wants a simple workflow, interactive buttons and automation wherever possible.
 
 ## Screens
