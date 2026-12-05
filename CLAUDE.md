@@ -2,6 +2,9 @@
 
 Plain voice recorder for Android (OnePlus 15, ColorOS 17). Kotlin + Compose, module `app`, package `io.github.serhiikazarian.recorder`, English and Ukrainian. Version: `versionName` in `app/build.gradle.kts`.
 
+## Code rule (Serj, standing)
+"I prefer my code tight, precise and don't add spaghetti code when implementing changes." So: the smallest surgical change; reuse the pieces that exist; one home per piece of logic (no second path to the same thing); delete what a change makes dead.
+
 ## Working with Serj
 - He does not code: plain, short, he/him. Report progress. Before anything slow, say what runs and how long (Check and release together ~2½ min). At the end: what changed, what was checked, what to try on the phone.
 - Do just what he asked. If it reads more than one way (look, sound, behaviour, workflow), ask once with options first. Offer other ideas separately. Quote his feedback faithfully, never in words he did not use.
@@ -17,10 +20,13 @@ One screen (`RecorderScreen`), round record button fixed at the bottom; sideways
 - Other dialogs: Recording options (Automatic or wired/USB mic; WAV switch, greyed out and off where `WavTake.supported()` says no; rows press with a rounded plain shade a little wider than the row, `shadeRoom`, 2.49), Rename, Delete, Update (notes, download bar, install), Tips (card: bulb, one tip, page dots, swiped; ● in a tip draws a red dot; outside tap or Back closes), screen-off setup guide (a row per setting), mic permission. Snackbars for errors.
 - Outside: notification (Pause/Resume, Stop; static icon), widget (record/stop), launcher shortcut.
 
-## Code
-- Search with `rg -n` in `app/src`, read only around the hit. History (`release-notes/`, `git log -S`) only for a why/when question or a likely regression. Skip reference pictures, `res/raw` and build output.
+## Architecture map
 - Edit the file that owns the behaviour: Recorder (state), RecordingService (service, notification), BackingTrack (overdub), Player (its edge rules pure in `PlayRules`), AudioFocus, Recordings (MediaStore: list, create, rename, copy, delete; bookmark = `IS_FAVORITE`), Trims (trim, `TrimNote`), Takes (raw takes, `finishRecording`, the journal), Recovery (pure crash rules: `Journal`, `settle`, `trimInSteps`), Adts, Peaks/Waveforms (Trim's picture of a file), WaveShape (live: level, height, colour), Updater, Sounds (`ScrubGrains`), RecorderWidget, Format, BackgroundSetup, AudioInput (mic, music mode, WAV, `sources`), TakeWays (pure: the order a take's recorder is tried), WavTake, Wav (pure), RecorderApp (startup, jobs that outlive screens, forgetting retired settings), MainActivity/MainViewModel (wiring, screen state).
 - `ui/`: RecorderScreen, Controls, Library (list, day labels, dialogs, filter), PlaybackRow (the card's seek bar, times, speed), Arrival (new card's drop, day label's cover), TitleSpace, SelectionBar, RecordingCard, SeekGlide, SwipeToBookmark, TrimDialog, TrimBar (drawing), TrimTouch (handles, `DotTicks`; a second finger puts back the first one's move and pinches), TrimZoom (`TrimView`, `WaveDetail`), TimerDialog, TimerDial (maths in `TimedRecording`), Tips, Dialogs, UpdateDialog, BackgroundSetup, Countdown, BackPreview, Waveform (`WaveShape`), MicrophoneDialog, MusicNote (music mode's note out of the record button), SpeedButton, Menu (`AppMenu`, `MenuTicks`, `MoreButton`; `toggle` haptic), PlainRipple (press shades: the system ripple is grainy), PlayPauseGlyph, Theme, Type (Title, Heading, Name, Body, Note, Small; `Digits`), Motion (easing, `reduceMotion()`, red gloss). Release key: `SIGNING.md`.
+- Easy to break (why and how in Rules that bite): the order of safe steps in takes, recovery and trim (journal or `TrimNote` first, raw take or spare goes last; `IS_PENDING` only on a new file); the seek thumb on its own clock (`SeekGlide`, never the raw position); speed per recording (`PlayRules.speedOnTurn`); live waveform colour by held loudness and Serj's `SMOOTHING` (`WaveShape`); recording start/stop on the main thread, every other wait off it; nothing looping while hidden; hidden overlays leave composition; every dialog through `AppDialog`.
+
+## Code
+- Search with `rg -n` in `app/src`, read only around the hit. History (`release-notes/`, `git log -S`) only for a why/when question or a likely regression. Skip reference pictures, `res/raw` and build output.
 - Tuning numbers are named constants at the top of their file with a one-line comment: `SCREAMING_CASE` for a `const val`, `PascalCase` for sizes and colours (`RowGap`). Never retype shared values: colours from `MaterialTheme.colorScheme`, `RecordRed` and its shades, `BookmarkYellow` (`ui/Theme.kt`); text styles from `ui/Type.kt` (no `fontSize` at a call site, the dp-sized clock digits excepted); easing from `ui/Motion.kt`.
 - Small icons need no 48 dp padding. `LargeFont` pictures (font 2×) must show every word whole. Decorative motion is off under `reduceMotion()`. Every word on screen is a string in `values/` and `values-uk/`; Serj writes the Ukrainian, English follows it (2.38).
 
