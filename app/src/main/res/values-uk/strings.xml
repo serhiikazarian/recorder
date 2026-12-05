@@ -95,13 +95,13 @@
     <string name="background_banner_check">Перевірте це налаштування батареї</string>
     <string name="background_set_up">Налаштувати</string>
     <string name="background_title">Фонова робота</string>
-    <string name="background_intro">Запис триває, коли екран гасне. Ці налаштування забезпечують безперебійну роботу.</string>
+    <string name="background_intro">Ці налаштування забезпечують роботу при вимкненому екрані</string>
     <string name="background_battery_title">Без обмежень батареї</string>
     <string name="background_battery_text">Коли телефон запитає, виберіть «Дозволити».</string>
     <string name="background_activity_title">Дозволити роботу у фоні</string>
     <string name="background_notifications_title">Сповіщення</string>
     <string name="background_notifications_text">Для кнопок «Пауза» і «Стоп», коли ви в інших застосунках.</string>
-    <string name="background_pill_title">Живі оновлення</string>
+    <string name="background_pill_title">Оновлення наживо</string>
     <string name="background_pill_text">Показує запис у «пігулці» вгорі екрана.</string>
     <string name="background_on">Дозволено</string>
     <string name="background_turn_on">Дозволити</string>
