@@ -44,17 +44,18 @@ private val EdgeFade = 72.dp
 /** How far the past dims on its way to the left edge, 0 not at all. */
 private const val AGE_DIM = 0.85f
 
-/** How bright a slot with no level draws its dot: before the take began, or still ahead. */
+/** How bright a slot with no level yet draws its dot. */
 private const val DOT_ALPHA = 0.35f
 
 /** How many colours a hot bar's gradient is built from, tip to tip; odd, so one sits at the heart. */
 private const val WARM_STOPS = 9
 
 /**
- * Input level, the present moment at the centre: each new level is born there at its full height and glides one
- * bar to the left over the 60 ms until the next, so the past runs off to the left and dims as it goes. Faint dots
- * stand ahead on the right, as they do before the take began, so the strip never looks cut in half. Both ends
- * dissolve into the edges. Heights and colours come from [waveShape].
+ * Input level over the last few seconds, newest on the right: each new level emerges there at its full height
+ * from the edge and glides one bar to the left over the 60 ms until the next, so the past runs off to the left and
+ * dims as it goes (2.51 put now at the centre; Serj: "looks weird and cut in the center", 2.52). Slots with no
+ * level yet are dots, so the strip never looks empty. Both ends dissolve into the edges. Heights and colours come
+ * from [waveShape].
  *
  * Only loud sound that holds is coloured: a yellow bar, then orange tips over a yellow heart, then red.
  *
@@ -63,7 +64,7 @@ private const val WARM_STOPS = 9
  */
 @Composable
 fun Waveform(levels: () -> FloatArray, color: Color, modifier: Modifier = Modifier) {
-    // 1 = the newest bar still stands at the centre, where it was born; 0 = it has moved one bar to the left.
+    // 1 = the strip still sits one bar to the right of where it is heading, 0 = arrived.
     val glide = remember { Animatable(0f) }
     // Shaped at once, so the first frame already shows the strip; read unobserved, to keep composition out of it.
     var shape by remember { mutableStateOf(Snapshot.withoutReadObservation { waveShape(levels()) }) }
@@ -86,25 +87,26 @@ fun Waveform(levels: () -> FloatArray, color: Color, modifier: Modifier = Modifi
     Canvas(modifier.clipToBounds()) { drawBars(shape, glide.value, color) }
 }
 
-/** The strip's bars and dots; [glide] is 1 while the newest bar still stands at the centre. */
+/** The strip's bars and dots; [glide] is 1 while they still sit one bar right of where they are heading. */
 private fun DrawScope.drawBars(shape: WaveShape, glide: Float, color: Color) {
     val bar = BarWidth.toPx()
     val step = bar + BarGap.toPx()
-    val centre = size.width / 2
-    if (centre <= 0f) return
+    // The newest bar stands half a step in from the right edge, as the oldest does from the left.
+    val right = size.width - step / 2
+    if (right <= 0f) return
     val midY = size.height / 2
     val fade = EdgeFade.toPx()
     val newest = shape.heights.size - 1
-    // Slot 0 holds the newest level, higher slots the past to the left, negative ones the dots ahead.
-    val reach = (centre / step).toInt() + 2
-    for (slot in -reach..reach) {
-        val x = centre - (slot + 1 - glide) * step
+    // Slot 0 holds the newest level, higher slots the past to the left.
+    val reach = (right / step).toInt() + 1
+    for (slot in 0..reach) {
+        val x = right - (slot - glide) * step
         val index = newest - slot
-        val known = slot >= 0 && index >= 0
+        val known = index >= 0
         val height = if (known) shape.heights[index] else 0f
         val heat = if (known) shape.heats[index] else 0f
         val half = max(0.001f, height * (size.height - bar)) / 2
-        val past = ((centre - x) / centre).coerceIn(0f, 1f)
+        val past = ((right - x) / right).coerceIn(0f, 1f)
         val edge = smoothstep(min(x, size.width - x) / fade)
         // The colour runs over the round ends too, so the tips carry the hottest one.
         drawLine(
