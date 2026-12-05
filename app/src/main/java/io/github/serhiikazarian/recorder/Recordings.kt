@@ -22,18 +22,15 @@ import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
-import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 
 /**
- * A stopped take that is taking a while to be written out: the card the list shows for it meanwhile, and how
- * far the writing has got, 0 to 1.
+ * A stopped take that is taking a while to be written out, or a copy being made: the card the list shows for it
+ * meanwhile, and how far the writing has got, 0 to 1.
  */
 data class Saving(val recording: Recording, val progress: Float)
 
@@ -96,31 +93,38 @@ object Recordings {
         LocalDateTime.ofInstant(Instant.ofEpochMilli(atMs), ZoneId.systemDefault()).format(NAME_FORMAT)
 
     /**
-     * Makes a new recording with the same sound as [source], called [name] (or "[name] (1)" and so on when that
-     * is taken). It joins the list as the newest. A big one takes a while: past [SAVING_CARD_AFTER_MS] its card
-     * is listed already and comes down as the copying goes, like a long take being saved ([saving]). Blocking:
-     * call off the main thread.
+     * Begins a copy of [source], called [name] (or "[name] (1)" and so on when that is taken): a new, empty
+     * recording, the newest in the list. Its card is listed as being saved ([saving]) from now until [finishCopy]
+     * ends, so it can come down while the sound is copied. Null if it could not be begun. Blocking: call off the
+     * main thread.
      */
-    fun copy(context: Context, source: Recording, name: String): Boolean {
-        var created: Uri? = null
-        return try {
-            val uri = insertPending(context, sanitize(name), source.wav)
-            created = uri
-            val card = appScope.launch { listAsSaving(context.applicationContext, uri, source.durationMs) }
-            try {
-                copyWhole(context, source.uri, uri) { done -> noteSaving(uri, done) }
-                check(publish(context, uri)) { "MediaStore did not finish $uri" }
-            } finally {
-                // Waited for, so the card is never listed after it has been taken off the list here.
-                runBlocking { card.cancelAndJoin() }
-                doneSaving(uri)
-            }
-            true
-        } catch (e: Exception) {
-            Log.w(TAG, "Could not copy ${source.uri}", e)
-            created?.let { delete(context, it) }
-            false
-        }
+    fun startCopy(context: Context, source: Recording, name: String): Recording? = try {
+        val asked = sanitize(name)
+        val uri = insertPending(context, asked, source.wav)
+        val length = source.durationMs
+        // MediaStore's own word on the name and the time, else what was asked for.
+        val card = savingCard(context, uri, length)
+            ?: Recording(ContentUris.parseId(uri), uri, asked, length, System.currentTimeMillis(), wav = source.wav)
+        card.also(::listSaving)
+    } catch (e: RuntimeException) {
+        Log.w(TAG, "Could not begin a copy of ${source.uri}", e)
+        null
+    }
+
+    /**
+     * Fills the [copy] begun by [startCopy] with the sound of [source] and finishes it. Whether that worked: if
+     * not, nothing is left of the copy. Blocking: call off the main thread.
+     */
+    fun finishCopy(context: Context, source: Recording, copy: Uri): Boolean = try {
+        copyWhole(context, source.uri, copy) { done -> noteSaving(copy, done) }
+        check(publish(context, copy)) { "MediaStore did not finish $copy" }
+        true
+    } catch (e: Exception) {
+        Log.w(TAG, "Could not copy ${source.uri}", e)
+        delete(context, copy)
+        false
+    } finally {
+        doneSaving(copy)
     }
 
     /** Copies every byte of [source] into [target]; [onProgress] hears how far it has got, 0 to 1. */
@@ -270,9 +274,9 @@ object Recordings {
     private val mutableSaving = MutableStateFlow(emptyMap<Long, Saving>())
 
     /**
-     * Stopped takes, and copies, that are taking a while to be written out ([SAVING_CARD_AFTER_MS] or more), by
-     * id. The list shows their cards meanwhile, coming down as the writing goes, so a long take's wait is a
-     * slow drop and not a gap. One leaves only after its file is published, or could not be for now.
+     * Stopped takes that are taking a while to be written out ([SAVING_CARD_AFTER_MS] or more), and every copy
+     * from its start, by id. The list shows their cards meanwhile, coming down as the writing goes, so a long
+     * wait is a slow drop and not a gap. One leaves only after its file is published, or could not be for now.
      */
     val saving: StateFlow<Map<Long, Saving>> = mutableSaving.asStateFlow()
 
@@ -282,20 +286,25 @@ object Recordings {
     /** Lists the take [uri] as being saved, once that has taken [SAVING_CARD_AFTER_MS], if it can be read. */
     internal suspend fun listAsSaving(context: Context, uri: Uri, lengthMs: Long) {
         delay(SAVING_CARD_AFTER_MS)
-        val card = try {
-            val args = Bundle().apply { putInt(MediaStore.QUERY_ARG_MATCH_PENDING, MediaStore.MATCH_INCLUDE) }
-            val columns = arrayOf(MediaStore.Audio.Media.DISPLAY_NAME, MediaStore.Audio.Media.DATE_ADDED)
-            context.contentResolver.query(uri, columns, args, null)?.use { c ->
-                if (!c.moveToFirst()) return
-                val fileName = c.getString(0) ?: ""
-                val wav = fileName.endsWith(WAV_EXTENSION, ignoreCase = true)
-                Recording(ContentUris.parseId(uri), uri, baseName(fileName), lengthMs, c.getLong(1) * 1000, wav = wav)
-            }
-        } catch (e: RuntimeException) {
-            null
-        } ?: return
-        mutableSaving.update { it + (card.id to Saving(card, progress = 0f)) }
+        savingCard(context, uri, lengthMs)?.let(::listSaving)
     }
+
+    /** The card for the unfinished recording [uri], [lengthMs] long, as MediaStore names it; null if it cannot say. */
+    private fun savingCard(context: Context, uri: Uri, lengthMs: Long): Recording? = try {
+        val args = Bundle().apply { putInt(MediaStore.QUERY_ARG_MATCH_PENDING, MediaStore.MATCH_INCLUDE) }
+        val columns = arrayOf(MediaStore.Audio.Media.DISPLAY_NAME, MediaStore.Audio.Media.DATE_ADDED)
+        context.contentResolver.query(uri, columns, args, null)?.use { c ->
+            if (!c.moveToFirst()) return@use null
+            val fileName = c.getString(0) ?: ""
+            val wav = fileName.endsWith(WAV_EXTENSION, ignoreCase = true)
+            Recording(ContentUris.parseId(uri), uri, baseName(fileName), lengthMs, c.getLong(1) * 1000, wav = wav)
+        }
+    } catch (e: RuntimeException) {
+        null
+    }
+
+    /** Lists [card] as being saved, nothing written yet. */
+    private fun listSaving(card: Recording) = mutableSaving.update { it + (card.id to Saving(card, progress = 0f)) }
 
     /** The writing of the take [uri] has got as far as [done], 0 to 1; never back, should it be tried again. */
     internal fun noteSaving(uri: Uri, done: Float) = mutableSaving.update { now ->

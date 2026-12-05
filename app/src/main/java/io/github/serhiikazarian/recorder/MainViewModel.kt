@@ -31,11 +31,15 @@ class MainViewModel(private val app: Application) : AndroidViewModel(app) {
     private var saved: List<Recording>? = null
 
     /**
-     * Takes still being written out after Stop, by id ([Recordings.saving]): each is listed meanwhile, so its card
-     * can come down while it is saved. One stays until the list has been read again after its end, so its card
-     * never leaves and comes back.
+     * Takes still being written out after Stop, and copies being made, by id ([Recordings.saving]): each is listed
+     * meanwhile, so its card can come down while it is saved. One stays until the list has been read again after
+     * its end, so its card never leaves and comes back.
      */
-    private var beingSaved = emptyMap<Long, Recording>()
+    private var beingSaved by mutableStateOf(emptyMap<Long, Recording>())
+
+    /** The recordings listed ahead of their files, a copy or a long take: each drops in when first shown. */
+    val listedAhead: Set<Long>
+        get() = beingSaved.keys
 
     /** Recordings being deleted leave the list at once, before their files have gone. */
     private val deletes = Deletes()
@@ -78,11 +82,16 @@ class MainViewModel(private val app: Application) : AndroidViewModel(app) {
                 .distinctUntilChanged()
                 .collect { now ->
                     val ended = beingSaved.keys.any { it !in now }
-                    beingSaved = beingSaved + now
-                    show()
+                    listAhead(now)
                     if (ended) refresh()
                 }
         }
+    }
+
+    /** Lists these cards ahead of their files; each stays until the list is read again after its saving ends. */
+    private fun listAhead(cards: Map<Long, Recording>) {
+        beingSaved = beingSaved + cards
+        show()
     }
 
     /** The screen is in view: the list is read afresh, since changes were not followed while it was not. */
@@ -206,11 +215,19 @@ class MainViewModel(private val app: Application) : AndroidViewModel(app) {
         return false
     }
 
+    /**
+     * Copies [recording]. The copy's card is listed from the start, so it drops into the list like a new take,
+     * coming down slowly for as long as a big one takes to copy.
+     */
     fun copy(recording: Recording) {
         if (!usable(recording)) return
-        viewModelScope.launch {
-            val name = app.getString(R.string.copy_name, recording.name)
-            val ok = withContext(Dispatchers.IO) { Recordings.copy(app, recording, name) }
+        val name = app.getString(R.string.copy_name, recording.name)
+        // Not the screen's job: a copy once begun is finished, or cleared away, even if the screen closes.
+        appScope.launch(Dispatchers.Main) {
+            val copy = withContext(Dispatchers.IO) { Recordings.startCopy(app, recording, name) }
+            // Listed here, before any sound is copied: however quick the copying, its card is seen arriving.
+            if (copy != null) listAhead(mapOf(copy.id to copy))
+            val ok = copy != null && withContext(Dispatchers.IO) { Recordings.finishCopy(app, recording, copy.uri) }
             if (!ok) Recorder.notify(app, R.string.error_copy)
             refresh()
         }

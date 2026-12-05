@@ -63,6 +63,15 @@ internal class TitleSpace(val list: LazyListState, val height: Dp, val px: Int) 
             if (last.index < info.totalItemsCount - 1) return Float.POSITIVE_INFINITY
             return max(0, last.offset + last.size + info.afterContentPadding - info.viewportEndOffset).toFloat()
         }
+
+    /**
+     * Brings the first rows back into view, the title staying at the top of the screen, by a [glide] or at
+     * once; nothing while the title is in view, as the first rows are then too.
+     */
+    suspend fun showTop(glide: Boolean) {
+        if (list.firstVisibleItemIndex == 0) return
+        if (glide) list.animateScrollToItem(0, px) else list.scrollToItem(0, px)
+    }
 }
 
 /** The title's space for a list [width] by [height]: a part of an upright list's height, none of a wide one's. */

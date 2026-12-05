@@ -217,6 +217,7 @@ private fun RecordingList(
     // Newest first already, so each day's recordings arrive together and in order.
     val days = remember(list) { list.groupBy { epochDay(it.addedAtMs) } }
     val today = rememberToday()
+    ShowArrival(arrival, list, title)
 
     LazyColumn(
         // A tap on empty space, not on a card or button, puts the playing recording away.

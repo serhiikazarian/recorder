@@ -28,17 +28,21 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.serhiikazarian.recorder.RecState
+import io.github.serhiikazarian.recorder.Recording
 import kotlin.math.roundToInt
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.launch
 
 /*
- * A just-saved recording drops into the top of the list: it falls from under the top day label,
- * bounces twice and rocks a little as it lands, while the label's cover hides it until it comes
- * out from under the label. The cover belongs to the still label, never to the moving card.
+ * A just-saved recording, or a copy just begun, drops into the top of the list: it falls from under the
+ * top day label, bounces twice and rocks a little as it lands, while the label's cover hides it until it
+ * comes out from under the label. The cover belongs to the still label, never to the moving card. A list
+ * scrolled away from its top glides back there first, so the drop is seen.
  */
 
 /** How long a just-saved recording waits, so the list has faded in before it drops into place. */
@@ -103,12 +107,16 @@ private val CoverFade = listOf(
 )
 
 /**
- * The recording just saved, which drops into the list once; null when there is none. [saving] tells how far a
- * take that is still being written out has got, 0 to 1, and null once it is saved (or for any other recording).
+ * The recording just saved or copied, which drops into the list once; null when there is none. [saving] tells
+ * how far one that is still being written out has got, 0 to 1, and null once it is saved (or for any other
+ * recording). [ahead]: the recordings listed before their files are saved, a copy or a long take.
  */
 @Stable
-internal class Arrival(val saving: (Long) -> Float? = { null }) {
+internal class Arrival(val saving: (Long) -> Float? = { null }, val ahead: () -> Set<Long> = { emptySet() }) {
     var id by mutableStateOf<Long?>(null)
+
+    /** Set while the list glides up to show the arrival ([ShowArrival]): its card falls once the list is still. */
+    var gliding by mutableStateOf(false)
 
     /** How strongly the top day label covers the card dropping under it: 1 while it drops, 0 otherwise. */
     var cover by mutableFloatStateOf(0f)
@@ -121,19 +129,44 @@ internal class Arrival(val saving: (Long) -> Float? = { null }) {
 }
 
 /**
- * Follows the recording being written; once it stops, it is the one to drop into the list. [saving]: how far
- * a stopped take's writing out has got (see [Arrival]).
+ * Follows the recording being written; once it stops, it is the one to drop into the list. So is a recording
+ * newly listed [ahead] of its file, a copy. [saving]: how far the writing out has got (see [Arrival]).
  */
 @Composable
-internal fun rememberArrival(active: RecState.Active?, saving: (Long) -> Float?): Arrival {
+internal fun rememberArrival(active: RecState.Active?, saving: (Long) -> Float?, ahead: () -> Set<Long>): Arrival {
     val currentSaving by rememberUpdatedState(saving)
-    val arrival = remember { Arrival { currentSaving(it) } }
+    val currentAhead by rememberUpdatedState(ahead)
+    val arrival = remember { Arrival({ currentSaving(it) }, { currentAhead() }) }
     val writing = active?.uri?.let { runCatching { ContentUris.parseId(it) }.getOrNull() }
     var last by remember { mutableStateOf<Long?>(null) }
     LaunchedEffect(writing) {
         if (writing == null) arrival.id = last else last = writing
     }
+    LaunchedEffect(arrival) {
+        // The newest of them: ids only grow.
+        snapshotFlow { arrival.ahead().maxOrNull() }.filterNotNull().collect { arrival.id = it }
+    }
     return arrival
+}
+
+/**
+ * When a recording arrives in the [list] while its top is out of view, the list glides up there, so the drop is
+ * seen; the card waits meanwhile ([Arrival.gliding]). A finger on the list stops the glide.
+ */
+@Composable
+internal fun ShowArrival(arrival: Arrival, list: List<Recording>, title: TitleSpace) {
+    // Only once it is listed: a discarded take never comes.
+    val coming = remember(arrival.id, list) { arrival.id?.takeIf { id -> list.any { it.id == id } } }
+    val still = reduceMotion()
+    LaunchedEffect(coming) {
+        if (coming == null) return@LaunchedEffect
+        arrival.gliding = true
+        try {
+            title.showTop(glide = !still)
+        } finally {
+            arrival.gliding = false
+        }
+    }
 }
 
 /** A card's drop into the list: how far it has come (0 to 1, dipping under 1 as it bounces), and its tilt. */
@@ -156,8 +189,9 @@ internal class DropIn(arriving: Boolean) {
     }
 
     /**
-     * Falls faster and faster under the [arrival]'s cover, lands, bounces twice and rocks. A long take that is
-     * still being saved comes down slowly first, for as long as that lasts, so the wait is part of the drop.
+     * Falls faster and faster under the [arrival]'s cover, lands, bounces twice and rocks. A long take or a big
+     * copy that is still being written comes down slowly first, for as long as that lasts, so the wait is part
+     * of the drop.
      */
     suspend fun fall(id: Long, arrival: Arrival) {
         progress.snapTo(0f)
@@ -165,6 +199,8 @@ internal class DropIn(arriving: Boolean) {
         started = false
         landed = false
         delay(ARRIVE_DELAY_MS)
+        // A list gliding up to show it has to come to rest first.
+        snapshotFlow { arrival.gliding }.first { !it }
         // The card is still invisible here, so the cover can appear at once.
         arrival.cover = 1f
         started = true
@@ -208,14 +244,14 @@ internal fun dropRowHeight(cardHeight: Int, progress: Float, dropPx: Float, star
     }
 
 /**
- * Drops the just-saved recording into place once; every other card stays put. A card first shown while its
- * file is still being written, a big copy, drops in too: it comes down as the copying goes.
+ * Drops the just-saved recording into place once; every other card stays put. A card first shown while it is
+ * listed ahead of its file, a copy, drops in too: it comes down as the copying goes.
  */
 @Composable
 internal fun rememberDropIn(id: Long, arrival: Arrival): DropIn {
-    // Looked at once, unwatched: how far the writing has got is the dropping card's business alone.
-    val beingWritten = remember { Snapshot.withoutReadObservation { arrival.saving(id) != null } }
-    val arriving = id == arrival.id || beingWritten
+    // Looked at once, unwatched: who else is listed ahead is no business of this card's.
+    val listedAhead = remember { Snapshot.withoutReadObservation { id in arrival.ahead() } }
+    val arriving = id == arrival.id || listedAhead
     val drop = remember { DropIn(arriving) }
     val still = reduceMotion()
     LaunchedEffect(arriving) {
