@@ -119,7 +119,8 @@ class WavTake private constructor(private val record: AudioRecord, private val c
         private const val TAG = "WavTake"
 
         /**
-         * A recorder from [source] with [channels] (2 or 1), on [device] if given; throws if the phone refuses it.
+         * A recorder from [source] with [channels] (2 or 1), on [device] if given, tried once; throws if the phone
+         * refuses it.
          * The caller has checked the microphone permission.
          */
         @SuppressLint("MissingPermission")
@@ -144,6 +145,16 @@ class WavTake private constructor(private val record: AudioRecord, private val c
                 error("The phone refused a $channels-channel WAV")
             }
             device?.let { record.setPreferredDevice(it) }
+            // Some phones build a recorder they then will not start: tried now, while another way can still be
+            // chosen, since the take's file is named .wav once this returns.
+            try {
+                record.startRecording()
+                check(record.recordingState == AudioRecord.RECORDSTATE_RECORDING) { "The phone would not start it" }
+                record.stop()
+            } catch (e: Exception) {
+                record.release()
+                throw e
+            }
             return WavTake(record, channels)
         }
     }

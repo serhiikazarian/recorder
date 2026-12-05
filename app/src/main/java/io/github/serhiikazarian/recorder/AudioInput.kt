@@ -12,6 +12,9 @@ object AudioInput {
     private const val KEY_MUSIC = "music"
     private const val KEY_WAV = "wav"
 
+    /** Raw sound's switch, kept on phones that had 1.82-1.89; see [forgetRawSound]. */
+    private const val KEY_RETIRED_RAW = "raw"
+
     /** External inputs a recorder can be pointed at. Bluetooth is left out: it needs call mode, at call quality. */
     private val EXTERNAL_TYPES = setOf(
         AudioDeviceInfo.TYPE_WIRED_HEADSET,
@@ -37,15 +40,23 @@ object AudioInput {
     }
 
     /**
-     * Music mode's microphone path, without the phone's noise reduction and automatic volume: the raw one where the
-     * phone offers it, else the one meant for speech recognition, which leaves both out too.
+     * The microphone paths to try for a take, best first; the usual one always last, so a take always has one. Music
+     * mode's come first, each without the phone's noise reduction and automatic volume: the untouched one where the
+     * phone offers it, then the one meant for speech recognition, which leaves both out too.
      */
-    fun musicSource(context: Context): Int =
-        if (audio(context).getProperty(AudioManager.PROPERTY_SUPPORT_AUDIO_SOURCE_UNPROCESSED) == "true") {
-            MediaRecorder.AudioSource.UNPROCESSED
-        } else {
-            MediaRecorder.AudioSource.VOICE_RECOGNITION
+    fun sources(context: Context, music: Boolean): List<Int> = buildList {
+        if (music) {
+            val untouched = audio(context).getProperty(AudioManager.PROPERTY_SUPPORT_AUDIO_SOURCE_UNPROCESSED)
+            if (untouched == "true") add(MediaRecorder.AudioSource.UNPROCESSED)
+            add(MediaRecorder.AudioSource.VOICE_RECOGNITION)
         }
+        add(MediaRecorder.AudioSource.MIC)
+    }
+
+    /** Forgets the Raw sound switch (1.82-1.89), replaced by music mode: nothing reads it any more. */
+    fun forgetRawSound(context: Context) {
+        prefs(context).edit().remove(KEY_RETIRED_RAW).apply()
+    }
 
     /** External microphones plugged in now, by name. */
     fun inputs(context: Context): List<Input> = audio(context).getDevices(AudioManager.GET_DEVICES_INPUTS)

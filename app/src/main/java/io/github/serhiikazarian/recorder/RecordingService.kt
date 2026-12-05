@@ -184,29 +184,24 @@ class RecordingService : Service() {
     }
 
     /**
-     * Opens and starts the recorder the safest way the phone allows: into a raw take ([Takes.rawFile]), in
-     * music mode if [music]; then into a raw take as usual; last, straight into the file, as before 2.03. Neither
+     * Opens and starts the recorder the best way the phone allows ([takeWays]): into a raw take ([Takes.rawFile])
+     * before straight into the file, as before 2.03; in music mode, with as much of it as the phone takes. Neither
      * music mode nor the raw take may ever stop a recording from starting; the user is told what was refused.
      */
     private fun startRecorder(uri: Uri, music: Boolean) {
         val raw = Takes.rawFile(this, uri)
-        val ways = buildList<Pair<File?, Boolean>> {
-            if (music) add(raw to true)
-            add(raw to false)
-            add(null to false)
-        }
         var lastError: Exception? = null
-        for ((into, asMusic) in ways) {
+        for (way in takeWays(AudioInput.sources(this, music), music)) {
             try {
                 // A raw take left behind, even an empty one, would be taken for this recording's sound.
                 check(raw.delete() || !raw.exists()) { "Could not clear $raw" }
-                openRecorder(into, uri, asMusic)
+                openRecorder(raw.takeIf { way.rawTake }, uri, way)
                 recorder!!.start()
-                if (music && !asMusic) Recorder.notify(this, R.string.music_refused)
-                if (into == null) Recorder.notify(this, R.string.raw_refused)
+                if (music && way.source == AudioSource.MIC) Recorder.notify(this, R.string.music_refused)
+                if (!way.rawTake) Recorder.notify(this, R.string.raw_refused)
                 return
             } catch (e: Exception) {
-                Log.w(TAG, "Refused with a raw take: ${into != null}, music mode: $asMusic", e)
+                Log.w(TAG, "Refused: $way", e)
                 lastError = e
                 releaseRecorder()
             }
@@ -222,14 +217,12 @@ class RecordingService : Service() {
     }
 
     /**
-     * The WAV recorder, if the phone gives one: from music mode's source if [music], else or failing that from the
-     * usual one; stereo first, then mono. Null when it refuses them all: the take is then an .m4a, and the user is
-     * told.
+     * The WAV recorder, if the phone gives one: from the best microphone path it allows ([AudioInput.sources]),
+     * stereo first, then mono. Null when it refuses them all: the take is then an .m4a, and the user is told.
      */
     private fun openWav(music: Boolean): WavTake? {
         val device = AudioInput.chosenDevice(this)
-        val sources = listOfNotNull(if (music) AudioInput.musicSource(this) else null, AudioSource.MIC)
-        for (source in sources) {
+        for (source in AudioInput.sources(this, music)) {
             for (channels in intArrayOf(2, 1)) {
                 try {
                     val take = WavTake.open(source, channels, device)
@@ -244,50 +237,32 @@ class RecordingService : Service() {
         return null
     }
 
-    /**
-     * Prepares a recorder for the recording [uri], writing into [raw] or, without one, straight into the file:
-     * stereo first, mono if the device refuses. [music] leaves out the phone's voice processing (noise reduction,
-     * automatic volume) and doubles the bitrate.
-     */
-    private fun openRecorder(raw: File?, uri: Uri, music: Boolean) {
-        var lastError: Exception? = null
-        for (channels in intArrayOf(2, 1)) {
-            try {
-                raw?.delete()
-                // Kept before it is set up, so a setup that throws still has it released below.
-                val candidate = MediaRecorder(this)
-                recorder = candidate
-                candidate.apply {
-                    val source = if (music) AudioInput.musicSource(this@RecordingService) else AudioSource.MIC
-                    setAudioSource(source)
-                    writeTo(raw, uri)
-                    setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
-                    setAudioChannels(channels)
-                    setAudioSamplingRate(SAMPLE_RATE)
-                    val perChannel = if (music) MUSIC_BIT_RATE_PER_CHANNEL else BIT_RATE_PER_CHANNEL
-                    setAudioEncodingBitRate(perChannel * channels)
-                    AudioInput.chosenDevice(this@RecordingService)?.let { setPreferredDevice(it) }
-                    setOnErrorListener { _, what, extra ->
-                        Log.e(TAG, "MediaRecorder error $what/$extra")
-                        stopUnexpectedly()
-                    }
-                    setOnInfoListener { _, what, _ ->
-                        if (what == MediaRecorder.MEDIA_RECORDER_INFO_MAX_FILESIZE_REACHED ||
-                            what == MediaRecorder.MEDIA_RECORDER_INFO_MAX_DURATION_REACHED
-                        ) {
-                            stopUnexpectedly()
-                        }
-                    }
-                    prepare()
-                }
-                return
-            } catch (e: Exception) {
-                Log.w(TAG, "Recorder setup failed with $channels channel(s)", e)
-                lastError = e
-                releaseRecorder()
+    /** Prepares a recorder for the recording [uri] set up [way], writing into [raw] or, without one, into the file. */
+    private fun openRecorder(raw: File?, uri: Uri, way: TakeWay) {
+        // Kept before it is set up, so a setup that throws is still released by the caller.
+        val candidate = MediaRecorder(this)
+        recorder = candidate
+        candidate.apply {
+            setAudioSource(way.source)
+            writeTo(raw, uri)
+            setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
+            setAudioChannels(way.channels)
+            setAudioSamplingRate(SAMPLE_RATE)
+            setAudioEncodingBitRate(way.bitRatePerChannel * way.channels)
+            AudioInput.chosenDevice(this@RecordingService)?.let { setPreferredDevice(it) }
+            setOnErrorListener { _, what, extra ->
+                Log.e(TAG, "MediaRecorder error $what/$extra")
+                stopUnexpectedly()
             }
+            setOnInfoListener { _, what, _ ->
+                if (what == MediaRecorder.MEDIA_RECORDER_INFO_MAX_FILESIZE_REACHED ||
+                    what == MediaRecorder.MEDIA_RECORDER_INFO_MAX_DURATION_REACHED
+                ) {
+                    stopUnexpectedly()
+                }
+            }
+            prepare()
         }
-        throw lastError ?: IllegalStateException("Recorder setup failed")
     }
 
     /**
@@ -709,10 +684,6 @@ class RecordingService : Service() {
         private const val TAG = "RecordingService"
         private const val NOTIFICATION_ID = 1
         private const val SAMPLE_RATE = 48_000
-        private const val BIT_RATE_PER_CHANNEL = 128_000
-
-        /** Music mode's bitrate per channel; the phone lowers it to what its encoder allows. */
-        private const val MUSIC_BIT_RATE_PER_CHANNEL = 256_000
         private const val LEVEL_INTERVAL_MS = 60L
         private const val MAX_LEVELS = 240
         private const val STORAGE_CHECK_MS = 15_000L

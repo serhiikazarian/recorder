@@ -20,6 +20,9 @@ internal val appScope = CoroutineScope(
     SupervisorJob() + Dispatchers.IO + CoroutineExceptionHandler { _, e -> Log.e("Recorder", "A file job failed", e) },
 )
 
+/** Whole settings files of removed features: an early playback setting (1.18-1.19) and marks (1.84-1.87). */
+private val RETIRED_SETTINGS = listOf("playback", "markers")
+
 class RecorderApp : Application() {
     override fun onCreate() {
         super.onCreate()
@@ -52,7 +55,14 @@ class RecorderApp : Application() {
                 trimDone()
             }
             Updater.clearDownloads(this@RecorderApp)
+            forgetRetiredSettings()
         }
+    }
+
+    /** Settings of removed features, still on phones that had them; nothing reads them any more. */
+    private fun forgetRetiredSettings() {
+        RETIRED_SETTINGS.forEach { deleteSharedPreferences(it) }
+        AudioInput.forgetRawSound(this)
     }
 
     /**
