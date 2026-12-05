@@ -34,7 +34,7 @@ column at the side. Every dialog is an `AppDialog` (rounded, follows the back sw
   Overdub keeps the library on screen, its backing card locked and marked.
 - Dialogs: Timer (a bottom sheet: Record alone and centred, no title or Cancel (a tap outside or Back closes it), "Turn the dial", and the top half of a black dome standing on the screen's
   bottom edge; white pointer line, click-stops 1, 3, 5, 15, 30, 55 min and Other fanned over it; at Other (from 1 h)
-  minute marks turn under a red mark, a sweep across adds an hour, up to 5 h; pushed past 5 h it knocks once, firmer than a click, and bounces a touch: `atFreeLimit`, `DialFeel`), Microphone options (Automatic or a wired/USB mic; a plain WAV switch), Trim (waveform bar, two handles, red playhead dot; the card's speed pill, preview, loop switch in a row (a loop repeats the kept part); Save/Cancel), Rename, Delete confirm,
+  minute marks turn under a red mark, a sweep across adds an hour, up to 5 h; pushed past 5 h it knocks once, firmer than a click, and bounces a touch: `atFreeLimit`, `DialFeel`), Microphone options (Automatic or a wired/USB mic; a plain WAV switch), Trim (waveform bar, two handles, red playhead dot; the card's speed pill, preview, loop switch in a row (a loop repeats the kept part); two fingers zoom up to 8× (never under 2 s in view, a finer waveform read on opening) and move along, let go nearly all out it snaps back; Save/Cancel), Rename, Delete confirm,
   Update (notes, download bar, install), Tips (a small card: bulb, one tip, page dots, swiped; a ● in a tip's text is drawn
   as a red dot; a tap outside or Back closes it), screen-off setup guide (a row per setting), microphone permission.
   Snackbars for errors.
@@ -57,7 +57,7 @@ column at the side. Every dialog is an `AppDialog` (rounded, follows the back sw
   dialogs, "Bookmarks only" filter), `Arrival` (a new recording's drop and the day label's cover), `TitleSpace` (the empty space above the title, the
   list's scroll through it, where a let-go scroll rests), `SelectionBar`,
   `RecordingCard` (row, seek bar, menu), `SeekGlide` (the seek bar's thumb on its own clock while playing), `SwipeToBookmark` (row swipe), `TrimDialog` (window, preview), `TimerDialog` (the timer's sheet and panel), `Tips` (⋮ > Tips card), `TimerDial` (half-dome knob: state, click-stops, drawing; its maths in `TimedRecording`), `TrimBar`
-  (handles, dot on `SeekGlide`, `DotTicks`, drawing), `Dialogs`, `UpdateDialog`, `BackgroundSetup`, `Countdown`,
+  (handles, dot on `SeekGlide`, `DotTicks`, drawing; a second finger puts back the first one's move and pinches), `TrimZoom` (`TrimView` maths, `WaveDetail`, snap back), `Dialogs`, `UpdateDialog`, `BackgroundSetup`, `Countdown`,
   `BackPreview`, `Waveform` (live waveform; its heights and colour steps in `WaveShape`), `MicrophoneDialog`, `SpeedButton`, `Menu` (`AppMenu`, `MenuItem`, `MenuTicks`, `MoreButton`: every ⋮ and its round press shade, `toggle`: the on/off haptic of Music mode, WAV, play/pause),
   `PlainRipple` (a press's shade: a ring round the play disc or out from a ⋮, or even across a card; the system ripple draws a sparkle
   of noise, grainy on a held card), `PlayPauseGlyph` (the play sign turning into the pause sign),
@@ -76,7 +76,7 @@ column at the side. Every dialog is an `AppDialog` (rounded, follows the back sw
 - No Android SDK here: CI is the only build. Every push runs `check.yml` as one Gradle run (`--continue`, configuration
   cache), so one push reports every failure: function length (none of 68+ lines, `tools/long-functions.py [N]`, split
   by meaning), unit tests (lean: pure logic only, no Android or Compose; fragile timing and gesture rules live in small
-  classes for that, `ScrubGrains`, `DotTicks`, `SeekGlide`, `DialTicks`, `heldStop`, `dropRowHeight`, `waveShape`, `titleRest`), lint (skips test code and the release build's repeat
+  classes for that, `ScrubGrains`, `DotTicks`, `SeekGlide`, `TrimView`, `DialTicks`, `heldStop`, `dropRowHeight`, `waveShape`, `titleRest`), lint (skips test code and the release build's repeat
   pass), debug build, ktlint (`android_studio`, 120 columns, a blank line around a local `fun`), screen pictures. Main
   saves the Gradle cache; every run restores the newest. On main the signed APK builds alongside, so a release is out
   ~2½ min after the push.

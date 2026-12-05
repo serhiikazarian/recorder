@@ -7,7 +7,9 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.drag
+import androidx.compose.foundation.gestures.calculateCentroid
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
@@ -27,16 +29,22 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.AwaitPointerEventScope
+import androidx.compose.ui.input.pointer.PointerId
+import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
@@ -158,7 +166,7 @@ internal fun moveHandle(
  * is dragged, the bars beside it glow red, most vividly the nearest, and lift as much as they are loud.
  * A touch takes whichever of the three is nearest (see [gripAt]) and drags it; a dragged dot
  * is silent while held and seeks where it is let go. A handle let go past the dot brings it along: the dot glides back
- * onto that handle and playback moves there.
+ * onto that handle and playback moves there. Two fingers zoom in and move along (see [TrimZoom]).
  */
 @Composable
 internal fun TrimBar(
@@ -167,6 +175,8 @@ internal fun TrimBar(
     onRangeChange: (ClosedFloatingPointRange<Float>) -> Unit,
     /** Loudness slices, 0..1, spread evenly over the recording; null while not known. */
     peaks: FloatArray?,
+    /** The same, [MAX_ZOOM] times finer, for a close look; null while not known. */
+    finePeaks: FloatArray?,
     /** The playback position in ms; read while drawing, so its movement redraws only the bar. */
     dot: (() -> Float)?,
     /** Whether playback is running, so the dot glides along every frame. */
@@ -191,41 +201,79 @@ internal fun TrimBar(
     val still = reduceMotion()
     val ripple by animateRipple(dragging, still)
     val presence by animatePresence(dot != null, still)
-    // The gesture below outlives recompositions, so it reads the latest of these.
-    val currentRange by rememberUpdatedState(range)
-    val currentDot by rememberUpdatedState(shownDot)
-    val currentOnRangeChange by rememberUpdatedState(onRangeChange)
-    val currentOnSeek by rememberUpdatedState(onSeek)
-    val currentOnHold by rememberUpdatedState(onHold)
-    val scope = rememberCoroutineScope()
-    val tick = rememberTick()
     val reveal = rememberReveal(peaks)
+    val zoom = remember(duration) { TrimZoom(duration) }
+    val detail = remember(peaks, finePeaks) { peaks?.let { WaveDetail(it, finePeaks) } }
+    val touch = rememberTouch(duration, zoom, range, shownDot, drag, still, onRangeChange, onSeek, onHold)
 
     Canvas(
         Modifier
             .fillMaxWidth()
             .height(104.dp + FlagSpace)
-            .pointerInput(duration) {
-                dragGrips(
-                    duration = duration,
-                    range = { currentRange },
-                    dotMs = { currentDot?.invoke() },
-                    onRangeChange = { currentOnRangeChange(it) },
-                    onDotMove = { if (drag.moveTo(it)) currentOnHold() }, // Grabbed: silent until let go.
-                    onLetGo = { grip, kept ->
-                        drag.letGo()?.let { currentOnSeek(it.toLong()) }
-                        if (grip != Grip.Dot) {
-                            scope.keepDotInside(currentDot?.invoke(), kept, drag.returning, still, currentOnSeek, tick)
-                        }
-                    },
-                    onSnap = tick,
-                )
-            },
+            .clipToBounds()
+            .pointerInput(duration, block = touch),
     ) {
-        val bar = barLayout(duration)
-        peaks?.let { drawWaveform(it, bar, range, look, reveal.value, ripple, drag.rippleMs) }
+        val bar = barLayout(duration, zoom.view)
+        detail?.let { drawWaveform(it.at(bar.zoom), bar, range, look, reveal.value, ripple, drag.rippleMs) }
         drawHandles(bar, range, look)
         if (presence > 0f) drawPlayhead(drag.shown(shownDot ?: { playhead.last }), bar, look, flag, presence)
+    }
+}
+
+/**
+ * What a touch on the trim bar does (see [dragGrips]): it moves the nearest handle or the dot, or, with two fingers,
+ * zooms. The gesture outlives recompositions, so it reads the latest of everything given.
+ */
+@Composable
+private fun rememberTouch(
+    duration: Float,
+    zoom: TrimZoom,
+    range: ClosedFloatingPointRange<Float>,
+    dot: (() -> Float)?,
+    drag: DotDrag,
+    still: Boolean,
+    onRangeChange: (ClosedFloatingPointRange<Float>) -> Unit,
+    onSeek: (Long) -> Unit,
+    onHold: () -> Unit,
+): suspend PointerInputScope.() -> Unit {
+    val currentRange by rememberUpdatedState(range)
+    val currentDot by rememberUpdatedState(dot)
+    val currentOnRangeChange by rememberUpdatedState(onRangeChange)
+    val currentOnSeek by rememberUpdatedState(onSeek)
+    val currentOnHold by rememberUpdatedState(onHold)
+    val currentStill by rememberUpdatedState(still)
+    val scope = rememberCoroutineScope()
+    val tick = rememberTick()
+    return remember<suspend PointerInputScope.() -> Unit>(duration, zoom) {
+        {
+            dragGrips(
+                duration = duration,
+                view = { zoom.view },
+                range = { currentRange },
+                dotMs = { currentDot?.invoke() },
+                onRangeChange = { currentOnRangeChange(it) },
+                onDotMove = { if (drag.moveTo(it)) currentOnHold() }, // Grabbed: silent until let go.
+                onLetGo = { grip, kept ->
+                    drag.letGo()?.let { currentOnSeek(it.toLong()) }
+                    if (grip != Grip.Dot) {
+                        val at = currentDot?.invoke()
+                        scope.keepDotInside(at, kept, drag.returning, currentStill, currentOnSeek, tick)
+                    }
+                },
+                // A second finger: the first one's move is put back, playback goes on from where it was.
+                onUndo = { grip, before, dotBefore ->
+                    if (grip == Grip.Dot) {
+                        drag.letGo()
+                        dotBefore?.let { currentOnSeek(it.toLong()) }
+                    } else {
+                        currentOnRangeChange(before)
+                    }
+                },
+                onPinch = zoom::pinch,
+                onPinchEnd = { zoom.settle(scope, currentStill, tick) },
+                onSnap = tick,
+            )
+        }
     }
 }
 
@@ -398,26 +446,34 @@ private fun trimBarLook(): TrimBarLook {
 /**
  * Lets a touch take whichever grip is nearest (see [gripAt]) and drag it. A handle reports each
  * move to [onRangeChange], the dot each place it is dragged to, inside the handles, to [onDotMove].
- * [onLetGo] learns which grip it was and where the handles ended up.
+ * [onLetGo] learns which grip it was and where the handles ended up. A second finger turns the touch into a pinch:
+ * [onUndo] puts back what the first one moved, then [onPinch] zooms and moves the [view] until the fingers lift.
  */
 private suspend fun PointerInputScope.dragGrips(
     duration: Float,
+    view: () -> TrimView,
     range: () -> ClosedFloatingPointRange<Float>,
     dotMs: () -> Float?,
     onRangeChange: (ClosedFloatingPointRange<Float>) -> Unit,
     onDotMove: (Float) -> Unit,
     onLetGo: (Grip, ClosedFloatingPointRange<Float>) -> Unit,
+    onUndo: (Grip, ClosedFloatingPointRange<Float>, Float?) -> Unit,
+    /** Where the fingers' middle was (ms), how much they spread, how far they moved the view (ms). */
+    onPinch: (Float, Float, Float) -> Unit,
+    onPinchEnd: () -> Unit,
     /** The dot has been touched or has reached a handle; moving a handle never ticks. */
     onSnap: () -> Unit,
 ) {
     val inset = HandleRadius.toPx()
-    fun msAt(x: Float) = ((x - inset) / (size.width - 2 * inset) * duration).coerceIn(0f, duration)
+    fun msAt(x: Float) = view().msAt((x - inset) / (size.width - 2 * inset), duration)
     awaitEachGesture {
         val down = awaitFirstDown()
         val touched = msAt(down.position.x)
-        val grip = gripAt(touched, range(), dotMs())
+        val before = range()
+        val dotBefore = dotMs()
+        val grip = gripAt(touched, before, dotBefore)
         // Kept here too, as the window may not have caught up with the last move yet.
-        var latest = range()
+        var latest = before
         val ticks = DotTicks()
         if (grip == Grip.Dot) onSnap()
         fun moveTo(ms: Float) {
@@ -432,12 +488,45 @@ private suspend fun PointerInputScope.dragGrips(
         }
         moveTo(touched)
         down.consume()
-        drag(down.id) {
-            moveTo(msAt(it.position.x))
-            it.consume()
+        if (followOne(down.id) { moveTo(msAt(it.position.x)) }) {
+            onLetGo(grip, latest)
+        } else {
+            onUndo(grip, before, dotBefore)
+            pinch(size.width - 2 * inset, view, ::msAt, onPinch)
+            onPinchEnd()
         }
-        onLetGo(grip, latest)
     }
+}
+
+/** Follows the finger [id] with [onMove] until it lifts (true), or until a second finger comes down (false). */
+private suspend fun AwaitPointerEventScope.followOne(id: PointerId, onMove: (PointerInputChange) -> Unit): Boolean {
+    while (true) {
+        val event = awaitPointerEvent()
+        if (event.changes.count { it.pressed } > 1) return false
+        val change = event.changes.firstOrNull { it.id == id } ?: return true
+        if (!change.pressed) return true
+        if (change.positionChanged()) {
+            onMove(change)
+            change.consume()
+        }
+    }
+}
+
+/** Two fingers zoom about their middle and move the [view] with [onPinch], until every finger lifts. */
+private suspend fun AwaitPointerEventScope.pinch(
+    width: Float,
+    view: () -> TrimView,
+    msAt: (Float) -> Float,
+    onPinch: (Float, Float, Float) -> Unit,
+) {
+    do {
+        val event = awaitPointerEvent()
+        val middle = event.calculateCentroid(useCurrent = false)
+        if (middle.isSpecified) {
+            onPinch(msAt(middle.x), event.calculateZoom(), event.calculatePan().x / width * view().span)
+        }
+        event.changes.forEach { if (it.positionChanged()) it.consume() }
+    } while (event.changes.any { it.pressed })
 }
 
 /**
@@ -475,15 +564,18 @@ private class BarLayout(
     val waveTop: Float,
     val waveHeight: Float,
     val duration: Float,
+    /** The part of the recording in view: all of it, or less, zoomed in. */
+    val view: TrimView,
 ) {
     val waveMiddle = waveTop + waveHeight / 2
+    val zoom = view.zoom(duration)
 
-    fun x(ms: Float) = inset + ms / duration * width
+    fun x(ms: Float) = inset + (ms - view.start) / view.span * width
 
     fun at(ms: Float) = Offset(x(ms), trackY)
 }
 
-private fun DrawScope.barLayout(duration: Float): BarLayout {
+private fun DrawScope.barLayout(duration: Float, view: TrimView): BarLayout {
     val inset = HandleRadius.toPx()
     val trackY = size.height - inset
     val waveTop = FlagSpace.toPx()
@@ -494,6 +586,7 @@ private fun DrawScope.barLayout(duration: Float): BarLayout {
         waveTop = waveTop,
         waveHeight = trackY - waveTop - inset - 8.dp.toPx(),
         duration = duration,
+        view = view,
     )
 }
 
@@ -510,7 +603,7 @@ private fun DrawScope.drawWaveform(
     stir: Float,
     rippleMs: Float,
 ) {
-    val barWidth = bar.width / slices.size * 0.6f
+    val barWidth = bar.width * bar.zoom / slices.size * 0.6f
     val minBar = 2.dp.toPx()
     val rippleX = bar.x(rippleMs)
     val liftReach = LiftReach.toPx()
@@ -523,9 +616,13 @@ private fun DrawScope.drawWaveform(
     }
 
     val tallest = bar.waveHeight / 2 + 5.dp.toPx()
-    slices.forEachIndexed { i, peak ->
+    // Only the slices in view, and one beyond either side.
+    val first = (bar.view.start / bar.duration * slices.size).toInt() - 1
+    val last = ((bar.view.start + bar.view.span) / bar.duration * slices.size).toInt() + 1
+    for (i in first.coerceAtLeast(0)..last.coerceAtMost(slices.lastIndex)) {
+        val peak = slices[i]
         val grow = ((shown - REVEAL_SWEEP * i / slices.size) / (1 - REVEAL_SWEEP)).coerceIn(0f, 1f)
-        if (grow == 0f) return@forEachIndexed
+        if (grow == 0f) continue
         val ms = (i + 0.5f) / slices.size * bar.duration
         // Around the dragged dot the nearest bars glow reddest, and loud bars lift where quiet ones
         // barely move. The cut-away part stays still.
@@ -563,6 +660,8 @@ private fun DrawScope.drawHandles(bar: BarLayout, range: ClosedFloatingPointRang
  */
 private fun DrawScope.drawPlayhead(ms: Float, bar: BarLayout, look: TrimBarLook, flag: Float, shown: Float) {
     val x = bar.x(ms)
+    // Zoomed in, the dot may be out of view, and its flag with it.
+    if (x < -DotRadius.toPx() || x > size.width + DotRadius.toPx()) return
     val dot = look.dot.copy(alpha = shown)
     drawLine(dot, Offset(x, bar.waveTop), bar.at(ms), PlayheadWidth.toPx(), StrokeCap.Round)
     drawCircle(dot, DotRadius.toPx(), bar.at(ms))

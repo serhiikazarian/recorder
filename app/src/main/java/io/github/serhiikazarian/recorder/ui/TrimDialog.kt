@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import io.github.serhiikazarian.recorder.R
 import io.github.serhiikazarian.recorder.Recording
 import io.github.serhiikazarian.recorder.Waveforms
+import io.github.serhiikazarian.recorder.readPeaks
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -81,14 +82,13 @@ internal fun TrimDialog(recording: Recording, playback: PlaybackUi, actions: Rec
     val previewing = opened && playback.playing
     val looping = recording.id in playback.looped
     val changed = startMs > 0 || endMs < recording.durationMs
-    // Paused somewhere between the handles. The position is read only while paused, so playing
-    // never recomposes the window.
+    // Paused somewhere between the handles. Read only while paused, so playing never recomposes the window.
     val pausedInside = opened && !previewing && tagShownAt(playback.positionMs(), startMs, endMs)
 
     val peaks by rememberPeaks(recording)
+    val finePeaks by rememberFinePeaks(recording, after = peaks != null)
 
-    // The player itself pauses at the end handle, to the millisecond, or loops back to the start handle, and lets go
-    // when this closes.
+    // The player itself pauses at the end handle, or loops back to the start one; it lets go when this closes.
     LaunchedEffect(opened, startMs, endMs) { if (opened) actions.stopAt(startMs..endMs) }
     DisposableEffect(Unit) { onDispose { actions.stopAt(null) } }
 
@@ -114,6 +114,7 @@ internal fun TrimDialog(recording: Recording, playback: PlaybackUi, actions: Rec
                     range = range,
                     onRangeChange = { range = it },
                     peaks = peaks,
+                    finePeaks = finePeaks,
                     dot = if (opened) ({ playback.positionMs().toFloat() }) else null,
                     playing = previewing,
                     speed = playback.speed,
@@ -162,16 +163,30 @@ private fun preview(recording: Recording, playback: PlaybackUi, actions: Recorde
 private fun rememberPeaks(recording: Recording): State<FloatArray?> {
     val context = LocalContext.current
     return produceState(Waveforms.inMemory(recording), recording) {
-        if (value != null) return@produceState
-        value = withContext(Dispatchers.IO) {
-            try {
-                withTimeoutOrNull(PEAKS_TIMEOUT_MS) { Waveforms.load(context, recording) }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                null
-            }
-        }
+        if (value == null) value = readOrNull { Waveforms.load(context, recording) }
+    }
+}
+
+/**
+ * The waveform of [recording] [MAX_ZOOM] times finer, for a close look when zoomed in; read only [after] the usual
+ * one is there, so the window opens as quickly as ever, and kept only while it is open.
+ */
+@Composable
+private fun rememberFinePeaks(recording: Recording, after: Boolean): State<FloatArray?> {
+    val context = LocalContext.current
+    return produceState<FloatArray?>(null, recording, after) {
+        if (after) value = readOrNull { readPeaks(context, recording.uri, Waveforms.SLICES * MAX_ZOOM) }
+    }
+}
+
+/** What [read] reads, off the main thread; null if it fails or takes longer than [PEAKS_TIMEOUT_MS]. */
+private suspend fun readOrNull(read: suspend () -> FloatArray): FloatArray? = withContext(Dispatchers.IO) {
+    try {
+        withTimeoutOrNull(PEAKS_TIMEOUT_MS) { read() }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        null
     }
 }
 
