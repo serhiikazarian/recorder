@@ -82,9 +82,9 @@ fun barHeight(level: Float, scale: LevelScale = LevelScale.SPEECH): Float =
 class WaveShape(val heights: FloatArray, val heats: FloatArray)
 
 /**
- * The shape of [levels] (each from [levelOf] on [scale], oldest first). Each height is its level's ([barHeight]) leaning a
- * touch on its neighbours, so a word rises and falls as one; the room [barHeight] keeps at the top stays, so loud
- * talk is never a wall. The last few bars still change a little as later levels arrive.
+ * The shape of [levels] (each from [levelOf] on [scale], oldest first). Each height is its level's ([barHeight])
+ * leaning a touch on its neighbours, so a word rises and falls as one; the room [barHeight] keeps at the top stays,
+ * so loud talk is never a wall. The last few bars still change a little as later levels arrive.
  */
 fun waveShape(levels: FloatArray, scale: LevelScale = LevelScale.SPEECH): WaveShape {
     val heights = FloatArray(levels.size) { barHeight(levels[it], scale) }
