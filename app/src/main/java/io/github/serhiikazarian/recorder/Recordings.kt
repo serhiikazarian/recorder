@@ -12,6 +12,7 @@ import android.os.Environment
 import android.os.ParcelFileDescriptor
 import android.provider.MediaStore
 import android.util.Log
+import androidx.compose.runtime.Immutable
 import java.io.FileDescriptor
 import java.io.FileNotFoundException
 import java.io.OutputStream
@@ -34,6 +35,8 @@ import kotlinx.coroutines.flow.update
  */
 data class Saving(val recording: Recording, val progress: Float)
 
+/** Never changed once made: a list read afresh rebuilds only the rows whose recording differs, not every row. */
+@Immutable
 data class Recording(
     val id: Long,
     val uri: Uri,

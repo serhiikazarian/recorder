@@ -23,7 +23,6 @@ import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
-import kotlin.math.sqrt
 
 /** How much of the list's height stays empty above the title at the top of an upright list. */
 private const val TITLE_SPACE = 0.27f
@@ -34,14 +33,17 @@ private const val TITLE_SNAP = 0.5f
 /** How briskly the list finishes the title's move once the finger is off; it never bounces. */
 private const val TITLE_SETTLE_STIFFNESS = 1200f
 
-/** How long the list slides a whole screenful up to its top, like a thumb's flick easing off. */
-private const val SLIDE_MS = 600
+/** How long the list's slide up to its top takes before any way is counted: its push and its coming to rest. */
+private const val SLIDE_BASE_MS = 320
 
-/** How long the shortest slide there takes; ways in between take in between. */
-private const val SLIDE_MIN_MS = 280
+/**
+ * How much longer it takes for each row on the way. On [EaseSlide] it then passes, at its fastest, about 100
+ * rows a second, a hard fling's pace: under one new row to build a frame, which the list keeps up with.
+ */
+private const val SLIDE_ROW_MS = 22
 
-/** How long the longest slide takes, from far down the list: past a screenful it grows ever more slowly. */
-private const val SLIDE_MAX_MS = 1400
+/** How long the longest slide takes: from some 75 rows down. From further down it has to pass rows faster. */
+private const val SLIDE_MAX_MS = 2_000
 
 /**
  * Where a scroll that would stop [end] px down the list rests instead: the nearer end of the title's
@@ -83,7 +85,8 @@ internal class TitleSpace(val list: LazyListState, val height: Dp, val px: Int) 
      * first rows are then too. Rows out of view are guessed as tall as those in view, and every frame moves its
      * share of the way left as it reads now, so the guess comes true by the end without a jump. 2.56 faded out
      * from afar instead, to dodge `animateScrollToItem`'s pushes (2.47, "jumps or stutters"); Serj wants one
-     * slide, "no jarring fades" (2.58).
+     * slide, "no jarring fades" (2.58). A long way takes its time ([slideMs]) on a curve with a low top speed
+     * ([EaseSlide]): what stutters is building several rows in one frame (2.59).
      */
     suspend fun showTop(still: Boolean) {
         if (list.firstVisibleItemIndex == 0) return
@@ -91,8 +94,8 @@ internal class TitleSpace(val list: LazyListState, val height: Dp, val px: Int) 
         val row = list.layoutInfo.run { visibleItemsInfo.map { it.size }.average().toFloat() + mainAxisItemSpacing }
         list.scroll {
             var before = 1f
-            val ms = slideMs(wayUp(row), list.layoutInfo.viewportSize.height)
-            animate(1f, 0f, animationSpec = tween(ms, easing = EaseOutSoft)) { left, _ ->
+            val ms = slideMs(rows = wayUp(row) / row)
+            animate(1f, 0f, animationSpec = tween(ms, easing = EaseSlide)) { left, _ ->
                 scrollBy(-slideStep(wayUp(row), left, before))
                 before = left
                 // A guess too long carries it into the title's space: straight back to its edge, before a frame.
@@ -120,12 +123,9 @@ internal class TitleSpace(val list: LazyListState, val height: Dp, val px: Int) 
 internal fun slideStep(way: Float, left: Float, before: Float): Float =
     if (before <= 0f) 0f else way * (1f - left / before)
 
-/** How long the list slides [way] px up to its top on a screen [screen] px tall: longer for a longer way. */
-internal fun slideMs(way: Float, screen: Int): Int {
-    val screens = way / screen.coerceAtLeast(1)
-    val ms = if (screens > 1f) SLIDE_MS * sqrt(screens) else SLIDE_MIN_MS + (SLIDE_MS - SLIDE_MIN_MS) * max(screens, 0f)
-    return ms.roundToInt().coerceAtMost(SLIDE_MAX_MS)
-}
+/** How long the list slides up to its top past [rows] rows: the same time more for each row, up to the longest. */
+internal fun slideMs(rows: Float): Int =
+    (SLIDE_BASE_MS + SLIDE_ROW_MS * max(rows, 0f)).roundToInt().coerceAtMost(SLIDE_MAX_MS)
 
 /** The title's space for a list [width] by [height]: a part of an upright list's height, none of a wide one's. */
 @Composable

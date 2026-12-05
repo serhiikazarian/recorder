@@ -46,16 +46,19 @@ class TitleSpaceTest {
         assertEquals(0f, slideStep(way = 500f, left = 0f, before = 0f))
     }
 
+    /** Each row on the way adds the same time, so however long the way the rows pass no faster (2.59). */
     @Test
-    fun aLongerSlideTakesLongerUpToTheLongest() {
-        val screen = 3_000
-        val short = slideMs(way = 300f, screen)
-        val one = slideMs(way = 3_000f, screen)
-        assertTrue(short < slideMs(way = 1_500f, screen))
-        assertTrue(slideMs(way = 1_500f, screen) < one)
-        assertTrue(one < slideMs(way = 9_000f, screen))
-        assertTrue(slideMs(way = 9_000f, screen) < slideMs(way = 30_000f, screen))
-        assertEquals(1_400, slideMs(way = 300_000f, screen))
-        assertEquals(slideMs(way = 0f, screen), slideMs(way = -50f, screen))
+    fun everyRowOnTheWayAddsTheSameTime() {
+        assertTrue(slideMs(rows = 2f) < slideMs(rows = 9f))
+        assertEquals(slideMs(rows = 30f) - slideMs(rows = 20f), slideMs(rows = 20f) - slideMs(rows = 10f))
+        assertEquals(slideMs(rows = 0f), slideMs(rows = -3f))
+    }
+
+    /** Only past the longest slide do rows have to pass faster: under 110 a second up to 100 rows down. */
+    @Test
+    fun theLongestSlideStillKeepsItsPaceForAHundredRows() {
+        assertEquals(2_000, slideMs(rows = 500f))
+        // EaseSlide's top speed is 2.18 times its average.
+        assertTrue(2.18f * 100f / (slideMs(rows = 100f) / 1000f) < 110f)
     }
 }
