@@ -33,10 +33,31 @@ class PlayRulesTest {
         assertFalse(PlayRules.playedToEnd(5_000, 0, repeats = false, previewing = false))
     }
 
+    /**
+     * 2.46: only a play to its own end put the speed back, so one chosen once played every recording after it
+     * (Serj on 2.45: "I turn on track and it unexpectedly goes 1.5").
+     */
     @Test
-    fun theSpeedGoesBackToNormalAfterAPlayUnlessLooped() {
-        assertEquals(1f, PlayRules.speedAfterEnd(2f, looped = false), 0f)
-        assertEquals(1.5f, PlayRules.speedAfterEnd(1.5f, looped = true), 0f)
+    fun aSpeedNeverOutlivesItsRecording() {
+        assertEquals("paused, then another played", 1f, PlayRules.speedOnTurn(1.5f, held = 7, next = 8), 0f)
+        assertEquals("put away, trimmed, recorded over", 1f, PlayRules.speedOnTurn(1.5f, held = 7, next = null), 0f)
+        assertEquals("Trim closed before a preview", 1f, PlayRules.speedOnTurn(1.5f, held = null, next = null), 0f)
+    }
+
+    /** The whole of Serj's case: 1.5× chosen on a looped recording, which never ends, then another one played. */
+    @Test
+    fun aLoopedRecordingsSpeedIsNotTheNextOnes() {
+        var speed = 1f
+        speed = PlayRules.speedOnTurn(speed, held = null, next = 7) // the looped one opens
+        repeat(2) { speed = nextSpeed(speed) } // two taps on the pill
+        assertEquals(1.5f, speed, 0f)
+        speed = PlayRules.speedOnTurn(speed, held = 7, next = 8) // paused; the overdub made over it is played
+        assertEquals(1f, speed, 0f)
+    }
+
+    @Test
+    fun aSpeedChosenInTrimBeforeItsFirstPreviewIsThePreviews() {
+        assertEquals(1.5f, PlayRules.speedOnTurn(1.5f, held = null, next = 7), 0f)
     }
 
     @Test

@@ -99,8 +99,9 @@ internal fun TrimDialog(recording: Recording, playback: PlaybackUi, actions: Rec
 
     val preview = { preview(recording, playback, actions, startMs, endMs) }
 
+    // However it closes, the player lets go: a speed chosen here is never the next recording's.
     val close = {
-        if (opened) actions.closePlayer()
+        actions.closePlayer()
         onDismiss()
     }
 
@@ -134,7 +135,7 @@ internal fun TrimDialog(recording: Recording, playback: PlaybackUi, actions: Rec
             TextButton(
                 onClick = {
                     actions.trim(recording, startMs, endMs)
-                    onDismiss()
+                    close()
                 },
                 enabled = changed,
             ) {

@@ -37,7 +37,7 @@ class Player(context: Context) {
     var looped by mutableStateOf(emptySet<Long>())
         private set
 
-    /** Playback speed, 1 = normal; kept for every recording until one plays to its end unlooped. */
+    /** Playback speed, 1 = normal: the held recording's alone, normal for the next ([PlayRules.speedOnTurn]). */
     var speed by mutableFloatStateOf(1f)
         private set
 
@@ -138,7 +138,7 @@ class Player(context: Context) {
         val player = media ?: return
         if (!prepared || !playing) return
         positionMs = player.currentPosition.toLong()
-        if (PlayRules.playedToEnd(positionMs, durationMs, loops(), previewing = stopAtMs != null)) finish()
+        if (PlayRules.playedToEnd(positionMs, durationMs, loops(), previewing = stopAtMs != null)) close()
     }
 
     fun pause() {
@@ -156,8 +156,10 @@ class Player(context: Context) {
         focus.release()
     }
 
+    /** Lets go of the recording, played to its end or put away: the row folds, and the speed is normal again. */
     fun close() {
         release()
+        speed = PlayRules.speedOnTurn(speed, held = currentId, next = null)
         currentId = null
         // stopAtMs stays: it belongs to the open Trim window, which clears it when it closes.
         positionMs = 0
@@ -215,6 +217,7 @@ class Player(context: Context) {
      */
     private fun open(recording: Recording) {
         release()
+        speed = PlayRules.speedOnTurn(speed, held = currentId, next = recording.id)
         currentId = recording.id
         durationMs = recording.durationMs
         positionMs = 0
@@ -234,7 +237,7 @@ class Player(context: Context) {
             play()
         }
         // Not called while looping.
-        player.setOnCompletionListener { finish() }
+        player.setOnCompletionListener { close() }
         player.setOnErrorListener { _, _, _ ->
             fail()
             true
@@ -249,15 +252,6 @@ class Player(context: Context) {
                 handler.post { if (media === player) fail() }
             }
         }
-    }
-
-    /**
-     * Played to its end: the row lets go of the recording, and the next play starts at normal speed; a looped one
-     * (ending only in a trim preview) keeps it.
-     */
-    private fun finish() {
-        speed = PlayRules.speedAfterEnd(speed, looped = currentId in looped)
-        close()
     }
 
     private fun fail() {

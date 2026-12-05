@@ -20,8 +20,14 @@ internal object PlayRules {
     fun playedToEnd(positionMs: Long, durationMs: Long, repeats: Boolean, previewing: Boolean): Boolean =
         durationMs > 0 && positionMs >= durationMs && !repeats && !previewing
 
-    /** The speed after a play ends: back to normal, unless the recording is looped. */
-    fun speedAfterEnd(speed: Float, looped: Boolean): Float = if (looped) speed else 1f
+    /**
+     * The speed as the player, holding [held] (null: nothing) at [speed], turns to [next] (null: lets go). A speed
+     * is chosen for one play of one recording and never outlives it. 2.15 put it back only after a play to its own
+     * end, so one chosen once and then paused, closed, looped or left in Trim played every recording after it
+     * (Serj on 2.45: "I turn on track and it unexpectedly goes 1.5"). Only a speed chosen with nothing held, in
+     * Trim before its first preview, is [next]'s.
+     */
+    fun speedOnTurn(speed: Float, held: Long?, next: Long?): Float = if (held == null && next != null) speed else 1f
 
     /** Where a seek to [ms] lands: within the recording once it is open; before that only its length is unsure. */
     fun seekTarget(ms: Long, prepared: Boolean, durationMs: Long): Long =

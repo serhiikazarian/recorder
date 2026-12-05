@@ -286,7 +286,11 @@ private fun LazyItemScope.ListedRecording(
                 onToggle(recording.id)
             },
             onRename = { onDialog(ListDialog.Rename(recording.id)) },
-            onTrim = { onDialog(ListDialog.Trim(recording.id)) },
+            onTrim = {
+                // Trim's play, speed and loop are this recording's alone: another one playing is put away first.
+                if (playback.id != recording.id) actions.closePlayer()
+                onDialog(ListDialog.Trim(recording.id))
+            },
             onDelete = { onDialog(ListDialog.Delete(setOf(recording.id))) },
         )
     }
