@@ -79,7 +79,8 @@ internal fun rememberBackingFill(overdub: (() -> Long)?, lengthMs: Long, loop: B
     LaunchedEffect(overdub != null, lengthMs, loop) {
         while (true) {
             val now = captured ?: break
-            withFrameMillis { // waits while the app is out of view
+            // Waits while the app is out of view.
+            withFrameMillis {
                 fill.level = backingShare(now(), lengthMs, loop)
                 fill.clockMs = it
             }
