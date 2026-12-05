@@ -14,6 +14,7 @@ import android.content.pm.ServiceInfo
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.drawable.Icon
+import android.media.AudioManager
 import android.media.MediaRecorder
 import android.media.MediaRecorder.AudioSource
 import android.net.Uri
@@ -62,7 +63,9 @@ class RecordingService : Service() {
     private var wavTake: WavTake? = null
     private var wakeLock: PowerManager.WakeLock? = null
     private var jobs: Job? = null
-    private var shutdownRegistered = false
+
+    /** The shutdown receiver and the call watch are registered: from [watch] until [finish]. */
+    private var watching = false
 
     /** Stopped recordings still being written out; the service stays until there are none (see [save]). */
     private var saving = 0
@@ -76,6 +79,9 @@ class RecordingService : Service() {
             finish(keep = true)
         }
     }
+
+    /** A call, by phone or over the internet, takes the microphone: the take pauses (see [pauseForCall]). */
+    private val callWatch = AudioManager.OnModeChangedListener { mode -> pauseForCall(mode) }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -163,8 +169,8 @@ class RecordingService : Service() {
 
     /**
      * Looks after a recording that has just started: keeps the CPU awake, closes the file properly if
-     * the phone powers off, feeds the on-screen waveform, stops before the disk fills up, and shows it
-     * in the notification and the widget.
+     * the phone powers off, pauses for a call, feeds the on-screen waveform, stops before the disk fills
+     * up, and shows it in the notification and the widget.
      */
     private fun watch() {
         holdCpu()
@@ -174,7 +180,8 @@ class RecordingService : Service() {
             IntentFilter(Intent.ACTION_SHUTDOWN),
             ContextCompat.RECEIVER_NOT_EXPORTED,
         )
-        shutdownRegistered = true
+        audio().addOnModeChangedListener(mainExecutor, callWatch)
+        watching = true
         jobs = scope.launch {
             launch { sampleLevels() }
             launch { watchStorage() }
@@ -320,6 +327,20 @@ class RecordingService : Service() {
         publish()
     }
 
+    /**
+     * The phone's sound [mode] changed. Once a call is under way (answered or made, by phone or over the internet)
+     * the take pauses, and stays paused after the call until resumed by hand. A ringing phone alone does not pause
+     * it: the call may go unanswered.
+     */
+    private fun pauseForCall(mode: Int) {
+        if (mode == AudioManager.MODE_NORMAL || mode == AudioManager.MODE_RINGTONE) return
+        if ((state.value as? RecState.Active)?.paused != false) return
+        pause()
+        if ((state.value as? RecState.Active)?.paused == true) Recorder.notify(this, R.string.paused_for_call)
+    }
+
+    private fun audio() = getSystemService(AudioManager::class.java)
+
     /** The backing stopped on its own: the recording pauses too, so the two stay in step. */
     private fun backingInterrupted() {
         pause()
@@ -359,9 +380,10 @@ class RecordingService : Service() {
         if (keep) save(active, stopped, tell) else Takes.discard(this, active.uri)
 
         mutableLevels.value = FloatArray(0)
-        if (shutdownRegistered) {
+        if (watching) {
             unregisterReceiver(shutdownReceiver)
-            shutdownRegistered = false
+            audio().removeOnModeChangedListener(callWatch)
+            watching = false
         }
         vibrate()
         letGo()

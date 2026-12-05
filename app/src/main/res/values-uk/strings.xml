@@ -84,6 +84,7 @@
     <string name="error_copy">Не вдалося скопіювати</string>
     <string name="error_play">Не вдалося відтворити цей запис</string>
     <string name="error_overdub">Не вдалося почати овердаб</string>
+    <string name="paused_for_call">Запис призупинено через дзвінок.</string>
     <string name="overdub_interrupted">Запис на паузі: фонова доріжка зупинилася</string>
 
     <string name="notification_channel">Запис</string>

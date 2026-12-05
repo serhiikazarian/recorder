@@ -81,6 +81,7 @@
     <string name="error_copy">Couldn’t copy</string>
     <string name="error_play">Couldn’t play this recording</string>
     <string name="error_overdub">Couldn’t start the overdub</string>
+    <string name="paused_for_call">Recording paused for a call.</string>
     <string name="overdub_interrupted">Recording paused: the backing track stopped</string>
 
     <string name="notification_channel">Recording</string>
