@@ -3,7 +3,6 @@ package io.github.serhiikazarian.recorder.ui
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -53,9 +52,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -67,8 +64,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.serhiikazarian.recorder.R
 import io.github.serhiikazarian.recorder.RecState
-import io.github.serhiikazarian.recorder.Updater
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.filterIsInstance
 
@@ -140,16 +135,6 @@ private val SwipeUpReach = 48.dp
 
 /** How fast the record button's glow narrows when recording starts. */
 private const val GLOW_MS = 300
-
-/** The pause before the welcome glow, on the first open after an update, so the screen is seen settled first. */
-private const val WELCOME_WAIT_MS = 300
-
-/** How long the welcome glow takes to rise, and then to fade: one soft pulse of about a second. */
-private const val WELCOME_RISE_MS = 350
-private const val WELCOME_FADE_MS = 700
-
-/** How far the welcome glow reaches from the button's centre, as a share of the button. */
-private const val WELCOME_REACH = 0.9f
 
 /**
  * Discard, record and pause. A row under the screen; [vertical] when the phone is turned,
@@ -345,11 +330,9 @@ fun ShutterButton(
     val swipe = rememberUpdatedState(onSwipeUp)
     val haptics = LocalHapticFeedback.current
     val ring = MaterialTheme.colorScheme.onSurface
-    val welcome = rememberWelcome(recording)
     Box(
         Modifier
             .size(size)
-            .then(if (welcome != null) Modifier.glow(size * WELCOME_REACH) { welcome.value } else Modifier)
             .graphicsLayer {
                 scaleX = swell()
                 scaleY = swell()
@@ -384,27 +367,6 @@ fun ShutterButton(
                 },
         )
     }
-}
-
-/**
- * On the first open after an update, with the button idle, one soft glow: it rises, then fades.
- * Null otherwise, under reduce motion and in previews; a welcome not shown waits for the next open.
- */
-@Composable
-private fun rememberWelcome(recording: Boolean): Animatable<Float, AnimationVector1D>? {
-    val context = LocalContext.current
-    val still = reduceMotion()
-    // A preview has no installed app to ask.
-    val preview = LocalInspectionMode.current
-    val due = remember { !still && !recording && !preview && Updater.justUpdated(context) }
-    if (!due) return null
-    val light = remember { Animatable(0f) }
-    LaunchedEffect(Unit) {
-        delay(WELCOME_WAIT_MS.toLong())
-        light.animateTo(1f, tween(WELCOME_RISE_MS, easing = EaseOutSoft))
-        light.animateTo(0f, tween(WELCOME_FADE_MS, easing = EaseInOutSoft))
-    }
-    return light
 }
 
 /**
