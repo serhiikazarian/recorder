@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Makes res/raw/done.ogg, the soft falling two-note sound played when a take is stopped and kept.
+"""Makes res/raw/done.ogg, the soft single note played when a take is stopped and kept.
 
 Change the numbers below and run `python3 tools/done-sound.py` (needs ffmpeg) to hear another version.
 How loud it plays on the phone is set in Sounds.kt (VOLUME); PEAK_DB sets it against the other sounds.
@@ -13,16 +13,16 @@ import wave
 from pathlib import Path
 
 RATE = 44100
-# The two notes, high then low (Hz), and when each starts (s): a falling fourth, C6 to G5, says "done".
-NOTES = [(1046.5, 0.0), (784.0, 0.075)]
-# How fast each note fades (s to fall to about a third); the second, last one rings a little longer.
-FADES = [0.035, 0.07]
+# The note (Hz) and when it starts (s): G5, the low end of 2.92's falling pair (Serj, 2.94: one note, not two).
+NOTES = [(784.0, 0.0)]
+# How fast it fades (s to fall to about a third).
+FADES = [0.07]
 # A touch of the octave above, for warmth without brightness.
 OCTAVE = 0.12
-# The soft start of each note (s), so it never clicks.
+# The soft start of the note (s), so it never clicks.
 ATTACK = 0.004
 # The whole sound's length (s); the last 20 ms fade to silence.
-LENGTH = 0.26
+LENGTH = 0.2
 # The loudest sample (dBFS): 2.5 dB under ding.ogg, since a held tone sounds louder than a tap.
 PEAK_DB = -25.0
 

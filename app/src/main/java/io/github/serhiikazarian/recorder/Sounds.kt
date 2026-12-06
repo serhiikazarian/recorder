@@ -55,7 +55,7 @@ class Sounds(context: Context) {
     /** A soft struck tine, a quarter second long (res/raw/ding.ogg: two near tones and a muffled tap). */
     private val ding = pool.load(context, R.raw.ding, 1)
 
-    /** Two soft falling notes, a quarter second long (res/raw/done.ogg, made by tools/done-sound.py). */
+    /** One soft note, a fifth of a second long (res/raw/done.ogg, made by tools/done-sound.py). */
     private val done = pool.load(context, R.raw.done, 1)
 
     /** A grain of tape noise, 40 ms long (res/raw/scrub.ogg, made from band-passed pink noise). */

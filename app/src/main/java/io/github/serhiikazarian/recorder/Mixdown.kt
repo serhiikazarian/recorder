@@ -87,10 +87,9 @@ internal object Mixdown {
         val extractor = MediaExtractor()
         return try {
             extractor.setDataSource(context, backing, null)
-            val format = (0 until extractor.trackCount).map(extractor::getTrackFormat)
-                .firstOrNull { it.getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true }
-            format?.getInteger(MediaFormat.KEY_SAMPLE_RATE)?.takeIf { it == CD_RATE } ?: WavTake.RATE
-        } catch (e: IOException) {
+            val rate = extractor.selectAudioTrack().getInteger(MediaFormat.KEY_SAMPLE_RATE)
+            if (rate == CD_RATE) rate else WavTake.RATE
+        } catch (e: Exception) {
             WavTake.RATE
         } finally {
             extractor.release()
@@ -342,8 +341,7 @@ internal object Mixdown {
 
         override fun finish() {
             codec.queueInputBuffer(input(), 0, 0, timeUs(), MediaCodec.BUFFER_FLAG_END_OF_STREAM)
-            val until = SystemClock.elapsedRealtime() + ENCODER_STALL_MS
-            while (!drain(wait = true)) check(SystemClock.elapsedRealtime() < until) { "The encoder never finished" }
+            unlessStalled("The encoder never finished") { drain(wait = true).takeIf { it } }
             muxer.stop()
         }
 
@@ -351,13 +349,17 @@ internal object Mixdown {
          * A free input buffer. What the encoder made is handed on first: an encoder with nowhere to put its sound takes
          * nothing more, and a wait for room could run its full [DECODE_WAIT_US]. Throws should it stall.
          */
-        private fun input(): Int {
+        private fun input(): Int = unlessStalled("The encoder stopped taking sound") {
+            drain(wait = false)
+            codec.dequeueInputBuffer(DECODE_WAIT_US).takeIf { it >= 0 }
+        }
+
+        /** Tries [step] until it answers; throws [stalled] once the encoder has gone [ENCODER_STALL_MS] without. */
+        private inline fun <T : Any> unlessStalled(stalled: String, step: () -> T?): T {
             val until = SystemClock.elapsedRealtime() + ENCODER_STALL_MS
             while (true) {
-                drain(wait = false)
-                val index = codec.dequeueInputBuffer(DECODE_WAIT_US)
-                if (index >= 0) return index
-                check(SystemClock.elapsedRealtime() < until) { "The encoder stopped taking sound" }
+                step()?.let { return it }
+                check(SystemClock.elapsedRealtime() < until) { stalled }
             }
         }
 
