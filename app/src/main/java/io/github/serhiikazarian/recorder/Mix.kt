@@ -112,7 +112,8 @@ internal class BackingClock(anchors: List<Anchor>, private val voiceRate: Int, p
     private val anchors = listOf(TOGETHER) + anchors.sortedBy { it.from }
 
     fun at(frame: Long): Double {
-        val anchor = anchors.last { it.from <= frame }
+        // Before the voice's start (the speaker's copy looks a little back), as at its start.
+        val anchor = anchors.last { it.from <= frame.coerceAtLeast(0) }
         val at = anchor.backingUs * backingRate / 1e6 + (frame - anchor.frame).toDouble() * backingRate / voiceRate
         return if (voiceRate == backingRate) round(at) else at
     }

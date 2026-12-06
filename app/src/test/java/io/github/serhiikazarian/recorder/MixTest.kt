@@ -66,8 +66,8 @@ class MixTest {
             assertEquals(-y, softClip(-x))
             last = y
         }
-        assertTrue(mixSample(100f, 1f) <= Short.MAX_VALUE)
-        assertTrue(mixSample(-100f, 1f) >= -Short.MAX_VALUE)
+        assertEquals(Short.MAX_VALUE, mixSample(100f, 1f))
+        assertEquals(Short.MIN_VALUE, mixSample(-100f, 1f))
     }
 
     @Test
