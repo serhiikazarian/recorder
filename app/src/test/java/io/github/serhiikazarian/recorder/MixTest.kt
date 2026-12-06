@@ -2,7 +2,6 @@ package io.github.serhiikazarian.recorder
 
 import java.nio.ShortBuffer
 import kotlin.math.PI
-import kotlin.math.hypot
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
@@ -24,15 +23,12 @@ class MixTest {
     }
 
     @Test
-    fun everyOverdubIsAsLoudAsANormalTakeAtSerjsBalance() {
+    fun thePartComesOutAsANormalTakeAndTheBackingAtSerjsBalanceUnderIt() {
         for ((voice, backing) in listOf(0.05f to 0.3f, 0.01f to 0.05f)) {
             val (v, b) = gains(voice, backing)
+            assertEquals(NORMAL_TAKE, voice * v, 0.0001f)
             assertEquals(PART_OVER_BACKING, voice * v / (backing * b), 0.001f)
-            assertEquals(LOUDNESS, hypot(voice * v, backing * b), 0.0001f)
         }
-        // Nothing played, or no backing: the other alone at that loudness.
-        assertEquals(LOUDNESS, 0.3f * gains(0f, 0.3f).second, 0.0001f)
-        assertEquals(LOUDNESS, 0.05f * gains(0.05f, 0f).first, 0.0001f)
     }
 
     @Test

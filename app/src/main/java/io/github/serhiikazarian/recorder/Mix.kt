@@ -3,7 +3,6 @@ package io.github.serhiikazarian.recorder
 import java.nio.ShortBuffer
 import kotlin.math.abs
 import kotlin.math.floor
-import kotlin.math.hypot
 import kotlin.math.pow
 import kotlin.math.round
 import kotlin.math.roundToInt
@@ -15,17 +14,16 @@ import kotlin.math.tanh
  * An overdub's mix, kept apart from Android so tests can run it. The voice is recorded alone, on the clean path, and
  * the backing is mixed in afterwards from its file, under the very moment of the voice it was heard with ([Anchor]).
  * The backing stays as it was, sample for sample, only louder or quieter; what was played (a voice, a second guitar),
- * the speaker's copy taken out of it (Bleed.kt), sits over it at Serj's balance, the whole as loud as a normal take,
- * and only true overs are rounded off. Both gains are worked out from a share of the take ([balance]); [Mixdown] does
- * the files.
+ * the speaker's copy taken out of it (Bleed.kt), is brought to a normal take's loudness, the backing under it at
+ * Serj's balance, and only true overs are rounded off. Both gains are worked out from a share of the take
+ * ([balance]); [Mixdown] does the files.
  */
 
 /**
- * How loud every overdub comes out, on average, whatever its backing and however loud the part played over it: as loud
- * as a normal take, -14 dBFS, where the phone's own level leaves one (Serj, 2.82: "make it so overdubbed track has
- * normal overall loudness").
+ * Where the phone's own level leaves a normal take, on average, -14 dBFS: an overdub's part is brought there, as if it
+ * were one, and the whole follows from it (Serj, 2.83: "treat new recorded part as if it was normal track").
  */
-internal const val LOUDNESS = 0.2f
+internal const val NORMAL_TAKE = 0.2f
 
 /** What was played over the backing against the backing, on average: Serj's balance by ear (2.61-2.81). */
 internal const val PART_OVER_BACKING = 3.16f
@@ -57,15 +55,11 @@ private const val KNEE = 0.95f
 internal fun gainTo(level: Float, to: Float): Float = if (level * MAX_GAIN <= to) MAX_GAIN else to / level
 
 /**
- * The gains of the voice and the backing, on average as loud as [voice] and [backing]: the two at [PART_OVER_BACKING],
- * together at [LOUDNESS]. Either one alone ([voice] or [backing] 0) is brought there by itself.
+ * The gains of the voice and the backing, on average as loud as [voice] and [backing]: the voice to [NORMAL_TAKE],
+ * the backing [PART_OVER_BACKING] under that.
  */
-internal fun gains(voice: Float, backing: Float): Pair<Float, Float> {
-    if (backing <= 0f) return gainTo(voice, LOUDNESS) to 1f
-    if (voice <= 0f) return 1f to gainTo(backing, LOUDNESS)
-    val played = LOUDNESS / hypot(1f, PART_OVER_BACKING)
-    return gainTo(voice, played * PART_OVER_BACKING) to gainTo(backing, played)
-}
+internal fun gains(voice: Float, backing: Float): Pair<Float, Float> =
+    gainTo(voice, NORMAL_TAKE) to gainTo(backing, NORMAL_TAKE / PART_OVER_BACKING)
 
 /** [x] as it is up to [KNEE], then bent smoothly towards full scale, never past it. */
 internal fun softClip(x: Float): Float {
