@@ -45,7 +45,7 @@ class MainViewModel(private val app: Application) : AndroidViewModel(app) {
     private val deletes = Deletes()
 
     val player = Player(app)
-    private val sounds = Sounds(app)
+    private val sounds = (app as RecorderApp).sounds
 
     private var refreshJob: Job? = null
     private var preloadJob: Job? = null
@@ -370,7 +370,6 @@ class MainViewModel(private val app: Application) : AndroidViewModel(app) {
     override fun onCleared() {
         app.contentResolver.unregisterContentObserver(observer)
         player.close()
-        sounds.release()
     }
 
     private companion object {

@@ -24,8 +24,13 @@ internal val appScope = CoroutineScope(
 private val RETIRED_SETTINGS = listOf("playback", "markers")
 
 class RecorderApp : Application() {
+    /** The interface sounds, loaded at start so the screen and the recording service find them ready. */
+    lateinit var sounds: Sounds
+        private set
+
     override fun onCreate() {
         super.onCreate()
+        sounds = Sounds(this)
         saveRecordingOnCrash()
         val channels = listOf(
             RecordingService.CHANNEL_ID to R.string.notification_channel,

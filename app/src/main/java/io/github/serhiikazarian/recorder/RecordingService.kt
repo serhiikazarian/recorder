@@ -473,6 +473,8 @@ class RecordingService : Service() {
             watching = false
         }
         vibrate()
+        // The recorder has let go by now, so the sound stays off the take; an unexpected stop gets none.
+        if (keep && !tell) (application as RecorderApp).sounds.done()
         letGo()
     }
 

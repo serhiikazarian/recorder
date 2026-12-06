@@ -31,7 +31,7 @@ private const val SCRUB_QUIET_LEVEL = 0.35f
 /**
  * The app's few interface sounds: short, quiet, and kept in memory so they play at once.
  * They follow the phone's system volume and stay silent in silent or vibrate mode, and while
- * recording, so they never end up on a recording.
+ * recording, so they never end up on a recording. One set for the whole app ([RecorderApp.sounds]).
  */
 class Sounds(context: Context) {
 
@@ -55,6 +55,9 @@ class Sounds(context: Context) {
     /** A soft struck tine, a quarter second long (res/raw/ding.ogg: two near tones and a muffled tap). */
     private val ding = pool.load(context, R.raw.ding, 1)
 
+    /** Two soft falling notes, a quarter second long (res/raw/done.ogg, made by tools/done-sound.py). */
+    private val done = pool.load(context, R.raw.done, 1)
+
     /** A grain of tape noise, 40 ms long (res/raw/scrub.ogg, made from band-passed pink noise). */
     private val scrub = pool.load(context, R.raw.scrub, 1)
     private val grains = ScrubGrains()
@@ -64,6 +67,9 @@ class Sounds(context: Context) {
 
     /** Played as a recording gets a bookmark. */
     fun ding() = play(ding)
+
+    /** Played as a stopped take is kept, once the microphone has let go, so it never ends up on the take. */
+    fun done() = play(done)
 
     /** Played with each number of the 3, 2, 1 countdown; over well before recording starts. */
     fun click() = play(click)
@@ -85,8 +91,6 @@ class Sounds(context: Context) {
         if (Recorder.state.value is RecState.Active) return
         pool.play(sound, volume, volume, 1, 0, rate)
     }
-
-    fun release() = pool.release()
 }
 
 /**
