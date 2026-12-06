@@ -3,6 +3,7 @@ package io.github.serhiikazarian.recorder
 import java.nio.ShortBuffer
 import kotlin.math.abs
 import kotlin.math.floor
+import kotlin.math.hypot
 import kotlin.math.pow
 import kotlin.math.round
 import kotlin.math.roundToInt
@@ -20,8 +21,8 @@ import kotlin.math.tanh
  */
 
 /**
- * Where the phone's own level leaves a normal take, on average, -14 dBFS: an overdub's part is brought there, as if it
- * were one, and the whole follows from it (Serj, 2.83: "treat new recorded part as if it was normal track").
+ * Where the phone's own level leaves a normal take, on average, -14 dBFS: an overdub's part and backing together come
+ * out there, the part on top at Serj's balance (2.84: "sum of parts to have normal track's loudness").
  */
 internal const val NORMAL_TAKE = 0.2f
 
@@ -55,11 +56,13 @@ private const val KNEE = 0.95f
 internal fun gainTo(level: Float, to: Float): Float = if (level * MAX_GAIN <= to) MAX_GAIN else to / level
 
 /**
- * The gains of the voice and the backing, on average as loud as [voice] and [backing]: the voice to [NORMAL_TAKE],
- * the backing [PART_OVER_BACKING] under that.
+ * The gains of the voice and the backing, on average as loud as [voice] and [backing]: the backing [PART_OVER_BACKING]
+ * under the voice, the two together (as unrelated sounds add) at [NORMAL_TAKE].
  */
-internal fun gains(voice: Float, backing: Float): Pair<Float, Float> =
-    gainTo(voice, NORMAL_TAKE) to gainTo(backing, NORMAL_TAKE / PART_OVER_BACKING)
+internal fun gains(voice: Float, backing: Float): Pair<Float, Float> {
+    val part = NORMAL_TAKE / hypot(1f, 1f / PART_OVER_BACKING)
+    return gainTo(voice, part) to gainTo(backing, part / PART_OVER_BACKING)
+}
 
 /** [x] as it is up to [KNEE], then bent smoothly towards full scale, never past it. */
 internal fun softClip(x: Float): Float {
