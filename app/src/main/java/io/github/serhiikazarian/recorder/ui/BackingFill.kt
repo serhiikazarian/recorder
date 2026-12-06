@@ -40,7 +40,7 @@ private const val CALM_EDGE = 0.12f
 private const val SURFACE_STEP_PX = 3f
 
 /** A splash may come once in each such stretch, at an uneven moment within it. */
-private const val SPLASH_EVERY_MS = 1_700L
+private const val SPLASH_EVERY_MS = 3_400L
 
 /** How long a splash's drops are in the air. */
 private const val SPLASH_MS = 650L

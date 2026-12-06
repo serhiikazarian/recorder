@@ -85,7 +85,7 @@
     <string name="error_play">Не вдалося відтворити цей запис</string>
     <string name="error_overdub">Не вдалося почати овердаб</string>
     <string name="overdub_interrupted">Запис на паузі: фонова доріжка зупинилася</string>
-    <string name="mic_taken">Інший застосунок зайняв мікрофон: запис чує лише тишу, доки той його не відпустить</string>
+    <string name="mic_taken">Інший застосунок перехопив мікрофон</string>
 
     <string name="notification_channel">Запис</string>
     <string name="widget_description">Починайте й зупиняйте запис просто з головного екрана</string>

@@ -33,7 +33,7 @@ class BackingFillTest {
     fun splashesComeNowAndThenNotAlwaysAndLeapFromWithinTheDisc() {
         val frames = (0L until 60_000L step 16).map { splashAt(it) }
         val inAir = frames.count { it != null }.toFloat() / frames.size
-        assertTrue(inAir > 0.1f && inAir < 0.5f)
+        assertTrue(inAir > 0.05f && inAir < 0.5f)
         assertTrue(frames.filterNotNull().all { (across, hop) -> across in 0.3f..0.7f && hop in 0f..1f })
     }
 

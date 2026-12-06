@@ -82,7 +82,7 @@
     <string name="error_play">Couldn’t play this recording</string>
     <string name="error_overdub">Couldn’t start the overdub</string>
     <string name="overdub_interrupted">Recording paused: the backing track stopped</string>
-    <string name="mic_taken">Another app took the microphone: this recording hears only silence until it lets go</string>
+    <string name="mic_taken">Another app took over the microphone</string>
 
     <string name="notification_channel">Recording</string>
     <string name="widget_description">Start and stop a recording from the home screen</string>
