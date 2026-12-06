@@ -13,15 +13,17 @@ import kotlin.math.tanh
  * An overdub's mix, kept apart from Android so tests can run it. The voice is recorded alone, on the clean path, and
  * the backing is mixed in afterwards from its file, under the very moment of the voice it was heard with ([Anchor]).
  * The backing stays as it was, sample for sample; what was played (a voice, a second guitar), the speaker's copy
- * taken out of it (Bleed.kt), is raised to sit over it by average loudness; then the whole goes back to the backing's
- * own loudness, only true overs rounded off. All of it is worked out from a share of the take ([mixGains]);
- * [Mixdown] does the files.
+ * taken out of it (Bleed.kt), is raised to sit over it by average loudness, and only true overs are rounded off. The
+ * voice's gain is worked out from a share of the take ([balance]); [Mixdown] does the files.
  */
 
-/** The backing's average loudness against what was played over it: Serj's 0.8 (2.61), then 20% quieter (2.72). */
-private const val BACKING_SHARE = 0.64f
+/**
+ * The backing's average loudness against what was played over it: Serj's 0.8 (2.61), 20% quieter (2.72), then the
+ * backing back at its own loudness (+20%) and his part +30% (2.73): 0.64 × 1.2 / 1.3.
+ */
+private const val BACKING_SHARE = 0.59f
 
-/** Where a voice without a backing to follow is brought: -3 dBFS, as loud as the phone's own level leaves speech. */
+/** Where a voice whose backing could not be read is brought: -3 dBFS, as loud as the phone leaves speech. */
 private const val MIX_LEVEL = 0.71f
 
 /** Nothing is raised by more than this, 30 dB, so a take with nothing played never turns its hiss into a roar. */
@@ -71,13 +73,10 @@ internal fun gainTo(level: Float, to: Float): Float = if (level * MAX_GAIN <= to
 
 /**
  * The voice's gain, on average as loud as [voice]: up to where the backing, on average as loud as [backing], sits at
- * [BACKING_SHARE] of it. Silent, or no backing to follow, as it is (the mix's gain sees to that).
+ * [BACKING_SHARE] of it. Silent, or a silent backing, as it is.
  */
 internal fun voiceGain(voice: Float, backing: Float): Float =
     if (voice <= 0f || backing <= 0f) 1f else gainTo(voice, backing / BACKING_SHARE)
-
-/** The gain that brings the mix, at loud [mix], back to the backing's loudness [backing]; without one, to -3 dBFS. */
-internal fun mixGain(mix: Float, backing: Float): Float = gainTo(mix, if (backing > 0f) backing else MIX_LEVEL)
 
 /** [x] as it is up to [KNEE], then bent smoothly towards full scale, never past it. */
 internal fun softClip(x: Float): Float {
@@ -88,8 +87,8 @@ internal fun softClip(x: Float): Float {
 }
 
 /** A sample of the mix [x] at [gain], as 16 bits: rounded off near full scale ([softClip]), never clipped. */
-internal fun mixSample(x: Float, gain: Float): Short =
-    (softClip(x * gain) * 32768f).roundToInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
+internal fun mixSample(x: Float): Short =
+    (softClip(x) * 32768f).roundToInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
 
 /**
  * The voice's frame [frame] was heard as the backing played [backingUs]; this holds from the voice's frame [from] on,
@@ -194,29 +193,24 @@ internal class Mixer(
 }
 
 /**
- * The voice's gain and the whole mix's, from [chunks] spread over the take: the voice set over the backing by their
- * average loudness ([voiceGain]), then the mix brought back to the backing's loudness ([mixGain]).
+ * The voice's gain, from [chunks] spread over the take: set over the backing by their average loudness ([voiceGain]);
+ * without a backing, its loud parts brought to [MIX_LEVEL].
  */
-internal fun mixGains(
+internal fun balance(
     chunks: List<Chunk>,
     voiceChannels: Int,
     backing: Backing?,
     clock: BackingClock,
     bleeds: List<Bleed?>,
-): Pair<Float, Float> {
+): Float {
     val voice = Loudness()
+    val voiceAlone = Mixer(voiceChannels, backing, clock, 1f to 0f, bleeds)
+    for (chunk in chunks) voiceAlone.each(chunk) { voice.add(it) }
+    if (backing == null) return gainTo(voice.level(), MIX_LEVEL)
     val played = Loudness()
     val backingAlone = Mixer(voiceChannels, backing, clock, 0f to 1f)
-    val voiceAlone = Mixer(voiceChannels, backing, clock, 1f to 0f, bleeds)
-    for (chunk in chunks) {
-        voiceAlone.each(chunk) { voice.add(it) }
-        backingAlone.each(chunk) { played.add(it) }
-    }
-    val voiceGain = voiceGain(voice.rms(), played.rms())
-    val mixed = Loudness()
-    val mixer = Mixer(voiceChannels, backing, clock, voiceGain to 1f, bleeds)
-    for (chunk in chunks) mixer.each(chunk) { mixed.add(it) }
-    return voiceGain to mixGain(mixed.level(), played.level())
+    for (chunk in chunks) backingAlone.each(chunk) { played.add(it) }
+    return voiceGain(voice.rms(), played.rms())
 }
 
 /** At most [most] of these, spread evenly from the first. */

@@ -91,7 +91,7 @@ internal object Mixdown {
             val clock = BackingClock(note.anchors, layout.sampleRate, backing?.rate ?: layout.sampleRate)
             val sampled = sample(from, layout)
             val bleeds = backing?.let { fitBleeds(sampled.spread(FIT_STRETCHES), layout.channels, it, clock) }.orEmpty()
-            val (voiceGain, gain) = mixGains(sampled, layout.channels, backing, clock, bleeds)
+            val voiceGain = balance(sampled, layout.channels, backing, clock, bleeds)
             val mixer = Mixer(layout.channels, backing, clock, voiceGain to 1f, bleeds)
             val channels = mixer.channels
             val out = FloatArray(MIX_FRAMES * channels)
@@ -100,7 +100,7 @@ internal object Mixdown {
             sink.use {
                 chunks(from, layout, every = 1) { chunk ->
                     mixer.mix(chunk, out)
-                    for (i in 0 until chunk.frames * channels) samples[i] = mixSample(out[i], gain)
+                    for (i in 0 until chunk.frames * channels) samples[i] = mixSample(out[i])
                     it.write(samples, chunk.frames * channels)
                 }
                 it.finish()

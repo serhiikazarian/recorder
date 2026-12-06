@@ -33,8 +33,8 @@ class MixTest {
     }
 
     @Test
-    fun theBackingEndsUpAFifthUnderSerjsFourFifths() {
-        assertEquals(0.64f, 0.9f / (0.05f * voiceGain(0.05f, 0.9f)), 0.0001f)
+    fun theBackingSitsAtSerjsBalance() {
+        assertEquals(0.59f, 0.9f / (0.05f * voiceGain(0.05f, 0.9f)), 0.0001f)
         // Nothing played: the voice stays as it was.
         assertEquals(1f, voiceGain(0f, 0.9f))
     }
@@ -54,21 +54,14 @@ class MixTest {
             Chunk(c.toLong() * frames, frames, ShortBuffer.wrap(voice))
         }
         val clock = BackingClock(emptyList(), 48_000, 48_000)
-        val (voiceGain, _) = mixGains(chunks, 1, backing, clock, listOf(Bleed(0, floatArrayOf(0.3f))))
-        assertEquals(0.5f / 0.64f / 0.1f * sqrt(2f), voiceGain, 0.2f)
-    }
-
-    @Test
-    fun theMixGoesBackToTheBackingsOwnLoudness() {
-        assertEquals(1f, mixGain(0.6f, 0.6f), 0.0001f)
-        assertTrue(mixGain(1.2f, 0.6f) < 1f)
-        assertEquals(0.71f / 0.2f, mixGain(0.2f, 0f), 0.001f)
+        val voiceGain = balance(chunks, 1, backing, clock, listOf(Bleed(0, floatArrayOf(0.3f))))
+        assertEquals(0.5f / 0.59f / 0.1f * sqrt(2f), voiceGain, 0.2f)
     }
 
     @Test
     fun theOriginalPassesSampleForSample() {
         for (sample in listOf(-30_000, -1, 0, 1, 12_345, 31_000)) {
-            assertEquals(sample.toShort(), mixSample(sample / 32768f, 1f))
+            assertEquals(sample.toShort(), mixSample(sample / 32768f))
         }
     }
 
@@ -83,8 +76,8 @@ class MixTest {
             assertEquals(-y, softClip(-x))
             last = y
         }
-        assertEquals(Short.MAX_VALUE, mixSample(100f, 1f))
-        assertEquals(Short.MIN_VALUE, mixSample(-100f, 1f))
+        assertEquals(Short.MAX_VALUE, mixSample(100f))
+        assertEquals(Short.MIN_VALUE, mixSample(-100f))
     }
 
     @Test
