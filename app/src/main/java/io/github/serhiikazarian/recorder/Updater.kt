@@ -2,6 +2,7 @@ package io.github.serhiikazarian.recorder
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
@@ -31,14 +32,32 @@ object Updater {
     private const val LATEST = "https://api.github.com/repos/serhiikazarian/recorder/releases/latest"
     private const val TIMEOUT_MS = 15_000
 
-    fun installedVersion(context: Context): String {
+    /** The install time of the update whose first open was already welcomed. */
+    private const val KEY_WELCOMED = "welcomed_update"
+
+    fun installedVersion(context: Context): String = installed(context).versionName ?: "0"
+
+    /**
+     * True once after each update, read on the first open after it; never after a fresh install. An update is
+     * told by its install time, so one installed again by hand counts too.
+     */
+    fun justUpdated(context: Context): Boolean {
+        val info = installed(context)
+        val prefs = Recordings.prefs(context)
+        if (info.lastUpdateTime == info.firstInstallTime || prefs.getLong(KEY_WELCOMED, 0) == info.lastUpdateTime) {
+            return false
+        }
+        prefs.edit().putLong(KEY_WELCOMED, info.lastUpdateTime).apply()
+        return true
+    }
+
+    private fun installed(context: Context): PackageInfo {
         val manager = context.packageManager
-        val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             manager.getPackageInfo(context.packageName, PackageManager.PackageInfoFlags.of(0))
         } else {
             manager.getPackageInfo(context.packageName, 0)
         }
-        return info.versionName ?: "0"
     }
 
     /**

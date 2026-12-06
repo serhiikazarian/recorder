@@ -45,6 +45,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.serhiikazarian.recorder.R
 
@@ -204,12 +205,17 @@ internal fun MenuItem(label: Int, icon: Int, checked: Boolean? = null, lit: Bool
     )
 }
 
-/** A soft red light behind an icon, fading out around it: music mode's look, in the menu and on its note. */
-internal fun Modifier.glow(): Modifier = drawBehind {
-    val reach = GlowReach.toPx()
+/**
+ * A soft red light behind an icon, fading out around it: music mode's look, in the menu and on its note, and the
+ * record button's welcome after an update, as strong as [strength] (0..1, read while drawing).
+ */
+internal fun Modifier.glow(reach: Dp = GlowReach, strength: () -> Float = { 1f }): Modifier = drawBehind {
+    val light = strength()
+    if (light <= 0f) return@drawBehind
+    val radius = reach.toPx()
     drawCircle(
-        Brush.radialGradient(listOf(RecordRed.copy(alpha = GLOW_ALPHA), Color.Transparent), center, reach),
-        reach,
+        Brush.radialGradient(listOf(RecordRed.copy(alpha = GLOW_ALPHA * light), Color.Transparent), center, radius),
+        radius,
     )
 }
 
