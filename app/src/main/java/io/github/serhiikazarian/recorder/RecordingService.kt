@@ -148,13 +148,18 @@ class RecordingService : Service() {
         try {
             val music = AudioInput.music(this)
             val wavFile = AudioInput.wav(this)
-            // An overdub records the voice alone, on the clean path, and mixes its backing in on Stop (Mixdown);
-            // into the file the WAV switch asks for. Should the phone refuse, it records as any take does.
-            // Opened before the file, which is named for what it holds.
+            // An overdub records the voice alone, on the clean path, and mixes its backing in on Stop (Mixdown); a
+            // Music mode take is recorded the same way and raised on Stop; into the file the WAV switch asks for.
+            // Should the phone refuse, it records as any take does. Opened before the file, named for what it holds.
             val rate = overdub?.let { Mixdown.voiceRate(this, it.uri) } ?: WavTake.RATE
-            val wav = if (wavFile || overdub != null) openWav(music || overdub != null, tell = wavFile, rate) else null
+            val mixed = music || overdub != null
+            val wav = if (wavFile || mixed) openWav(mixed, tell = wavFile, rate) else null
             wavTake = wav
-            val mix = overdub?.takeIf { wav != null }?.let { MixNote(it.uri.toString(), it.loop, wavFile) }
+            val mix = when {
+                wav == null || !mixed -> null
+                overdub != null -> MixNote(overdub.uri.toString(), overdub.loop, wavFile)
+                else -> MixNote.music(wavFile)
+            }
             val clean = music || mix != null
             val (uri, name) = Recordings.create(this, wav = wavFile && wav != null)
             created = uri
@@ -162,8 +167,8 @@ class RecordingService : Service() {
             // Without that note on disk, a file cut off now could never be found again: do not record.
             check(Takes.rememberInProgress(this, uri)) { "Could not note the new recording" }
             // Without its note, the voice could not be told from a WAV take: do not record.
-            mix?.let { note ->
-                Mixdown.begin(this, uri, note)
+            mix?.let { Mixdown.begin(this, uri, it) }
+            mix?.takeUnless { it.alone }?.let { note ->
                 watchVolume(uri)
                 // The backing is decoded while the take records, so Stop finds it ready.
                 appScope.launch { Mixdown.prepare(applicationContext, uri, note) }

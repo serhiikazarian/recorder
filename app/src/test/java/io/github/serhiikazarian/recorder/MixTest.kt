@@ -24,6 +24,15 @@ class MixTest {
     }
 
     @Test
+    fun aMusicTakeIsRaisedEvenlyToJustUnderTheTopButNeverLowered() {
+        assertEquals(0.89f, 0.1f * raise(0.1f), 0.0001f)
+        assertEquals(1f, raise(1f), 0.0001f)
+        assertEquals(31.6f, raise(0f), 0.0001f)
+        // Its loudest moment stays clear of the soft ceiling: nothing of it is rounded off.
+        assertEquals((0.89f * 32768).roundToInt().toShort(), mixSample(0.2f * raise(0.2f)))
+    }
+
+    @Test
     fun partAndBackingTogetherComeOutAsANormalTakeAtSerjsBalance() {
         for ((voice, backing) in listOf(0.05f to 0.3f, 0.01f to 0.05f)) {
             val (v, b) = gains(voice, backing)
@@ -139,6 +148,9 @@ class MixTest {
         val withVolume = note.head() + MixNote.volumeLine(volume) + MixNote.anchorLine(anchor)
         assertEquals(note.copy(anchors = listOf(anchor), volumes = listOf(volume)), MixNote.decode(withVolume))
         assertNull(MixNote.decode("content://x\ntrue"))
+        val music = MixNote.music(wav = true)
+        assertEquals(music, MixNote.decode(music.head()))
+        assertTrue(music.alone && !note.alone)
     }
 
     @Test

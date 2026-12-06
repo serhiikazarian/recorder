@@ -20,6 +20,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.ShortBuffer
 import java.nio.channels.FileChannel
+import kotlin.math.abs
 
 /** Frames mixed at a time. */
 private const val MIX_FRAMES = 4_096
@@ -44,7 +45,8 @@ private const val ENCODER_STALL_MS = 10_000L
 
 /**
  * Writes an overdub out (see Mix.kt): its voice, a WAV raw take recorded on the clean path, and its backing, decoded
- * from the recording it played, mixed in step, each at its loudness, then the whole at its own.
+ * from the recording it played, mixed in step, each at its loudness, then the whole at its own. A Music mode take,
+ * recorded the same way, is only raised ([raise]).
  */
 internal object Mixdown {
     private const val TAG = "Mixdown"
@@ -109,38 +111,72 @@ internal object Mixdown {
 
     /**
      * Writes the overdub [uri] into [target], a WAV or an .m4a as [note] says: the WAV raw take [voice] and the
-     * note's backing ([prepare]). A backing that cannot be read leaves the voice alone. How long it is, in ms. Throws
-     * when it could not; the voice is untouched. Blocking.
+     * note's backing ([prepare]); a Music mode take's voice alone, raised ([raise]). A backing that cannot be read
+     * leaves the voice alone. How long it is, in ms. Throws when it could not; the voice is untouched. Blocking.
      */
     fun write(context: Context, uri: Uri, voice: File, note: MixNote, target: FileDescriptor): Long =
         FileInputStream(voice).channel.use { from ->
             val layout = checkNotNull(readWavLayout(from)) { "No sound in $voice" }
             check(layout.frames > 0) { "No sound in $voice" }
-            val backing = try {
-                map(prepare(context, uri, note), note.loop)
-            } catch (e: Exception) {
-                Log.w(TAG, "Could not read the backing ${note.backing}; the voice goes alone", e)
-                null
-            }
-            val clock = BackingClock(note.anchors, layout.sampleRate, backing?.rate ?: layout.sampleRate, note.volumes)
-            val sampled = sample(from, layout)
-            val bleeds = backing?.let { fitBleeds(sampled.spread(FIT_STRETCHES), layout.channels, it, clock) }.orEmpty()
-            val gains = balance(sampled, layout.channels, backing, clock, bleeds)
-            val mixer = Mixer(layout.channels, backing, clock, gains, bleeds)
-            val channels = mixer.channels
-            val out = FloatArray(MIX_FRAMES * channels)
-            val samples = ShortArray(MIX_FRAMES * channels)
-            val sink = if (note.wav) WavSink(target, layout, channels) else AacSink(target, layout.sampleRate, channels)
-            sink.use {
-                chunks(from, layout, every = 1) { chunk ->
-                    mixer.mix(chunk, out)
-                    for (i in 0 until chunk.frames * channels) samples[i] = mixSample(out[i])
-                    it.write(samples, chunk.frames * channels)
+            if (note.alone) {
+                val gain = raise(peak(from, layout))
+                pour(from, layout, note, target, layout.channels) { chunk, out ->
+                    for (i in 0 until chunk.frames * layout.channels) out[i] = chunk.samples.get(i) / 32768f * gain
                 }
-                it.finish()
+            } else {
+                val mixer = mixer(context, uri, note, from, layout)
+                pour(from, layout, note, target, mixer.channels, mixer::mix)
             }
             layout.durationMs
         }
+
+    /** The overdub [uri]'s mixer: its backing, in step with the voice, each at its loudness ([balance]). */
+    private fun mixer(context: Context, uri: Uri, note: MixNote, from: FileChannel, layout: WavLayout): Mixer {
+        val backing = try {
+            map(prepare(context, uri, note), note.loop)
+        } catch (e: Exception) {
+            Log.w(TAG, "Could not read the backing ${note.backing}; the voice goes alone", e)
+            null
+        }
+        val clock = BackingClock(note.anchors, layout.sampleRate, backing?.rate ?: layout.sampleRate, note.volumes)
+        val sampled = sample(from, layout)
+        val bleeds = backing?.let { fitBleeds(sampled.spread(FIT_STRETCHES), layout.channels, it, clock) }.orEmpty()
+        return Mixer(layout.channels, backing, clock, balance(sampled, layout.channels, backing, clock, bleeds), bleeds)
+    }
+
+    /**
+     * Writes the voice into [target], a WAV or an .m4a as [note] says, in [channels], a chunk at a time as [mix] makes
+     * it (-1..1), in one pass.
+     */
+    private inline fun pour(
+        from: FileChannel,
+        layout: WavLayout,
+        note: MixNote,
+        target: FileDescriptor,
+        channels: Int,
+        mix: (Chunk, FloatArray) -> Unit,
+    ) {
+        val out = FloatArray(MIX_FRAMES * channels)
+        val samples = ShortArray(MIX_FRAMES * channels)
+        val sink = if (note.wav) WavSink(target, layout, channels) else AacSink(target, layout.sampleRate, channels)
+        sink.use {
+            chunks(from, layout, every = 1) { chunk ->
+                mix(chunk, out)
+                for (i in 0 until chunk.frames * channels) samples[i] = mixSample(out[i])
+                it.write(samples, chunk.frames * channels)
+            }
+            it.finish()
+        }
+    }
+
+    /** The voice's loudest sample, 0..1: read whole, so not one peak is missed. */
+    private fun peak(from: FileChannel, layout: WavLayout): Float {
+        var peak = 0
+        chunks(from, layout, every = 1) { chunk ->
+            while (chunk.samples.hasRemaining()) peak = maxOf(peak, abs(chunk.samples.get().toInt()))
+        }
+        return peak / 32768f
+    }
 
     /** Up to [SAMPLED_CHUNKS] chunks of the voice, spread over it, kept: all the mix is worked out from. */
     private fun sample(voice: FileChannel, layout: WavLayout): List<Chunk> {

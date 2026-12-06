@@ -52,6 +52,9 @@ private const val HUSH_FADE = 0.02f
  */
 private const val KNEE = 0.95f
 
+/** A Music mode take's loudest moment is raised to this, -1 dBFS: under [KNEE], so none of it is rounded off. */
+private const val MUSIC_PEAK = 0.89f
+
 /** The gain that brings [level] to [to], never more than [MAX_GAIN]. */
 internal fun gainTo(level: Float, to: Float): Float = if (level * MAX_GAIN <= to) MAX_GAIN else to / level
 
@@ -63,6 +66,12 @@ internal fun gains(voice: Float, backing: Float): Pair<Float, Float> {
     val part = NORMAL_TAKE / hypot(1f, 1f / PART_OVER_BACKING)
     return gainTo(voice, part) to gainTo(backing, part / PART_OVER_BACKING)
 }
+
+/**
+ * The one gain a Music mode take is raised by, from its loudest sample [peak] (0..1): its loudest moment to
+ * [MUSIC_PEAK], all else by the same, so nothing is squashed. Never lowered; at most [MAX_GAIN].
+ */
+internal fun raise(peak: Float): Float = gainTo(peak, MUSIC_PEAK).coerceAtLeast(1f)
 
 /** [x] as it is up to [KNEE], then bent smoothly towards full scale, never past it. */
 internal fun softClip(x: Float): Float {
@@ -245,7 +254,7 @@ private fun Mixer.rms(chunks: List<Chunk>): Float {
 /**
  * What an overdub's mix needs, noted beside its voice ([Takes.mixFile]) from the start, so a take cut off by a kill is
  * mixed too: the [backing] recording, whether it [loop]s, whether the result is a [wav], and the [anchors] and
- * speaker [volumes] as they come.
+ * speaker [volumes] as they come. A Music mode take has one too, with no backing: it is raised alone ([raise]).
  */
 internal data class MixNote(
     val backing: String,
@@ -254,10 +263,16 @@ internal data class MixNote(
     val anchors: List<Anchor> = emptyList(),
     val volumes: List<Volume> = emptyList(),
 ) {
+    /** A Music mode take's: nothing to mix in, only raised ([raise]). */
+    val alone get() = backing.isEmpty()
+
     /** The note's first lines; each anchor and volume follows on a line of its own ([anchorLine], [volumeLine]). */
     fun head() = "$backing\n$loop\n$wav\n"
 
     companion object {
+        /** A Music mode take's note, into a [wav] or an .m4a: no backing ([alone]). */
+        fun music(wav: Boolean) = MixNote("", loop = false, wav)
+
         fun anchorLine(anchor: Anchor) = "${anchor.from} ${anchor.frame} ${anchor.backingUs}\n"
 
         fun volumeLine(volume: Volume) = "v ${volume.from} ${volume.db}\n"

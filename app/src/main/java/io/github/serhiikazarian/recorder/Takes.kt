@@ -43,7 +43,7 @@ object Takes {
     /** A raw take is AAC frames with a header each (ADTS). */
     private const val RAW_EXTENSION = ".aac"
 
-    /** An overdub's note ([MixNote]), and its backing while decoded for the mix ([Mixdown]). */
+    /** An overdub's or a Music mode take's note ([MixNote]), and an overdub's backing while decoded ([Mixdown]). */
     private const val MIX_EXTENSION = ".mix"
     private const val BACKING_EXTENSION = ".backing"
 
@@ -229,7 +229,7 @@ object Takes {
     fun wavFile(context: Context, uri: Uri): File =
         File(takesDir(context), uri.lastPathSegment + Recordings.WAV_EXTENSION)
 
-    /** An overdub's note, beside its voice ([MixNote]). Named as [rawFile]. */
+    /** An overdub's or a Music mode take's note, beside its voice ([MixNote]). Named as [rawFile]. */
     fun mixFile(context: Context, uri: Uri): File = File(takesDir(context), uri.lastPathSegment + MIX_EXTENSION)
 
     /**
