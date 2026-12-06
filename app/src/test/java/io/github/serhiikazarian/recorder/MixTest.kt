@@ -1,7 +1,11 @@
 package io.github.serhiikazarian.recorder
 
 import java.nio.ShortBuffer
+import kotlin.math.PI
+import kotlin.math.roundToInt
+import kotlin.math.sin
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -30,15 +34,35 @@ class MixTest {
 
     @Test
     fun theBackingEndsUpAtFourFifthsOfTheVoice() {
-        // A quiet clean voice under a loud backing, no speaker in it.
-        assertEquals(0.8f, 0.9f / (0.05f * voiceGain(0.05f, 0.9f, 0f)), 0.0001f)
+        assertEquals(0.8f, 0.9f / (0.05f * voiceGain(0.05f, 0.9f)), 0.0001f)
+        // Nothing sung: the voice stays as it was.
+        assertEquals(1f, voiceGain(0f, 0.9f))
     }
 
     @Test
-    fun theSpeakersCopyIsNeverRaisedNearTheBacking() {
-        // Nothing sung: what is left is the speaker's copy, as loud as the voice track itself.
-        val gain = voiceGain(0.05f, 0.9f, 0.05f)
-        assertEquals(0.25f, 0.05f * gain / 0.9f, 0.0001f)
+    fun onlySingingCountsNeverHissOrTheSpeakersLeftover() {
+        assertTrue(sung(1e-3, 1e-3))
+        assertFalse(sung(1e-6, 0.0))
+        assertFalse(sung(1e-3, 2e-2))
+    }
+
+    @Test
+    fun aVoiceSungOverTheSpeakersCopyIsRaisedToItsBalance() {
+        // A backing at 0.5 heard on the speaker at 0.3; a voice at 0.1 sung over the first chunk, the second empty.
+        val frames = 4_096
+        val tone = { n: Int, hz: Double -> sin(2 * PI * hz * n / 48_000) }
+        val played = ShortArray(2 * frames) { (16_384 * tone(it, 440.0)).toInt().toShort() }
+        val backing = Backing(ShortBuffer.wrap(played), 1, 48_000, 2L * frames, loop = false)
+        val chunks = List(2) { c ->
+            val voice = ShortArray(frames) {
+                val n = c * frames + it
+                (0.3 * played[n] + if (c == 0) 3_277 * tone(n, 1_250.0) else 0.0).roundToInt().toShort()
+            }
+            Chunk(c.toLong() * frames, frames, ShortBuffer.wrap(voice))
+        }
+        val clock = BackingClock(emptyList(), 48_000, 48_000)
+        val (voiceGain, _) = mixGains(chunks, 1, backing, clock, listOf(Bleed(0, floatArrayOf(0.3f))))
+        assertEquals(0.5f / 0.8f / 0.1f, voiceGain, 0.15f)
     }
 
     @Test
@@ -121,7 +145,7 @@ class MixTest {
         val mixer = Mixer(1, backing, BackingClock(emptyList(), 48_000, 48_000), 1f to 1f)
         assertEquals(2, mixer.channels)
         val out = FloatArray(2)
-        mixer.mix(ShortBuffer.wrap(shortArrayOf(16_384)), 0, 1, out)
+        mixer.mix(Chunk(0, 1, ShortBuffer.wrap(shortArrayOf(16_384))), out)
         assertEquals(0.75f, out[0], 0.0001f)
         assertEquals(0.25f, out[1], 0.0001f)
     }

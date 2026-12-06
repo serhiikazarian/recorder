@@ -28,11 +28,11 @@ private const val MIN_LIKENESS = 0.05
 /** Keeps the working out steady where the backing has little in some pitches. */
 private const val RIDGE = 1e-3
 
-/**
- * The speaker's copy in one channel of the voice: [taps] frames of the backing from [start] frames on, added up; how
- * loud it was in the voice ([level], as [Loudness] reads).
- */
-internal class Bleed(private val start: Int, private val taps: FloatArray, val level: Float = 0f) {
+/** At most how many stretches the copy's lag is looked for in: the costliest step, and a few find it. */
+private const val LAG_STRETCHES = 4
+
+/** The speaker's copy in one channel of the voice: [taps] frames of the backing from [start] frames on, added up. */
+internal class Bleed(private val start: Int, private val taps: FloatArray) {
     /** The copy under frame [f] of a stretch of voice whose backing, [BLEED_MARGIN] longer each end, is [reference]. */
     fun at(reference: FloatArray, f: Int): Float {
         val base = f + BLEED_MARGIN + start
@@ -50,7 +50,7 @@ internal class Stretch(val voice: FloatArray, val reference: FloatArray)
  * how the backing around there adds up to the voice, by least squares. Null when there is no copy to speak of.
  */
 internal fun fitBleed(stretches: List<Stretch>): Bleed? {
-    val start = strongestLag(stretches)?.let { it - TAPS_BEFORE } ?: return null
+    val start = strongestLag(stretches.spread(LAG_STRETCHES))?.let { it - TAPS_BEFORE } ?: return null
     val auto = DoubleArray(BLEED_TAPS)
     val cross = DoubleArray(BLEED_TAPS)
     for (s in stretches) {
@@ -63,11 +63,7 @@ internal fun fitBleed(stretches: List<Stretch>): Bleed? {
             }
         }
     }
-    val taps = solve(BLEED_TAPS, { i, j -> auto[abs(i - j)] * (if (i == j) 1 + RIDGE else 1.0) }, cross)
-    val loudness = Loudness()
-    val bleed = Bleed(start, taps)
-    for (s in stretches) for (n in s.voice.indices) loudness.add(bleed.at(s.reference, n))
-    return Bleed(start, taps, loudness.level())
+    return Bleed(start, solve(BLEED_TAPS, { i, j -> auto[abs(i - j)] * (if (i == j) 1 + RIDGE else 1.0) }, cross))
 }
 
 /** The lag, in frames, at which the voice is most like the backing; null when it is hardly like it at all. */
