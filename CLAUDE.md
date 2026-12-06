@@ -19,6 +19,12 @@ Plain voice recorder for Android (OnePlus 15, ColorOS 17). Kotlin + Compose, mod
 - Screen pictures draw composables with no phone: anything that asks the phone (package info) sits behind `LocalInspectionMode`.
 - Fragile timing and gesture rules live in small pure classes with unit tests (`PlayRules`, `SeekGlide`, `TrimView`, `waveShape`, `notePose`, ...). Unit tests are pure logic only, no Android or Compose.
 
+## Map (only where a file's name doesn't say it)
+- Saving: `Takes` (raw take, `finishRecording`, journal), `Recovery` (pure crash rules, `settle`), `Trims`, `Recordings` (MediaStore; bookmark = `IS_FAVORITE`).
+- Sound: `AudioInput` (mic, Music mode, WAV switch), `TakeWays` (fallback order), `WavTake`, `Mixdown` (decode, mix, write, `raise`), `Mix` (levels, `MixNote`), `Bleed` (speaker copy), `BackingTrack`.
+- Playback: `Player` + `PlayRules`; `PlaySession` (lock screen, headphones). App: `RecorderApp` (startup, long jobs), `MainViewModel` (screen state).
+- `ui/`: `Controls` (record button), `Library` (list, dialogs), `RecordingCard` + `PlaybackRow`, `Arrival` (new card's drop), `TitleSpace` (list top), `Trim*`, `Menu`, `Motion` (easing, `reduceMotion`).
+
 ## Check and ship
 - No Android SDK or ktlint here: CI is the only build. Every push runs `check.yml`: function length (under 68 lines, `tools/long-functions.py`), unit tests, lint, debug build, ktlint (`android_studio`: imports in lexicographic order, 120 columns, a blank line around a local `fun`), screen pictures. Check those by eye before pushing.
 - Push straight to `main`: no pull requests, no force-push. Check `git log HEAD..origin/main` first; several threads ship in parallel.
