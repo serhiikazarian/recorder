@@ -12,9 +12,10 @@ import kotlin.math.tanh
 /*
  * An overdub's mix, kept apart from Android so tests can run it. The voice is recorded alone, on the clean path, and
  * the backing is mixed in afterwards from its file, under the very moment of the voice it was heard with ([Anchor]).
- * The backing stays as it was, sample for sample, only a touch quieter ([BACKING_GAIN]); what was played (a voice, a second guitar), the speaker's copy
- * taken out of it (Bleed.kt), is raised to sit over it by average loudness, and only true overs are rounded off. The
- * voice's gain is worked out from a share of the take ([balance]); [Mixdown] does the files.
+ * The backing stays as it was, sample for sample, only a touch quieter ([BACKING_GAIN]); what was played (a voice, a
+ * second guitar), the speaker's copy taken out of it (Bleed.kt), is raised to sit over it by average loudness, and
+ * only true overs are rounded off. The voice's gain is worked out from a share of the take ([balance]); [Mixdown] does
+ * the files.
  */
 
 /**
