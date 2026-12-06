@@ -6,8 +6,10 @@ import android.net.Uri
 import android.os.SystemClock
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -34,6 +36,7 @@ import io.github.serhiikazarian.recorder.ui.PlaybackUi
 import io.github.serhiikazarian.recorder.ui.RecorderActions
 import io.github.serhiikazarian.recorder.ui.RecorderScreen
 import io.github.serhiikazarian.recorder.ui.RecorderTheme
+import io.github.serhiikazarian.recorder.ui.ShutterButton
 import io.github.serhiikazarian.recorder.ui.TimerDialState
 import io.github.serhiikazarian.recorder.ui.TimerPanel
 import io.github.serhiikazarian.recorder.ui.TipsCard
@@ -315,6 +318,20 @@ fun MenuMusicOn() {
                 }
             }
         }
+    }
+}
+
+/** The record button's welcome light on a new open, caught at a quarter, half and three quarters of its way. */
+@PreviewTest
+@Preview(uiMode = UI_MODE_NIGHT_YES, widthDp = 380, heightDp = 140)
+@Composable
+fun RecordWelcome() = RecorderTheme {
+    Row(
+        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
+        Arrangement.SpaceEvenly,
+        Alignment.CenterVertically,
+    ) {
+        listOf(0.25f, 0.5f, 0.75f).forEach { at -> ShutterButton(recording = false, onClick = {}, welcome = { at }) }
     }
 }
 

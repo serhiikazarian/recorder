@@ -43,16 +43,20 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -64,6 +68,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.serhiikazarian.recorder.R
 import io.github.serhiikazarian.recorder.RecState
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.filterIsInstance
 
@@ -135,6 +140,18 @@ private val SwipeUpReach = 48.dp
 
 /** How fast the record button's glow narrows when recording starts. */
 private const val GLOW_MS = 300
+
+/** How long the welcome light waits once the app's first frame is on screen, so Android's opening animation is over. */
+private const val WELCOME_WAIT_MS = 500
+
+/** How long the welcome light takes to cross the record button. */
+private const val WELCOME_MS = 1_100
+
+/** How wide the welcome light's band is: half of it, as a share of the button's diagonal. */
+private const val WELCOME_BAND = 0.22f
+
+/** How bright the welcome light is at its middle (white over the red). */
+private const val WELCOME_LIGHT = 0.6f
 
 /**
  * Discard, record and pause. A row under the screen; [vertical] when the phone is turned,
@@ -308,7 +325,10 @@ private fun RoundAction(icon: Int, label: String, onClick: () -> Unit) {
     }
 }
 
-/** A ring with a red disc that folds into a square while recording; [onSwipeUp] for a finger swiped up from it. */
+/**
+ * A ring with a red disc that folds into a square while recording; [onSwipeUp] for a finger swiped up from it.
+ * [welcome] is where the welcome light is on its way across, 0..1 (the pictures set it).
+ */
 @Composable
 fun ShutterButton(
     recording: Boolean,
@@ -316,6 +336,7 @@ fun ShutterButton(
     onLongClick: (() -> Unit)? = null,
     onSwipeUp: (() -> Unit)? = null,
     size: Dp = 96.dp,
+    welcome: () -> Float = rememberWelcome(recording),
 ) {
     val interaction = remember { MutableInteractionSource() }
     val swell = rememberPressSwell(interaction)
@@ -364,9 +385,44 @@ fun ShutterButton(
                 .drawBehind {
                     drawRect(glossyRed(this.size.height))
                     drawRect(sheen(this.size.width, this.size.height))
+                    val at = welcome()
+                    if (at > 0f && at < 1f) drawRect(welcomeLight(this.size.width, this.size.height, at))
                 },
         )
     }
+}
+
+/**
+ * On each new open of the app (not a turn of the phone), with the button idle, a band of light crosses it once
+ * from the top left to the bottom right, after the first frame is on screen. Its place, 0..1, read while drawing;
+ * it stays 0 under reduce motion and in the pictures.
+ */
+@Composable
+private fun rememberWelcome(recording: Boolean): () -> Float {
+    val sweep = remember { Animatable(0f) }
+    var done by rememberSaveable { mutableStateOf(false) }
+    val skip = recording || reduceMotion() || LocalInspectionMode.current
+    LaunchedEffect(Unit) {
+        if (done || skip) return@LaunchedEffect
+        withFrameNanos {} // the frame after the first one: the screen is showing
+        delay(WELCOME_WAIT_MS.toLong())
+        sweep.animateTo(1f, tween(WELCOME_MS, easing = EaseInOutSoft))
+        done = true
+    }
+    return { sweep.value }
+}
+
+/**
+ * The welcome's band of white light, [at] 0..1 of its way along the diagonal; at 0 and 1 it lies wholly off the
+ * button, so it slides in at the top left corner and out at the bottom right one.
+ */
+private fun welcomeLight(width: Float, height: Float, at: Float): Brush {
+    val middle = -WELCOME_BAND + at * (1 + 2 * WELCOME_BAND)
+    return Brush.linearGradient(
+        listOf(Color.Transparent, Color.White.copy(alpha = WELCOME_LIGHT), Color.Transparent),
+        start = Offset(width, height) * (middle - WELCOME_BAND),
+        end = Offset(width, height) * (middle + WELCOME_BAND),
+    )
 }
 
 /**
