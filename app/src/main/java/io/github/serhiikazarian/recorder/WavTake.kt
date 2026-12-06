@@ -16,9 +16,6 @@ import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.thread
 import kotlin.concurrent.withLock
 
-/** Samples a second, as for the .m4a takes. */
-private const val WAV_SAMPLE_RATE = 48_000
-
 /** How much sound is read and written at a time, in milliseconds: at most this much is lost to a kill. */
 private const val CHUNK_MS = 50
 
@@ -29,11 +26,11 @@ private const val MAX_CLEARING_READS = 64
 private const val STOP_WAIT_MS = 1_000L
 
 /**
- * Records 16-bit sound at 48 kHz into a WAV raw take ([Takes.wavFile]): a header, then every sample as it comes
+ * Records 16-bit sound at [rate] into a WAV raw take ([Takes.wavFile]): a header, then every sample as it comes
  * in, written straight to the file. MediaRecorder cannot write WAV, so this reads the microphone itself, on a thread of
  * its own. Main thread, apart from that thread.
  */
-class WavTake private constructor(private val record: AudioRecord, private val channels: Int) {
+class WavTake private constructor(private val record: AudioRecord, private val channels: Int, private val rate: Int) {
     private val peak = AtomicInteger()
     private val lock = ReentrantLock()
 
@@ -63,12 +60,12 @@ class WavTake private constructor(private val record: AudioRecord, private val c
     fun start(file: File, onError: () -> Unit) {
         val out = FileOutputStream(file)
         try {
-            out.write(wavHeader(WAV_SAMPLE_RATE, channels, 0))
+            out.write(wavHeader(rate, channels, 0))
         } catch (e: Exception) {
             out.close()
             throw e
         }
-        val heard = ByteArray(WAV_SAMPLE_RATE * CHUNK_MS / 1000 * channels * 2)
+        val heard = ByteArray(rate * CHUNK_MS / 1000 * channels * 2)
         var reads = 0
         while (reads++ < MAX_CLEARING_READS) {
             // Let go of it: heard before the take began.
@@ -132,7 +129,7 @@ class WavTake private constructor(private val record: AudioRecord, private val c
     /** Reads the microphone and writes what it hears, unbuffered, so a kill loses at most one chunk. */
     private fun pump(out: FileOutputStream, onError: () -> Unit) {
         Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO)
-        val buffer = ByteArray(WAV_SAMPLE_RATE * CHUNK_MS / 1000 * channels * 2)
+        val buffer = ByteArray(rate * CHUNK_MS / 1000 * channels * 2)
         try {
             out.use {
                 while (running) {
@@ -159,32 +156,35 @@ class WavTake private constructor(private val record: AudioRecord, private val c
     companion object {
         private const val TAG = "WavTake"
 
+        /** Samples a second, as for the .m4a takes; an overdub may ask for its backing's ([Mixdown.voiceRate]). */
+        const val RATE = 48_000
+
         /** Whether this phone can record WAV at all, in stereo or mono; asks without opening the microphone. */
         fun supported(): Boolean = intArrayOf(AudioFormat.CHANNEL_IN_STEREO, AudioFormat.CHANNEL_IN_MONO).any {
-            AudioRecord.getMinBufferSize(WAV_SAMPLE_RATE, it, AudioFormat.ENCODING_PCM_16BIT) > 0
+            AudioRecord.getMinBufferSize(RATE, it, AudioFormat.ENCODING_PCM_16BIT) > 0
         }
 
         /**
-         * A recorder from [source] with [channels] (2 or 1), on [device] if given, already listening; throws if the
-         * phone refuses it. [start] or [release] must follow.
+         * A recorder from [source] with [channels] (2 or 1) at [rate], on [device] if given, already listening;
+         * throws if the phone refuses it. [start] or [release] must follow.
          * The caller has checked the microphone permission.
          */
         @SuppressLint("MissingPermission")
-        fun open(source: Int, channels: Int, device: AudioDeviceInfo?): WavTake {
+        fun open(source: Int, channels: Int, device: AudioDeviceInfo?, rate: Int): WavTake {
             val mask = if (channels == 2) AudioFormat.CHANNEL_IN_STEREO else AudioFormat.CHANNEL_IN_MONO
-            val min = AudioRecord.getMinBufferSize(WAV_SAMPLE_RATE, mask, AudioFormat.ENCODING_PCM_16BIT)
+            val min = AudioRecord.getMinBufferSize(rate, mask, AudioFormat.ENCODING_PCM_16BIT)
             check(min > 0) { "No $channels-channel WAV here" }
             val record = AudioRecord.Builder()
                 .setAudioSource(source)
                 .setAudioFormat(
                     AudioFormat.Builder()
-                        .setSampleRate(WAV_SAMPLE_RATE)
+                        .setSampleRate(rate)
                         .setChannelMask(mask)
                         .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
                         .build(),
                 )
                 // A second of room, so a slow moment of the storage never drops sound.
-                .setBufferSizeInBytes(maxOf(min, WAV_SAMPLE_RATE * channels * 2))
+                .setBufferSizeInBytes(maxOf(min, rate * channels * 2))
                 .build()
             if (record.state != AudioRecord.STATE_INITIALIZED) {
                 record.release()
@@ -201,7 +201,7 @@ class WavTake private constructor(private val record: AudioRecord, private val c
                 record.release()
                 throw e
             }
-            return WavTake(record, channels)
+            return WavTake(record, channels, rate)
         }
     }
 }

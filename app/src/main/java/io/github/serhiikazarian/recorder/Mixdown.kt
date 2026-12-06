@@ -3,6 +3,7 @@ package io.github.serhiikazarian.recorder
 import android.content.Context
 import android.media.MediaCodec
 import android.media.MediaCodecInfo
+import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.media.MediaMuxer
 import android.net.Uri
@@ -31,6 +32,9 @@ private const val SAMPLED_CHUNKS = 128
 /** Of those, at most how many the speaker's copy in it is worked out from: some 1 s. */
 private const val FIT_STRETCHES = 12
 
+/** Music's other usual rate besides the phone's 48 kHz: an overdub's voice recorded at it converts nothing. */
+private const val CD_RATE = 44_100
+
 /** A backing being decoded is written here first, beside where it goes once whole. */
 private const val PART_EXTENSION = ".part"
 
@@ -52,6 +56,24 @@ internal object Mixdown {
         } catch (e: IOException) {
             // The mix then keeps things as they were started; never worth stopping a take for.
             Log.w(TAG, "Could not note $line", e)
+        }
+    }
+
+    /**
+     * The rate an overdub of [backing] records its voice at: the backing's own at 44.1 kHz, so its sound goes into the
+     * mix untouched, rather than turned into 48 kHz's frames ([Backing.sample]); else the usual [WavTake.RATE].
+     */
+    fun voiceRate(context: Context, backing: Uri): Int {
+        val extractor = MediaExtractor()
+        return try {
+            extractor.setDataSource(context, backing, null)
+            val format = (0 until extractor.trackCount).map(extractor::getTrackFormat)
+                .firstOrNull { it.getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true }
+            format?.getInteger(MediaFormat.KEY_SAMPLE_RATE)?.takeIf { it == CD_RATE } ?: WavTake.RATE
+        } catch (e: IOException) {
+            WavTake.RATE
+        } finally {
+            extractor.release()
         }
     }
 
@@ -211,7 +233,7 @@ internal object Mixdown {
         override fun close() = Unit
     }
 
-    /** Into an .m4a, encoded as an .m4a take is: AAC at its bitrate. */
+    /** Into an .m4a: AAC at Music mode's bitrate, so the backing loses as little as a second encoding can. */
     private class AacSink(target: FileDescriptor, private val rate: Int, private val channels: Int) : Sink {
         private val codec = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_AUDIO_AAC)
         private val muxer: MediaMuxer
@@ -223,7 +245,7 @@ internal object Mixdown {
             try {
                 val format = MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, rate, channels).apply {
                     setInteger(MediaFormat.KEY_AAC_PROFILE, MediaCodecInfo.CodecProfileLevel.AACObjectLC)
-                    setInteger(MediaFormat.KEY_BIT_RATE, BIT_RATE_PER_CHANNEL * channels)
+                    setInteger(MediaFormat.KEY_BIT_RATE, MUSIC_BIT_RATE_PER_CHANNEL * channels)
                 }
                 codec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
                 codec.start()

@@ -131,7 +131,8 @@ class RecordingService : Service() {
             // An overdub records the voice alone, on the clean path, and mixes its backing in on Stop (Mixdown);
             // into the file the WAV switch asks for. Should the phone refuse, it records as any take does.
             // Opened before the file, which is named for what it holds.
-            val wav = if (wavFile || overdub != null) openWav(music || overdub != null, tell = wavFile) else null
+            val rate = overdub?.let { Mixdown.voiceRate(this, it.uri) } ?: WavTake.RATE
+            val wav = if (wavFile || overdub != null) openWav(music || overdub != null, tell = wavFile, rate) else null
             wavTake = wav
             val mix = overdub?.takeIf { wav != null }?.let { MixNote(it.uri.toString(), it.loop, wavFile) }
             val clean = music || mix != null
@@ -259,12 +260,12 @@ class RecordingService : Service() {
      * stereo first, then mono. Null when it refuses them all: the take is then an .m4a, and with [tell] the user is
      * told so.
      */
-    private fun openWav(music: Boolean, tell: Boolean): WavTake? {
+    private fun openWav(music: Boolean, tell: Boolean, rate: Int): WavTake? {
         val device = AudioInput.chosenDevice(this)
         for (source in AudioInput.sources(this, music)) {
             for (channels in intArrayOf(2, 1)) {
                 try {
-                    val take = WavTake.open(source, channels, device)
+                    val take = WavTake.open(source, channels, device, rate)
                     return take
                 } catch (e: Exception) {
                     Log.w(TAG, "WAV refused from source $source with $channels channel(s)", e)
