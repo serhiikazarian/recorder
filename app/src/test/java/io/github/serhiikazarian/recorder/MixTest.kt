@@ -12,6 +12,9 @@ import org.junit.Test
 
 /** An overdub's mix: balance, the soft ceiling, and the backing put under the voice where it was heard. */
 class MixTest {
+    /** The voice from its frame [SECOND] on under the backing's start: past the take's own hushed start. */
+    private val late = BackingClock(listOf(Anchor(0, SECOND, 0)), 48_000, 48_000)
+
     @Test
     fun aQuietPartIsRaisedToItsLevelButNeverPastThirtyDecibels() {
         assertEquals(2f, gainTo(0.5f, 1f), 0.0001f)
@@ -38,10 +41,9 @@ class MixTest {
                 val n = c * frames + it
                 (0.3 * played[n] + if (c == 0) 3_277 * tone(n, 1_250.0) else 0.0).roundToInt().toShort()
             }
-            Chunk(c.toLong() * frames, frames, ShortBuffer.wrap(voice))
+            Chunk(SECOND + c.toLong() * frames, frames, ShortBuffer.wrap(voice))
         }
-        val clock = BackingClock(emptyList(), 48_000, 48_000)
-        val voiceGain = balance(chunks, 1, backing, clock, listOf(Bleed(0, floatArrayOf(0.3f))))
+        val voiceGain = balance(chunks, 1, backing, late, listOf(Bleed(0, floatArrayOf(0.3f))))
         assertEquals(0.5f * 1.36f / 0.1f * sqrt(2f), voiceGain, 0.2f)
     }
 
@@ -115,10 +117,10 @@ class MixTest {
     @Test
     fun aMonoVoiceIsHeardOnBothSidesOfAStereoBacking() {
         val backing = Backing(ShortBuffer.wrap(shortArrayOf(8_192, -8_192)), 2, 48_000, 1, loop = false)
-        val mixer = Mixer(1, backing, BackingClock(emptyList(), 48_000, 48_000), 1f to 1f)
+        val mixer = Mixer(1, backing, late, 1f to 1f)
         assertEquals(2, mixer.channels)
         val out = FloatArray(2)
-        mixer.mix(Chunk(0, 1, ShortBuffer.wrap(shortArrayOf(16_384))), out)
+        mixer.mix(Chunk(SECOND, 1, ShortBuffer.wrap(shortArrayOf(16_384))), out)
         assertEquals(0.75f, out[0], 0.0001f)
         assertEquals(0.25f, out[1], 0.0001f)
     }
@@ -150,3 +152,5 @@ class MixTest {
         assertEquals(1f, clock.kept(48_000 + 12_001))
     }
 }
+
+private const val SECOND = 48_000L
