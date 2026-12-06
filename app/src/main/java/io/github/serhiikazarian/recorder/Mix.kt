@@ -20,17 +20,11 @@ import kotlin.math.tanh
  */
 
 /**
- * The backing's average loudness against what was played over it: Serj's 0.8 (2.61), 20% quieter (2.72), then the
- * backing back at its own loudness (+20%) and his part +30% (2.73): 0.64 × 1.2 / 1.3.
+ * The saved overdub's two levels, Serj's by ear (2.61-2.81): the backing against its own loudness, and what he played,
+ * on average, against the backing's own average.
  */
-private const val BACKING_SHARE = 0.59f
-
-/**
- * The saved overdub's levels, Serj's by ear: the backing against its own loudness (2.75 0.9, 2.79 0.8, then "minus 40
- * percent", 2.80) and his part against the balance above ("minus 20 percent", 2.80: "too loud").
- */
-internal const val BACKING_GAIN = 0.48f
-internal const val PART_GAIN = 0.8f
+internal const val BACKING_GAIN = 0.43f
+private const val PART_LEVEL = 1.36f
 
 /** Where a voice whose backing could not be read is brought, on average: -16 dBFS, plain speech at full level. */
 private const val ALONE_LEVEL = 0.16f
@@ -39,9 +33,10 @@ private const val ALONE_LEVEL = 0.16f
 private const val MAX_GAIN = 31.6f
 
 /**
- * Around each press of the volume buttons the voice falls silent, from this long (s) before the change is noted to...
- * the knock of the button sits right beside the microphone, and the voice's gain would raise it (Serj, 2.77: "just
- * unpleasant loud sounds").
+ * The voice falls silent at the take's start and around each press of the volume buttons, from this long (s)
+ * before to... what the phone makes itself there, right beside the microphone (a recording stopped for the overdub
+ * still sounding for a moment, Serj 2.81: "short clipping sound"; a button's knock, 2.77), the voice's gain would
+ * raise.
  */
 private const val HUSH_BEFORE = 0.1f
 
@@ -61,11 +56,11 @@ private const val KNEE = 0.95f
 internal fun gainTo(level: Float, to: Float): Float = if (level * MAX_GAIN <= to) MAX_GAIN else to / level
 
 /**
- * The voice's gain, on average as loud as [voice]: up to where the backing, on average as loud as [backing], sits at
- * [BACKING_SHARE] of it. Silent, or a silent backing, as it is.
+ * The voice's gain, on average as loud as [voice]: up to [PART_LEVEL] times the backing's own average, [backing].
+ * Silent, or a silent backing, as it is.
  */
 internal fun voiceGain(voice: Float, backing: Float): Float =
-    if (voice <= 0f || backing <= 0f) 1f else gainTo(voice, backing / BACKING_SHARE)
+    if (voice <= 0f || backing <= 0f) 1f else gainTo(voice, backing * PART_LEVEL)
 
 /** [x] as it is up to [KNEE], then bent smoothly towards full scale, never past it. */
 internal fun softClip(x: Float): Float {
@@ -109,6 +104,9 @@ internal class BackingClock(
     private val anchors = listOf(TOGETHER) + anchors.sortedBy { it.from }
     private val volumes = volumes.sortedBy { it.from }
 
+    /** The take's start, and every volume after the first: a press. */
+    private val hushes = listOf(0L) + this.volumes.drop(1).map { it.from }
+
     /** How loud the speaker played under the voice's [frame], against how it started: 1 untold. */
     fun speaker(frame: Long): Float {
         val first = volumes.firstOrNull() ?: return 1f
@@ -116,11 +114,11 @@ internal class BackingClock(
         return 10f.pow((now.db - first.db) / 20)
     }
 
-    /** How much of the voice is kept at its [frame]: none around a press of the volume buttons (every later volume). */
+    /** How much of the voice is kept at its [frame]: none at the start and around a press of the volume buttons. */
     fun kept(frame: Long): Float {
         var kept = 1f
-        for (i in 1 until volumes.size) {
-            val t = (frame - volumes[i].from).toFloat() / voiceRate
+        for (hush in hushes) {
+            val t = (frame - hush).toFloat() / voiceRate
             val inside = minOf(t + HUSH_BEFORE, HUSH_AFTER - t)
             if (inside > 0) kept = minOf(kept, 1 - (inside / HUSH_FADE).coerceAtMost(1f))
         }

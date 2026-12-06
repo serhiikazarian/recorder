@@ -21,7 +21,7 @@ class MixTest {
 
     @Test
     fun theBackingSitsAtSerjsBalance() {
-        assertEquals(0.59f, 0.9f / (0.05f * voiceGain(0.05f, 0.9f)), 0.0001f)
+        assertEquals(1.36f, 0.05f * voiceGain(0.05f, 0.9f) / 0.9f, 0.0001f)
         // Nothing played: the voice stays as it was.
         assertEquals(1f, voiceGain(0f, 0.9f))
     }
@@ -42,7 +42,7 @@ class MixTest {
         }
         val clock = BackingClock(emptyList(), 48_000, 48_000)
         val voiceGain = balance(chunks, 1, backing, clock, listOf(Bleed(0, floatArrayOf(0.3f))))
-        assertEquals(0.5f / 0.59f / 0.1f * sqrt(2f), voiceGain, 0.2f)
+        assertEquals(0.5f * 1.36f / 0.1f * sqrt(2f), voiceGain, 0.2f)
     }
 
     @Test
@@ -142,8 +142,9 @@ class MixTest {
         assertEquals(1f, clock.speaker(47_999), 0.0001f)
         assertEquals(0.5f, clock.speaker(48_000), 0.001f)
         assertEquals(1f, BackingClock(emptyList(), 48_000, 48_000).speaker(48_000))
-        // The start is no press; around the press, from 0.1 s before to 0.25 s after, the voice is silent.
-        assertEquals(1f, clock.kept(0))
+        // At the start, and around the press from 0.1 s before to 0.25 s after, the voice is silent.
+        assertEquals(0f, clock.kept(0))
+        assertEquals(1f, clock.kept(12_001))
         assertEquals(0f, clock.kept(48_000))
         assertEquals(1f, clock.kept(48_000 - 4_801))
         assertEquals(1f, clock.kept(48_000 + 12_001))
