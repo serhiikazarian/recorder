@@ -2,6 +2,7 @@ package io.github.serhiikazarian.recorder
 
 import java.nio.ShortBuffer
 import kotlin.math.PI
+import kotlin.math.hypot
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
@@ -23,10 +24,15 @@ class MixTest {
     }
 
     @Test
-    fun theBackingSitsAtSerjsBalance() {
-        assertEquals(1.36f, 0.05f * voiceGain(0.05f, 0.9f) / 0.9f, 0.0001f)
-        // Nothing played: the voice stays as it was.
-        assertEquals(1f, voiceGain(0f, 0.9f))
+    fun everyOverdubIsAsLoudAsANormalTakeAtSerjsBalance() {
+        for ((voice, backing) in listOf(0.05f to 0.3f, 0.01f to 0.05f)) {
+            val (v, b) = gains(voice, backing)
+            assertEquals(PART_OVER_BACKING, voice * v / (backing * b), 0.001f)
+            assertEquals(LOUDNESS, hypot(voice * v, backing * b), 0.0001f)
+        }
+        // Nothing played, or no backing: the other alone at that loudness.
+        assertEquals(LOUDNESS, 0.3f * gains(0f, 0.3f).second, 0.0001f)
+        assertEquals(LOUDNESS, 0.05f * gains(0.05f, 0f).first, 0.0001f)
     }
 
     @Test
@@ -43,8 +49,9 @@ class MixTest {
             }
             Chunk(SECOND + c.toLong() * frames, frames, ShortBuffer.wrap(voice))
         }
-        val voiceGain = balance(chunks, 1, backing, late, listOf(Bleed(0, floatArrayOf(0.3f))))
-        assertEquals(0.5f * 1.36f / 0.1f * sqrt(2f), voiceGain, 0.2f)
+        val (voiceGain, backingGain) = balance(chunks, 1, backing, late, listOf(Bleed(0, floatArrayOf(0.3f))))
+        // The part's average over both chunks is 0.05; the backing's 0.5 / √2.
+        assertEquals(PART_OVER_BACKING, 0.05f * voiceGain / (0.5f / sqrt(2f) * backingGain), 0.05f)
     }
 
     @Test

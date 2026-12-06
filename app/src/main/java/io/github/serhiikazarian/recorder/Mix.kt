@@ -3,6 +3,7 @@ package io.github.serhiikazarian.recorder
 import java.nio.ShortBuffer
 import kotlin.math.abs
 import kotlin.math.floor
+import kotlin.math.hypot
 import kotlin.math.pow
 import kotlin.math.round
 import kotlin.math.roundToInt
@@ -13,21 +14,21 @@ import kotlin.math.tanh
 /*
  * An overdub's mix, kept apart from Android so tests can run it. The voice is recorded alone, on the clean path, and
  * the backing is mixed in afterwards from its file, under the very moment of the voice it was heard with ([Anchor]).
- * The backing stays as it was, sample for sample, only a touch quieter ([BACKING_GAIN]); what was played (a voice, a
- * second guitar), the speaker's copy taken out of it (Bleed.kt), is raised to sit over it by average loudness, and
- * only true overs are rounded off. The voice's gain is worked out from a share of the take ([balance]); [Mixdown] does
+ * The backing stays as it was, sample for sample, only louder or quieter; what was played (a voice, a second guitar),
+ * the speaker's copy taken out of it (Bleed.kt), sits over it at Serj's balance, the whole as loud as a normal take,
+ * and only true overs are rounded off. Both gains are worked out from a share of the take ([balance]); [Mixdown] does
  * the files.
  */
 
 /**
- * The saved overdub's two levels, Serj's by ear (2.61-2.81): the backing against its own loudness, and what he played,
- * on average, against the backing's own average.
+ * How loud every overdub comes out, on average, whatever its backing and however loud the part played over it: as loud
+ * as a normal take, -14 dBFS, where the phone's own level leaves one (Serj, 2.82: "make it so overdubbed track has
+ * normal overall loudness").
  */
-internal const val BACKING_GAIN = 0.43f
-private const val PART_LEVEL = 1.36f
+internal const val LOUDNESS = 0.2f
 
-/** Where a voice whose backing could not be read is brought, on average: -16 dBFS, plain speech at full level. */
-private const val ALONE_LEVEL = 0.16f
+/** What was played over the backing against the backing, on average: Serj's balance by ear (2.61-2.81). */
+internal const val PART_OVER_BACKING = 3.16f
 
 /** Nothing is raised by more than this, 30 dB, so a take with nothing played never turns its hiss into a roar. */
 private const val MAX_GAIN = 31.6f
@@ -56,11 +57,15 @@ private const val KNEE = 0.95f
 internal fun gainTo(level: Float, to: Float): Float = if (level * MAX_GAIN <= to) MAX_GAIN else to / level
 
 /**
- * The voice's gain, on average as loud as [voice]: up to [PART_LEVEL] times the backing's own average, [backing].
- * Silent, or a silent backing, as it is.
+ * The gains of the voice and the backing, on average as loud as [voice] and [backing]: the two at [PART_OVER_BACKING],
+ * together at [LOUDNESS]. Either one alone ([voice] or [backing] 0) is brought there by itself.
  */
-internal fun voiceGain(voice: Float, backing: Float): Float =
-    if (voice <= 0f || backing <= 0f) 1f else gainTo(voice, backing * PART_LEVEL)
+internal fun gains(voice: Float, backing: Float): Pair<Float, Float> {
+    if (backing <= 0f) return gainTo(voice, LOUDNESS) to 1f
+    if (voice <= 0f) return 1f to gainTo(backing, LOUDNESS)
+    val played = LOUDNESS / hypot(1f, PART_OVER_BACKING)
+    return gainTo(voice, played * PART_OVER_BACKING) to gainTo(backing, played)
+}
 
 /** [x] as it is up to [KNEE], then bent smoothly towards full scale, never past it. */
 internal fun softClip(x: Float): Float {
@@ -70,7 +75,7 @@ internal fun softClip(x: Float): Float {
     return sign(x) * (KNEE + room * tanh((size - KNEE) / room))
 }
 
-/** A sample of the mix [x] at [gain], as 16 bits: rounded off near full scale ([softClip]), never clipped. */
+/** A sample of the mix [x], as 16 bits: rounded off near full scale ([softClip]), never clipped. */
 internal fun mixSample(x: Float): Short =
     (softClip(x) * 32768f).roundToInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
 
@@ -211,20 +216,17 @@ internal class Mixer(
         chunk.samples.get(f * voiceChannels + v) / 32768f - (reference?.let { bleeds[v]?.at(it, f) } ?: 0f)
 }
 
-/**
- * The voice's gain, from [chunks] spread over the take: set over the backing by their average loudness ([voiceGain]);
- * without a backing, brought to [ALONE_LEVEL].
- */
+/** The voice's and the backing's gains ([gains]), from [chunks] spread over the take. */
 internal fun balance(
     chunks: List<Chunk>,
     voiceChannels: Int,
     backing: Backing?,
     clock: BackingClock,
     bleeds: List<Bleed?>,
-): Float {
+): Pair<Float, Float> {
     val voice = Mixer(voiceChannels, backing, clock, 1f to 0f, bleeds).rms(chunks)
-    if (backing == null) return gainTo(voice, ALONE_LEVEL)
-    return voiceGain(voice, Mixer(voiceChannels, backing, clock, 0f to 1f).rms(chunks))
+    val played = backing?.let { Mixer(voiceChannels, it, clock, 0f to 1f).rms(chunks) } ?: 0f
+    return gains(voice, played)
 }
 
 /** At most [most] of these, spread evenly from the first. */
