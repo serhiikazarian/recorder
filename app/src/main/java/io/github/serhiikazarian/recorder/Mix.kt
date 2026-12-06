@@ -3,7 +3,7 @@ package io.github.serhiikazarian.recorder
 import java.nio.ShortBuffer
 import kotlin.math.abs
 import kotlin.math.floor
-import kotlin.math.rint
+import kotlin.math.round
 import kotlin.math.roundToInt
 import kotlin.math.sign
 import kotlin.math.tanh
@@ -114,7 +114,7 @@ internal class BackingClock(anchors: List<Anchor>, private val voiceRate: Int, p
     fun at(frame: Long): Double {
         val anchor = anchors.last { it.from <= frame }
         val at = anchor.backingUs * backingRate / 1e6 + (frame - anchor.frame).toDouble() * backingRate / voiceRate
-        return if (voiceRate == backingRate) rint(at) else at
+        return if (voiceRate == backingRate) round(at) else at
     }
 }
 
