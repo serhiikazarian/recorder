@@ -55,6 +55,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -387,13 +388,15 @@ fun ShutterButton(
 
 /**
  * On the first open after an update, with the button idle, one soft glow: it rises, then fades.
- * Null otherwise, and under reduce motion; a welcome not shown waits for the next open.
+ * Null otherwise, under reduce motion and in previews; a welcome not shown waits for the next open.
  */
 @Composable
 private fun rememberWelcome(recording: Boolean): Animatable<Float, AnimationVector1D>? {
     val context = LocalContext.current
     val still = reduceMotion()
-    val due = remember { !still && !recording && Updater.justUpdated(context) }
+    // A preview has no installed app to ask.
+    val preview = LocalInspectionMode.current
+    val due = remember { !still && !recording && !preview && Updater.justUpdated(context) }
     if (!due) return null
     val light = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
