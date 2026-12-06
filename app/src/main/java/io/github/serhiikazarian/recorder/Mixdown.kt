@@ -127,15 +127,16 @@ internal object Mixdown {
 
     /**
      * Writes the overdub [uri] into [target], a WAV or an .m4a as [note] says: the WAV raw take [voice] and the
-     * note's backing ([prepare]); a Music mode take's voice alone, raised ([raise]). A backing that cannot be read
-     * leaves the voice alone. How long it is, in ms. Throws when it could not; the voice is untouched. Blocking.
+     * note's backing ([prepare]); a Music mode take's voice alone, raised ([raise]). Once [stopped], without the Stop
+     * tap's end ([WavLayout.kept]). A backing that cannot be read leaves the voice alone. How long it is, in ms. Throws
+     * when it could not; the voice is untouched. Blocking.
      */
-    fun write(context: Context, uri: Uri, voice: File, note: MixNote, target: FileDescriptor): Long =
+    fun write(context: Context, uri: Uri, voice: File, note: MixNote, target: FileDescriptor, stopped: Boolean): Long =
         FileInputStream(voice).channel.use { from ->
-            val layout = checkNotNull(readWavLayout(from)) { "No sound in $voice" }
+            val layout = checkNotNull(readWavLayout(from)) { "No sound in $voice" }.kept(stopped)
             check(layout.frames > 0) { "No sound in $voice" }
             if (note.alone) {
-                val gain = raise(peak(from, layout))
+                val gain = raise(chunkPeaks(from, layout))
                 pour(from, layout, note, target, layout.channels) { chunk, out ->
                     for (i in 0 until chunk.frames * layout.channels) out[i] = chunk.samples.get(i) / 32768f * gain
                 }
@@ -188,13 +189,16 @@ internal object Mixdown {
         }
     }
 
-    /** The voice's loudest sample, 0..1: read whole, so not one peak is missed. */
-    private fun peak(from: FileChannel, layout: WavLayout): Float {
-        var peak = 0
+    /** Each chunk's loudest sample, 0..1: the voice read whole, so not one peak is missed. */
+    private fun chunkPeaks(from: FileChannel, layout: WavLayout): FloatArray {
+        val peaks = FloatArray(((layout.frames + MIX_FRAMES - 1) / MIX_FRAMES).toInt())
+        var at = 0
         chunks(from, layout, every = 1) { chunk ->
+            var peak = 0
             while (chunk.samples.hasRemaining()) peak = maxOf(peak, abs(chunk.samples.get().toInt()))
+            peaks[at++] = peak / 32768f
         }
-        return peak / 32768f
+        return peaks
     }
 
     /** Up to [SAMPLED_CHUNKS] chunks of the voice, spread over it, kept: all the mix is worked out from. */

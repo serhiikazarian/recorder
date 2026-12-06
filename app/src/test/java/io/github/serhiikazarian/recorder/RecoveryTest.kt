@@ -59,6 +59,16 @@ class RecoveryTest {
     }
 
     @Test
+    fun aStoppedTakeLeavesTheStopTapOutUnlessItIsBarelyLonger() {
+        // A minute of WAV at 48 kHz: 0.2 s fewer frames.
+        assertEquals(2_880_000L - 9_600, keptOnStop(2_880_000, 48_000.0))
+        // A minute of AAC frames, 1,024 samples each: 9 fewer.
+        assertEquals(2_812L - 9, keptOnStop(2_812, 48_000.0 / 1_024))
+        // A take no longer than twice the cut keeps everything.
+        assertEquals(19_200L, keptOnStop(19_200, 48_000.0))
+    }
+
+    @Test
     fun aNewRecordingNeverPushesOutAnUnfinishedOne() {
         val disk = Disk()
         assertTrue(disk.journal.set("a", Step.PUBLISH))

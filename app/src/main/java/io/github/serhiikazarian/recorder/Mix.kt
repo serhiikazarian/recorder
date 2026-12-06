@@ -52,8 +52,17 @@ private const val HUSH_FADE = 0.02f
  */
 private const val KNEE = 0.95f
 
-/** A Music mode take's loudest moment is raised to this, -1 dBFS: under [KNEE], so none of it is rounded off. */
+/** A Music mode take's loudest moment, bar a few ([IGNORED_CHUNKS]), is raised to this, -1 dBFS, under [KNEE]. */
 private const val MUSIC_PEAK = 0.89f
+
+/**
+ * The raise passes over a take's loudest chunks (~85 ms each), at least this many, so one knock or lone pluck can't
+ * hold it back (Serj, 2.93); what they hold over [MUSIC_PEAK] is rounded off ([softClip])...
+ */
+private const val IGNORED_CHUNKS = 2
+
+/** ...and 1 in this many in a long take, never more than half of a short one. */
+private const val IGNORED_SHARE = 1_000
 
 /** The gain that brings [level] to [to], never more than [MAX_GAIN]. */
 internal fun gainTo(level: Float, to: Float): Float = if (level * MAX_GAIN <= to) MAX_GAIN else to / level
@@ -68,10 +77,15 @@ internal fun gains(voice: Float, backing: Float): Pair<Float, Float> {
 }
 
 /**
- * The one gain a Music mode take is raised by, from its loudest sample [peak] (0..1): its loudest moment to
- * [MUSIC_PEAK], all else by the same, so nothing is squashed. Never lowered; at most [MAX_GAIN].
+ * The one gain a Music mode take is raised by, from each chunk's loudest sample [chunkPeaks] (0..1): its loudest
+ * moment, bar the few loudest chunks ([IGNORED_CHUNKS]), to [MUSIC_PEAK], all else by the same. Never lowered; at
+ * most [MAX_GAIN].
  */
-internal fun raise(peak: Float): Float = gainTo(peak, MUSIC_PEAK).coerceAtLeast(1f)
+internal fun raise(chunkPeaks: FloatArray): Float {
+    val loudest = chunkPeaks.sortedArrayDescending()
+    val ignored = maxOf(IGNORED_CHUNKS, loudest.size / IGNORED_SHARE).coerceAtMost(loudest.size / 2)
+    return gainTo(loudest.getOrElse(ignored) { 0f }, MUSIC_PEAK).coerceAtLeast(1f)
+}
 
 /** [x] as it is up to [KNEE], then bent smoothly towards full scale, never past it. */
 internal fun softClip(x: Float): Float {

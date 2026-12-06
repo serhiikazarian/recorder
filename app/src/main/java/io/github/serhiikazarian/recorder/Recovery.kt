@@ -1,10 +1,15 @@
 package io.github.serhiikazarian.recorder
 
+import kotlin.math.roundToLong
+
 /*
  * The crash-safety rules for recordings and trims, kept apart from Android so tests can run them
  * with failures injected: a journal write that does not stick, a file that cannot be read right now,
  * a delete that does not happen. Recordings supplies the real steps.
  */
+
+/** How much of a stopped take's end is left out of its recording: the Stop tap's knock (Serj, 2.93). */
+private const val STOP_CUT_MS = 200L
 
 /** What is still owed to a recording file, should the process die before it is done. */
 internal enum class Step {
@@ -137,6 +142,15 @@ private fun settleWithoutRaw(step: Step, file: FileOps): Boolean = when (file.lo
     FileState.UNKNOWN -> false
     FileState.PLAYABLE -> file.publish()
     FileState.BROKEN -> if (step == Step.PUBLISH) file.publish() else deleteConfirmed(file)
+}
+
+/**
+ * Of a stopped take [frames] long, at [perSecond] frames a second, how many its recording keeps: all but the last
+ * [STOP_CUT_MS], unless that would leave no more than it cuts.
+ */
+internal fun keptOnStop(frames: Long, perSecond: Double): Long {
+    val cut = (STOP_CUT_MS * perSecond / 1000).roundToLong()
+    return if (frames > 2 * cut) frames - cut else frames
 }
 
 /** Deletes, then believes it only if the file is confirmed gone. */

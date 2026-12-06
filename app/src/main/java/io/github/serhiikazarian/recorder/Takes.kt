@@ -103,7 +103,7 @@ object Takes {
         if (stopped && !journal.set(uri.toString(), Step.PUBLISH)) Log.w(TAG, "Could not note $uri as stopped")
         val step = if (stopped) Step.PUBLISH else Step.RECORDING
         return appScope.launch {
-            val file = fileOps(app, uri)
+            val file = fileOps(app, uri, step)
             Recordings.listAsSaving(app, uri, lengthMs)
             var settled = settle(step, file)
             repeat(FINISH_RETRIES) {
@@ -135,7 +135,7 @@ object Takes {
         noteDiscard(context, uri)
         val app = context.applicationContext
         appScope.launch {
-            if (settle(Step.DELETE, fileOps(app, uri))) journal.clear(uri.toString())
+            if (settle(Step.DELETE, fileOps(app, uri, Step.DELETE))) journal.clear(uri.toString())
         }
     }
 
@@ -157,15 +157,16 @@ object Takes {
      * start. Blocking: call off the main thread.
      */
     internal fun settleUnfinished(context: Context, uri: Uri, step: Step) {
-        if (settle(step, fileOps(context, uri))) {
+        if (settle(step, fileOps(context, uri, step))) {
             journal(context).clear(uri.toString())
         } else {
             Log.w(TAG, "Left $uri (${step.name}) for the next start")
         }
     }
 
-    private fun fileOps(context: Context, uri: Uri) = object : FileOps {
+    private fun fileOps(context: Context, uri: Uri, step: Step) = object : FileOps {
         val raw = rawFile(context, uri)
+        val stopped = step == Step.PUBLISH
         val wav = wavFile(context, uri)
 
         /** Where the recording ends up: [uri], or a new file should Android have removed that one meanwhile. */
@@ -194,9 +195,9 @@ object Takes {
             }
             return try {
                 when {
-                    mix != null -> writeFromMix(context, uri, wav, mix, target)
-                    wav.exists() -> writeFromWav(context, wav, target)
-                    else -> writeFromRaw(context, raw, target)
+                    mix != null -> writeFromMix(context, uri, wav, mix, target, stopped)
+                    wav.exists() -> writeFromWav(context, wav, target, stopped)
+                    else -> writeFromRaw(context, raw, target, stopped)
                 }
                 true
             } catch (e: Exception) {
@@ -275,11 +276,11 @@ object Takes {
      * says how long it is. Then makes sure the result plays as long as that, as [writeFromRaw] does. Throws when it
      * could not; the raw take is untouched either way. Blocking.
      */
-    private fun writeFromWav(context: Context, wav: File, target: Uri) {
+    private fun writeFromWav(context: Context, wav: File, target: Uri, stopped: Boolean) {
         val fd = context.contentResolver.openFileDescriptor(target, "rwt") ?: error("Cannot open $target for writing")
         fd.use {
             val layout = FileInputStream(wav).channel.use { from ->
-                val found = checkNotNull(readWavLayout(from)) { "No sound in $wav" }
+                val found = checkNotNull(readWavLayout(from)) { "No sound in $wav" }.kept(stopped)
                 check(found.frames > 0) { "No sound in $wav" }
                 // Not closed here: the descriptor is fd's, which closes it.
                 val out = FileOutputStream(it.fileDescriptor)
@@ -296,9 +297,9 @@ object Takes {
      * mixed in ([Mixdown]). Then makes sure the result plays as long as the voice, as [writeFromRaw] does. Throws when
      * it could not; the raw take is untouched either way. Blocking.
      */
-    private fun writeFromMix(context: Context, uri: Uri, voice: File, note: MixNote, target: Uri) {
+    private fun writeFromMix(context: Context, uri: Uri, voice: File, note: MixNote, target: Uri, stopped: Boolean) {
         val fd = context.contentResolver.openFileDescriptor(target, "rwt") ?: error("Cannot open $target for writing")
-        fd.use { checkLength(it.fileDescriptor, Mixdown.write(context, uri, voice, note, it.fileDescriptor)) }
+        fd.use { checkLength(it.fileDescriptor, Mixdown.write(context, uri, voice, note, it.fileDescriptor, stopped)) }
     }
 
     /** Makes sure the file just written to [fd] plays about [expectedMs] long; throws if not. */
@@ -310,31 +311,36 @@ object Takes {
     }
 
     /**
-     * Writes the recording [target] out from the raw take [raw]: every whole frame, copied as it is, never
-     * re-encoded, into an .m4a with its index. Then makes sure the result is as long as the frames add up to,
+     * Writes the recording [target] out from the raw take [raw]: its whole frames ([copyFrames]), copied as they are,
+     * never re-encoded, into an .m4a with its index. Then makes sure the result is as long as the frames add up to,
      * so a raw take is never given up for a file that does not play. Throws when it could not; the raw take is
      * untouched either way. Blocking.
      */
-    private fun writeFromRaw(context: Context, raw: File, target: Uri) {
+    private fun writeFromRaw(context: Context, raw: File, target: Uri, stopped: Boolean) {
         val fd = context.contentResolver.openFileDescriptor(target, "rwt") ?: error("Cannot open $target for writing")
         fd.use {
-            val (format, frames) = copyFrames(raw, it.fileDescriptor)
+            val (format, frames) = copyFrames(raw, it.fileDescriptor, stopped)
             checkLength(it.fileDescriptor, format.timeUs(frames) / 1000)
         }
     }
 
     /**
-     * Copies every whole frame of [raw] into a new .m4a at [target]; what was copied, and how many frames.
+     * Copies every whole frame of [raw] into a new .m4a at [target], once [stopped] all but the Stop tap's end
+     * ([keptOnStop]); what was copied, and how many frames.
      */
-    private fun copyFrames(raw: File, target: FileDescriptor): Pair<AdtsFormat, Long> {
+    private fun copyFrames(raw: File, target: FileDescriptor, stopped: Boolean): Pair<AdtsFormat, Long> {
         var muxer: MediaMuxer? = null
         try {
             val buffer = ByteBuffer.allocate(ADTS_MAX_FRAME)
             val info = MediaCodec.BufferInfo()
             var track = 0
             var frame = 0L
-            val copied = raw.inputStream().buffered(Recordings.RAW_READ_BYTES).use { input ->
-                readAdts(input, buffer.array()) { format, bytes ->
+            // Counted first: how many are kept depends on how many there are.
+            val kept = if (!stopped) Long.MAX_VALUE else readFrames(raw, buffer.array())?.let { (format, frames) ->
+                keptOnStop(frames, format.sampleRate.toDouble() / SAMPLES_PER_AAC_FRAME)
+            } ?: 0L
+            val copied = readFrames(raw, buffer.array()) { format, bytes ->
+                if (frame < kept) {
                     val out = muxer ?: MediaMuxer(target, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4).also {
                         muxer = it
                         track = it.addTrack(format.mediaFormat())
@@ -346,11 +352,15 @@ object Takes {
             }
             checkNotNull(copied) { "No sound in $raw" }
             muxer?.stop()
-            return copied
+            return copied.first to frame
         } finally {
             muxer?.release()
         }
     }
+
+    /** Reads every whole frame of the raw take [raw] into [buffer], handing each to [onFrame] ([readAdts]). */
+    private fun readFrames(raw: File, buffer: ByteArray, onFrame: (AdtsFormat, Int) -> Unit = { _, _ -> }) =
+        raw.inputStream().buffered(Recordings.RAW_READ_BYTES).use { readAdts(it, buffer, onFrame) }
 
     /** What an .m4a's writer needs to know about a raw take's sound. */
     private fun AdtsFormat.mediaFormat(): MediaFormat =

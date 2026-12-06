@@ -25,11 +25,25 @@ class MixTest {
 
     @Test
     fun aMusicTakeIsRaisedEvenlyToJustUnderTheTopButNeverLowered() {
-        assertEquals(0.89f, 0.1f * raise(0.1f), 0.0001f)
-        assertEquals(1f, raise(1f), 0.0001f)
-        assertEquals(31.6f, raise(0f), 0.0001f)
+        assertEquals(0.89f, 0.1f * raise(floatArrayOf(0.1f)), 0.0001f)
+        assertEquals(1f, raise(floatArrayOf(1f)), 0.0001f)
+        assertEquals(31.6f, raise(floatArrayOf(0f)), 0.0001f)
         // Its loudest moment stays clear of the soft ceiling: nothing of it is rounded off.
-        assertEquals((0.89f * 32768).roundToInt().toShort(), mixSample(0.2f * raise(0.2f)))
+        assertEquals((0.89f * 32768).roundToInt().toShort(), mixSample(0.2f * raise(floatArrayOf(0.2f))))
+    }
+
+    @Test
+    fun aKnockOrALonePluckDoesNotHoldTheRaiseBack() {
+        // A minute of quiet playing with two knocks in it.
+        val minute = FloatArray(700) { 0.1f }
+        minute[10] = 0.9f
+        minute[500] = 0.6f
+        assertEquals(0.89f, 0.1f * raise(minute), 0.0001f)
+        // A long take passes over 1 chunk in 1,000, and no more.
+        val hour = FloatArray(42_000) { if (it % 1_000 == 0) 0.9f else 0.1f }
+        assertEquals(0.89f, 0.1f * raise(hour), 0.0001f)
+        hour[1] = 0.9f
+        assertEquals(1f, raise(hour), 0.0001f)
     }
 
     @Test

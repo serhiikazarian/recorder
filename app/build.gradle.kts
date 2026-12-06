@@ -64,7 +64,7 @@ android {
         minSdk = 31
         targetSdk = 36
         versionCode = 193
-        versionName = "2.92"
+        versionName = "2.93"
 
         // The app speaks English and Ukrainian; leave out the libraries' other translations.
         resourceConfigurations += listOf("en", "uk")
