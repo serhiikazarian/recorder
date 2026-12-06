@@ -49,6 +49,7 @@ class RecorderApp : Application() {
         val trimDone = Trims.holdInterruptedTrim(this)
         appScope.launch {
             unfinished.forEach { (uri, step) -> Takes.settleUnfinished(this@RecorderApp, uri, step) }
+            Takes.clearBackings(this@RecorderApp)
             try {
                 Trims.finishInterruptedTrim(this@RecorderApp)
             } finally {

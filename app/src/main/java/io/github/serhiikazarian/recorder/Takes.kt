@@ -238,6 +238,17 @@ object Takes {
      */
     fun backingFile(context: Context, uri: Uri): File = File(context.cacheDir, uri.lastPathSegment + BACKING_EXTENSION)
 
+    /**
+     * Removes decoded backings ([backingFile]) no take is owed any more: 2.68-2.89 left one behind for a take
+     * discarded while it decoded. Listed before the journal is read, so a take begun meanwhile, noted before it
+     * decodes, keeps its own. Blocking.
+     */
+    fun clearBackings(context: Context) {
+        val found = context.cacheDir.listFiles { file -> BACKING_EXTENSION in file.name }.orEmpty()
+        val owed = journal(context).all().keys.mapTo(HashSet()) { Uri.parse(it).lastPathSegment }
+        found.filter { it.name.substringBefore('.') !in owed }.forEach { it.delete() }
+    }
+
     private fun takesDir(context: Context) = File(context.filesDir, "takes").apply { mkdirs() }
 
     private fun rawState(raw: File): RawState = when {

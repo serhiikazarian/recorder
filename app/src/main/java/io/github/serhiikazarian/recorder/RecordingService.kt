@@ -17,6 +17,7 @@ import android.graphics.drawable.Icon
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.media.AudioRecordingConfiguration
+import android.media.AudioRecordingMonitor
 import android.media.MediaRecorder
 import android.net.Uri
 import android.os.Build
@@ -102,6 +103,9 @@ class RecordingService : Service() {
     /** Whether Android has given the microphone to another app and this take hears silence (see [silenceWatch]). */
     private var silenced = false
 
+    /** The recorder [silenceWatch] is registered with, until [releaseRecorder]. */
+    private var watched: AudioRecordingMonitor? = null
+
     /**
      * Another app (the camera filming, a voice assistant, another recorder) took the microphone, and Android silences
      * this take without an error: the user is told once, so they can stop it or close the other app. A call is not
@@ -179,7 +183,7 @@ class RecordingService : Service() {
             if (!clean) vibrate()
             startTake(wav, uri, music)
             silenced = false
-            (recorder ?: wav?.monitor)?.registerAudioRecordingCallback(mainExecutor, silenceWatch)
+            watched = (recorder ?: wav?.monitor)?.also { it.registerAudioRecordingCallback(mainExecutor, silenceWatch) }
             check(backing?.play() != false) { "Android would not give the backing track the sound" }
             anchorBacking(uri)
             mutableLevels.value = FloatArray(0)
@@ -609,6 +613,9 @@ class RecordingService : Service() {
     }
 
     private fun releaseRecorder() {
+        // Left registered, older Android builds keep a thread and this service alive for every take.
+        watched?.unregisterAudioRecordingCallback(silenceWatch)
+        watched = null
         try {
             recorder?.release()
         } catch (e: RuntimeException) {

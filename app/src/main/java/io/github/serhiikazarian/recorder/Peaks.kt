@@ -53,6 +53,7 @@ private suspend fun decodeAudioPeaks(context: Context, uri: Uri, count: Int): Fl
         var peak = peaks[slice]
         for (i in 0 until samples.remaining() step 8) peak = max(peak, abs(samples.get(i).toInt()) / 32768f)
         peaks[slice] = peak
+        true
     }
     val loudest = peaks.max()
     if (loudest > 0f) for (i in peaks.indices) peaks[i] /= loudest
@@ -62,13 +63,13 @@ private suspend fun decodeAudioPeaks(context: Context, uri: Uri, count: Int): Fl
 /**
  * Decodes the sound of [uri] into 16-bit samples. [stride] reads the track's format and says how far to step through
  * its frames: 1 decodes every one, 3 every third ([frameStride]). [onSound] hears each piece: its time, its samples and
- * the decoder's format, which says their rate and channels. Throws if the file cannot be decoded.
+ * the decoder's format, which says their rate and channels; false stops there. Throws if the file cannot be decoded.
  */
 internal inline fun decodeAudio(
     context: Context,
     uri: Uri,
     stride: (MediaFormat) -> Int,
-    onSound: (timeUs: Long, samples: ShortBuffer, format: MediaFormat) -> Unit,
+    onSound: (timeUs: Long, samples: ShortBuffer, format: MediaFormat) -> Boolean,
 ) {
     val extractor = MediaExtractor()
     var decoder: MediaCodec? = null
@@ -106,9 +107,10 @@ internal inline fun decodeAudio(
             val index = codec.dequeueOutputBuffer(info, if (fed) 0 else DECODE_WAIT_US)
             if (index < 0) continue
             val output = codec.getOutputBuffer(index)!!
-            onSound(info.presentationTimeUs, output.order(ByteOrder.nativeOrder()).asShortBuffer(), codec.outputFormat)
+            val samples = output.order(ByteOrder.nativeOrder()).asShortBuffer()
+            val more = onSound(info.presentationTimeUs, samples, codec.outputFormat)
             codec.releaseOutputBuffer(index, false)
-            if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) break
+            if (!more || info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) break
         }
     } finally {
         decoder?.release()

@@ -20,6 +20,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.ShortBuffer
 import java.nio.channels.FileChannel
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.abs
 
 /** Frames mixed at a time. */
@@ -43,6 +44,9 @@ private const val PART_EXTENSION = ".part"
 /** How long the encoder may go without taking or giving anything before the save gives up, to try again later. */
 private const val ENCODER_STALL_MS = 10_000L
 
+/** How much of the backing past the voice's length its save decodes, in µs: far more than the clocks ever drift. */
+private const val BACKING_SPARE_US = 10_000_000L
+
 /**
  * Writes an overdub out (see Mix.kt): its voice, a WAV raw take recorded on the clean path, and its backing, decoded
  * from the recording it played, mixed in step, each at its loudness, then the whole at its own. A Music mode take,
@@ -56,6 +60,9 @@ internal object Mixdown {
 
     /** Keeps the note's lines whole; apart from [prepare]'s lock, so a decoding backing never holds up the timing. */
     private val noting = Any()
+
+    /** How much of its backing, in µs, each overdub being saved needs, by take: a decoding under way stops there. */
+    private val neededUs = ConcurrentHashMap<Uri, Long>()
 
     /**
      * Adds [line] ([MixNote.anchorLine], [MixNote.volumeLine]) to the note of [uri], while there is one: one that comes
@@ -96,7 +103,8 @@ internal object Mixdown {
 
     /**
      * Decodes the overdub [uri]'s backing ([note]) once, into [Takes.backingFile]: started with the take, so Stop
-     * finds it ready, and [write] waits for one under way. Throws if it cannot. Blocking.
+     * finds it ready, and [write] waits for one under way, which stops once past what the save needs ([neededUs]).
+     * One whose take was discarded (its note gone) stops and is not kept. Throws if it cannot. Blocking.
      */
     @Synchronized
     fun prepare(context: Context, uri: Uri, note: MixNote): File {
@@ -104,8 +112,16 @@ internal object Mixdown {
         if (file.exists()) return file
         // Whole or not there at all: a kill halfway leaves only the part.
         val part = File(file.path + PART_EXTENSION)
-        decode(context, Uri.parse(note.backing), part)
-        check(part.renameTo(file)) { "Could not keep $file" }
+        val mix = Takes.mixFile(context, uri)
+        try {
+            decode(context, Uri.parse(note.backing), part) { timeUs ->
+                timeUs <= (neededUs[uri] ?: Long.MAX_VALUE) && mix.exists()
+            }
+        } finally {
+            // A discarded take's backing is not kept.
+            if (!mix.exists()) part.delete()
+        }
+        check(mix.exists() && part.renameTo(file)) { "Could not keep $file" }
         return file
     }
 
@@ -133,10 +149,13 @@ internal object Mixdown {
     /** The overdub [uri]'s mixer: its backing, in step with the voice, each at its loudness ([balance]). */
     private fun mixer(context: Context, uri: Uri, note: MixNote, from: FileChannel, layout: WavLayout): Mixer {
         val backing = try {
+            neededUs[uri] = layout.durationMs * 1000 + BACKING_SPARE_US
             map(prepare(context, uri, note), note.loop)
         } catch (e: Exception) {
             Log.w(TAG, "Could not read the backing ${note.backing}; the voice goes alone", e)
             null
+        } finally {
+            neededUs.remove(uri)
         }
         val clock = BackingClock(note.anchors, layout.sampleRate, backing?.rate ?: layout.sampleRate, note.volumes)
         val sampled = sample(from, layout)
@@ -222,11 +241,11 @@ internal object Mixdown {
         }
     }
 
-    /** Decodes [uri] whole into the WAV [to]. Throws if it cannot. */
-    private fun decode(context: Context, uri: Uri, to: File) {
+    /** Decodes [uri] into the WAV [to], whole or until [more] says no at a piece's time (µs). Throws if it cannot. */
+    private fun decode(context: Context, uri: Uri, to: File, more: (Long) -> Boolean) {
         FileOutputStream(to).buffered(Recordings.RAW_READ_BYTES).use { out ->
             var started = false
-            decodeAudio(context, uri, stride = { 1 }) { _, samples, format ->
+            decodeAudio(context, uri, stride = { 1 }) { timeUs, samples, format ->
                 if (!started) {
                     val rate = format.getInteger(MediaFormat.KEY_SAMPLE_RATE)
                     out.write(wavHeader(rate, format.getInteger(MediaFormat.KEY_CHANNEL_COUNT), 0))
@@ -235,6 +254,7 @@ internal object Mixdown {
                 val bytes = ByteBuffer.allocate(samples.remaining() * 2).order(ByteOrder.LITTLE_ENDIAN)
                 bytes.asShortBuffer().put(samples)
                 out.write(bytes.array())
+                more(timeUs)
             }
             check(started) { "No sound in $uri" }
         }
