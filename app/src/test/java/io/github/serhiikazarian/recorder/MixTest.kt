@@ -10,21 +10,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** An overdub's mix: loudness, balance, the soft ceiling, and the backing put under the voice where it was heard. */
+/** An overdub's mix: balance, the soft ceiling, and the backing put under the voice where it was heard. */
 class MixTest {
-    private fun loudness(vararg parts: Pair<Int, Float>) = Loudness().apply {
-        parts.forEach { (count, size) -> repeat(count) { add(if (it % 2 == 0) size else -size) } }
-    }
-
-    @Test
-    fun aClickNeverSetsTheLoudness() {
-        val level = loudness(10_000 to 0.25f, 5 to 1f).level()
-        assertEquals(0.25f, level, 0.001f)
-    }
-
-    @Test
-    fun nothingAtAllHasNoLoudness() = assertEquals(0f, Loudness().level())
-
     @Test
     fun aQuietPartIsRaisedToItsLevelButNeverPastThirtyDecibels() {
         assertEquals(2f, gainTo(0.5f, 1f), 0.0001f)

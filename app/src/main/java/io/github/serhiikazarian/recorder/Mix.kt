@@ -23,14 +23,11 @@ import kotlin.math.tanh
  */
 private const val BACKING_SHARE = 0.59f
 
-/** Where a voice whose backing could not be read is brought: -3 dBFS, as loud as the phone leaves speech. */
-private const val MIX_LEVEL = 0.71f
+/** Where a voice whose backing could not be read is brought, on average: -16 dBFS, plain speech at full level. */
+private const val ALONE_LEVEL = 0.16f
 
 /** Nothing is raised by more than this, 30 dB, so a take with nothing played never turns its hiss into a roar. */
 private const val MAX_GAIN = 31.6f
-
-/** "Loud" is what all but the loudest thousandth of the samples stay under: a click or a knock never sets it. */
-private const val LOUD_SHARE = 0.999
 
 /**
  * Above this the mix bends smoothly towards full scale, which it never passes: only overs round off (2.68's 0.8 bent
@@ -38,37 +35,7 @@ private const val LOUD_SHARE = 0.999
  */
 private const val KNEE = 0.95f
 
-/** Steps of [Loudness]'s count per unit of full scale, and the largest size it tells apart. */
-private const val STEPS_PER_UNIT = 4_096
-private const val LARGEST = 8
-
-/** How loud a sound is: its samples counted by size ([add], -1..1 at full scale), from which [level] and [rms] read. */
-internal class Loudness {
-    private val counts = LongArray(STEPS_PER_UNIT * LARGEST)
-    private var total = 0L
-    private var power = 0.0
-
-    fun add(sample: Float) {
-        counts[(abs(sample) * STEPS_PER_UNIT).toInt().coerceAtMost(counts.size - 1)]++
-        total++
-        power += sample * sample
-    }
-
-    /** Its average loudness, as the ear takes it more than its peaks; 0 for nothing at all. */
-    fun rms(): Float = if (total == 0L) 0f else sqrt(power / total).toFloat()
-
-    /** How loud its loud parts are: what all but its loudest thousandth stay under; 0 for nothing at all. */
-    fun level(): Float {
-        var left = ((1 - LOUD_SHARE) * total).toLong()
-        for (step in counts.indices.reversed()) {
-            left -= counts[step]
-            if (left < 0) return (step + 1f) / STEPS_PER_UNIT
-        }
-        return 0f
-    }
-}
-
-/** The gain that brings a loud [level] to [to], never more than [MAX_GAIN]. */
+/** The gain that brings [level] to [to], never more than [MAX_GAIN]. */
 internal fun gainTo(level: Float, to: Float): Float = if (level * MAX_GAIN <= to) MAX_GAIN else to / level
 
 /**
@@ -194,7 +161,7 @@ internal class Mixer(
 
 /**
  * The voice's gain, from [chunks] spread over the take: set over the backing by their average loudness ([voiceGain]);
- * without a backing, its loud parts brought to [MIX_LEVEL].
+ * without a backing, brought to [ALONE_LEVEL].
  */
 internal fun balance(
     chunks: List<Chunk>,
@@ -203,24 +170,25 @@ internal fun balance(
     clock: BackingClock,
     bleeds: List<Bleed?>,
 ): Float {
-    val voice = Loudness()
-    val voiceAlone = Mixer(voiceChannels, backing, clock, 1f to 0f, bleeds)
-    for (chunk in chunks) voiceAlone.each(chunk) { voice.add(it) }
-    if (backing == null) return gainTo(voice.level(), MIX_LEVEL)
-    val played = Loudness()
-    val backingAlone = Mixer(voiceChannels, backing, clock, 0f to 1f)
-    for (chunk in chunks) backingAlone.each(chunk) { played.add(it) }
-    return voiceGain(voice.rms(), played.rms())
+    val voice = Mixer(voiceChannels, backing, clock, 1f to 0f, bleeds).rms(chunks)
+    if (backing == null) return gainTo(voice, ALONE_LEVEL)
+    return voiceGain(voice, Mixer(voiceChannels, backing, clock, 0f to 1f).rms(chunks))
 }
 
 /** At most [most] of these, spread evenly from the first. */
 internal fun <T> List<T>.spread(most: Int): List<T> = filterIndexed { i, _ -> i % ((size + most - 1) / most) == 0 }
 
-/** Hands [use] every sample this mixer makes of [chunk]. */
-private inline fun Mixer.each(chunk: Chunk, use: (Float) -> Unit) {
-    val out = FloatArray(chunk.frames * channels)
-    mix(chunk, out)
-    out.forEach(use)
+/** The average loudness (root mean square) of what this mixer makes of [chunks]; 0 for nothing at all. */
+private fun Mixer.rms(chunks: List<Chunk>): Float {
+    var power = 0.0
+    var count = 0L
+    for (chunk in chunks) {
+        val out = FloatArray(chunk.frames * channels)
+        mix(chunk, out)
+        for (x in out) power += x * x
+        count += out.size
+    }
+    return if (count == 0L) 0f else sqrt(power / count).toFloat()
 }
 
 /**
