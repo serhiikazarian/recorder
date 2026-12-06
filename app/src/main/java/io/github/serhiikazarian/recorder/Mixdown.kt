@@ -92,7 +92,7 @@ internal object Mixdown {
             val sampled = sample(from, layout)
             val bleeds = backing?.let { fitBleeds(sampled.spread(FIT_STRETCHES), layout.channels, it, clock) }.orEmpty()
             val voiceGain = balance(sampled, layout.channels, backing, clock, bleeds)
-            val mixer = Mixer(layout.channels, backing, clock, voiceGain to 1f, bleeds)
+            val mixer = Mixer(layout.channels, backing, clock, voiceGain to BACKING_GAIN, bleeds)
             val channels = mixer.channels
             val out = FloatArray(MIX_FRAMES * channels)
             val samples = ShortArray(MIX_FRAMES * channels)
