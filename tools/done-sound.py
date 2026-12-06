@@ -15,16 +15,14 @@ from pathlib import Path
 RATE = 44100
 # The note (Hz) and when it starts (s): G5, the low end of 2.92's falling pair (Serj, 2.94: one note, not two).
 NOTES = [(784.0, 0.0)]
-# How fast it fades (s to fall to about a third): slowly, so it still rings when it is cut (Serj, 2.95: "обрубанный").
-FADES = [0.25]
+# How fast it fades (s to fall to about a third).
+FADES = [0.07]
 # A touch of the octave above, for warmth without brightness.
 OCTAVE = 0.12
 # The soft start of the note (s), so it never clicks.
 ATTACK = 0.004
-# The whole sound's length (s), ending in a cut...
-LENGTH = 0.12
-# ...this short (s): abrupt, yet no click.
-CUT = 0.005
+# The whole sound's length (s); the last 20 ms fade to silence.
+LENGTH = 0.2
 # The loudest sample (dBFS): 2.5 dB under ding.ogg, since a held tone sounds louder than a tap.
 PEAK_DB = -25.0
 
@@ -38,7 +36,7 @@ def sample(t: float) -> float:
         rise = min(1.0, s / ATTACK)
         tone = math.sin(2 * math.pi * freq * s) + OCTAVE * math.sin(4 * math.pi * freq * s)
         total += rise * math.exp(-s / fade) * tone
-    tail = min(1.0, (LENGTH - t) / CUT)
+    tail = min(1.0, (LENGTH - t) / 0.02)
     return total * max(0.0, tail)
 
 
