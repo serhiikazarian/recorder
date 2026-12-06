@@ -1,5 +1,6 @@
 package io.github.serhiikazarian.recorder
 
+import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -117,6 +118,14 @@ object Recorder {
 
     fun intent(context: Context, action: String): Intent =
         Intent(context, RecordingService::class.java).setAction(action)
+
+    /** A tap that opens the app: the notifications' and the widget's. */
+    fun openApp(context: Context): PendingIntent = PendingIntent.getActivity(
+        context,
+        0,
+        Intent(context, MainActivity::class.java),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
 
     private fun sendIfActive(context: Context, action: String) {
         if (state.value is RecState.Active) send(context, intent(context, action))

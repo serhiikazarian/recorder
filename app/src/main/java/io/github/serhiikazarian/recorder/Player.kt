@@ -61,6 +61,9 @@ class Player(context: Context) {
     /** A call or another player taking the sound, or the headphones coming out, pauses playback. */
     private val focus = AudioFocus(this.context) { pause() }
 
+    /** The open recording on the lock screen and under the headphones' button; told of every change ([tell]). */
+    private val session = PlaySession(this.context, play = { play() }, pause = { pause() }, seek = { seekTo(it) })
+
     fun toggle(recording: Recording) {
         if (currentId == recording.id && media != null) {
             if (playing) pause() else play()
@@ -106,6 +109,7 @@ class Player(context: Context) {
             if (playing) media?.start()
         }
         scheduleStop()
+        tell()
     }
 
     /**
@@ -122,6 +126,7 @@ class Player(context: Context) {
     fun cycleSpeed() {
         speed = nextSpeed(speed)
         applySpeed()
+        tell()
     }
 
     /**
@@ -160,11 +165,13 @@ class Player(context: Context) {
         playing = false
         handler.removeCallbacks(stopCheck)
         focus.release()
+        tell()
     }
 
     /** Lets go of the recording, played to its end or put away: the row folds, and the speed is normal again. */
     fun close() {
         release()
+        session.hide()
         speed = PlayRules.speedOnTurn(speed, held = currentId, next = null)
         currentId = null
         // stopAtMs stays: it belongs to the open Trim window, which clears it when it closes.
@@ -184,7 +191,10 @@ class Player(context: Context) {
         }
         playing = true
         applySpeed()
+        tell()
     }
+
+    private fun tell() = session.update(playing, positionMs, speed)
 
     /** Only while playing: setting a speed on a paused MediaPlayer starts it. */
     private fun applySpeed() {
@@ -227,6 +237,7 @@ class Player(context: Context) {
         currentId = recording.id
         durationMs = recording.durationMs
         positionMs = 0
+        session.show(recording)
         val player = MediaPlayer()
         media = player
         player.setOnPreparedListener {

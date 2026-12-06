@@ -33,7 +33,7 @@ class RecorderWidget : AppWidgetProvider() {
 
             views.setOnClickPendingIntent(
                 R.id.widget_open,
-                PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java), immutable),
+                Recorder.openApp(context),
             )
 
             when (state) {

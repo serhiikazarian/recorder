@@ -85,6 +85,7 @@
     <string name="mic_taken">Another app took over the microphone</string>
 
     <string name="notification_channel">Recording</string>
+    <string name="playback_channel">Playback</string>
     <string name="widget_description">Start and stop a recording from the home screen</string>
     <string name="shortcut_record_short">New recording</string>
     <string name="shortcut_record_long">Start a new recording</string>

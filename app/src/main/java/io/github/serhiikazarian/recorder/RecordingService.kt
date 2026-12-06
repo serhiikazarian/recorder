@@ -514,7 +514,7 @@ class RecordingService : Service() {
         val notification = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_wave)
             .setContentTitle(getString(R.string.state_saving))
-            .setContentIntent(openApp())
+            .setContentIntent(Recorder.openApp(this))
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setSilent(true)
@@ -729,7 +729,7 @@ class RecordingService : Service() {
             // The same single line in both states, so the lock-screen capsule and the pill keep
             // one size when you pause and resume. The dim line and the Resume button show pause.
             .setContentTitle(getString(R.string.state_recording))
-            .setContentIntent(openApp())
+            .setContentIntent(Recorder.openApp(this))
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setSilent(true)
@@ -771,14 +771,6 @@ class RecordingService : Service() {
             .setStyle(style)
             .build()
     }
-
-    /** A tap on the notification opens the app. */
-    private fun openApp(): PendingIntent = PendingIntent.getActivity(
-        this,
-        0,
-        Intent(this, MainActivity::class.java),
-        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-    )
 
     /** A recording to play under a new one. */
     private class Overdub(val id: Long, val uri: Uri, val loop: Boolean)

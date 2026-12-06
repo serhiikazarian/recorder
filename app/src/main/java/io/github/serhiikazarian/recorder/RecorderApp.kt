@@ -27,14 +27,13 @@ class RecorderApp : Application() {
     override fun onCreate() {
         super.onCreate()
         saveRecordingOnCrash()
-        val channel = NotificationChannel(
-            RecordingService.CHANNEL_ID,
-            getString(R.string.notification_channel),
-            NotificationManager.IMPORTANCE_LOW,
-        ).apply {
-            setShowBadge(false)
+        val channels = listOf(
+            RecordingService.CHANNEL_ID to R.string.notification_channel,
+            PlaySession.CHANNEL_ID to R.string.playback_channel,
+        ).map { (id, name) ->
+            NotificationChannel(id, getString(name), NotificationManager.IMPORTANCE_LOW).apply { setShowBadge(false) }
         }
-        getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+        getSystemService(NotificationManager::class.java).createNotificationChannels(channels)
 
         // A fresh process is never recording: bring a widget left over from a killed
         // process back to its idle look.
