@@ -29,13 +29,11 @@ Plain voice recorder for Android (OnePlus 15, ColorOS 17). Kotlin + Compose, mod
 - Update this file at the end of a task only if a rule or step changed. Keep it short.
 
 ## Rules that bite (each one broke before)
-- **Never lose a recording.** Takes write a raw file first (`Takes`, kill-proof, whole at every moment); the `.m4a`/`.wav` is built from it after Stop or at the next start (`Recovery.settle`). Every file has a journal entry (`commit()`) written before the risky step; delete only what is confirmed gone; the raw take goes last, after its file is published and checked. Trim writes a spare and a `TrimNote` first (`Trims`), locks its recording app-wide (`isTrimming`, check `usable()`). `IS_PENDING` only on a new file, never a saved one (1.40 lost every trim). An empty raw take must never sit beside a recording.
-- **Threads.** Recording start/stop on the main thread, on purpose (keeps the safety order simple). Every other wait off it and masked by motion (Serj: "a tad slower but still smooth"). `Player` opens and closes files on one background thread, in order.
-- **Nothing loops while hidden** (`MainViewModel.inView`); outside the app nothing animates (ColorOS ignores it).
-- **Seek thumb** runs on its own clock (`SeekGlide`) at playback speed, never on the raw position, which the phone reads badly; never jumps back at the end. Position read 20×/s, never per frame. Scrub is a fake sound (`Sounds.scrub`), `MediaPlayer` paused once per drag.
-- **Audio paths.** Music mode and overdub voice record on the clean path (`WavTake`, no automatic level); a refused part drops alone (`takeWays`), never stopping a take, and nothing is said about it. Music mode takes are raised evenly on Stop (`Mixdown`, `raise`). The overdub mix's sound (since 2.73; `PART_OVER_BACKING` is his balance by ear) is Serj's approved baseline: simplifying code must not change a sample. Read `Mix`/`Mixdown`/`Bleed` before touching it.
-- **Waveform reader** steps with `MediaExtractor.advance()`, never seeks. Live waveform colours by how long loud sound holds, never by peak alone (the phone pins speech at full scale); keep `SMOOTHING` (Serj's pick).
-- **The list**: a new card shows at once and bounces until saved (`DropIn`); the list slides to the top in one eased scroll by pixels (`TitleSpace.showTop`), never a fade or a jump (Serj: "no jarring fades"). A mask over a moving row belongs to the still thing it protects.
-- **UI sounds** about -24 dBFS, normal ringer mode only, never while recording, one `Sounds` for the app.
-- Online only for the update check, only when tapped. Release key: `SIGNING.md`.
-- Serj tests on the phone; nothing here can. Say what is untried.
+- **Never lose a recording.** Raw take first (`Takes`), file built from it after Stop or next start (`Recovery.settle`); journal entry before every risky step; raw take deleted last. Trim: spare + `TrimNote` first, recording locked (`usable()`). `IS_PENDING` only on new files.
+- **Threads.** Record start/stop on main; every other wait off it, masked by motion.
+- **Hidden app:** nothing loops; outside the app nothing animates.
+- **Seek thumb** on its own clock (`SeekGlide`), never the raw position.
+- **Audio.** Music mode and overdub voice on the clean path (`WavTake`); a refused part drops silently, never stops a take. Overdub mix sound is Serj's approved baseline: refactors must not change a sample.
+- **List:** new cards bounce until saved; slide to top by pixels, never a fade or jump.
+- Waveform reader never seeks (`advance()`). UI sounds quiet, never while recording. Online only for the tapped update check. Release key: `SIGNING.md`.
+- Serj tests on the phone; say what is untried.
