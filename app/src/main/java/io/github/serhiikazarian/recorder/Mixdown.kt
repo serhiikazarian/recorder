@@ -16,6 +16,7 @@ import java.io.IOException
 import java.io.RandomAccessFile
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.nio.ShortBuffer
 import java.nio.channels.FileChannel
 
 /** Frames mixed at a time. */
@@ -23,6 +24,9 @@ private const val MIX_FRAMES = 4_096
 
 /** The most of a decoded backing that is mixed: what one mapping of a file reaches, some 3 hours of stereo. */
 private const val MAX_BACKING_BYTES = Int.MAX_VALUE.toLong()
+
+/** At most how many chunks of the voice the speaker's copy in it is worked out from: some 1 s, spread over the take. */
+private const val FIT_STRETCHES = 12
 
 /** A backing being decoded is written here first, beside where it goes once whole. */
 private const val PART_EXTENSION = ".part"
@@ -82,15 +86,14 @@ internal object Mixdown {
                 null
             }
             val clock = BackingClock(note.anchors, layout.sampleRate, backing?.rate ?: layout.sampleRate)
-            val voiceLevel = Loudness()
-            mixAll(from, layout, Mixer(layout.channels, null, clock, 1f to 0f)) { out, n ->
-                voiceLevel.addAll(out, n * layout.channels)
-            }
-            val mixer = Mixer(layout.channels, backing, clock, partGains(voiceLevel.level(), backing?.level() ?: 0f))
+            val bleeds = backing?.let { fitBleeds(from, layout, it, clock) }.orEmpty()
+            val voiceLevel = measure(from, layout, Mixer(layout.channels, backing, clock, 1f to 0f, bleeds))
+            val backingLevel = backing?.let { measure(from, layout, Mixer(layout.channels, it, clock, 0f to 1f)) } ?: 0f
+            val bleedLevel = bleeds.maxOfOrNull { it?.level ?: 0f } ?: 0f
+            val gains = voiceGain(voiceLevel, backingLevel, bleedLevel) to 1f
+            val mixer = Mixer(layout.channels, backing, clock, gains, bleeds)
             val channels = mixer.channels
-            val mixed = Loudness()
-            mixAll(from, layout, mixer, every = MEASURE_EVERY) { out, n -> mixed.addAll(out, n * channels) }
-            val gain = mixGain(mixed.level())
+            val gain = mixGain(measure(from, layout, mixer), backingLevel)
             val samples = ShortArray(MIX_FRAMES * channels)
             val sink = if (note.wav) WavSink(target, layout, channels) else AacSink(target, layout.sampleRate, channels)
             sink.use {
@@ -103,8 +106,27 @@ internal object Mixdown {
             layout.durationMs
         }
 
-    private fun Loudness.addAll(samples: FloatArray, count: Int) {
-        for (i in 0 until count) add(samples[i])
+    /** How loud ([Loudness]) what [mixer] makes is, from every [MEASURE_EVERY]th chunk. */
+    private fun measure(voice: FileChannel, layout: WavLayout, mixer: Mixer): Float {
+        val loudness = Loudness()
+        mixAll(voice, layout, mixer, every = MEASURE_EVERY) { out, n ->
+            for (i in 0 until n * mixer.channels) loudness.add(out[i])
+        }
+        return loudness.level()
+    }
+
+    /** The speaker's copy in each channel of the voice ([fitBleed]), from [FIT_STRETCHES] chunks spread over it. */
+    private fun fitBleeds(voice: FileChannel, layout: WavLayout, backing: Backing, clock: BackingClock): List<Bleed?> {
+        val chunks = (layout.frames + MIX_FRAMES - 1) / MIX_FRAMES
+        val every = ((chunks + FIT_STRETCHES - 1) / FIT_STRETCHES).toInt()
+        val stretches = List(layout.channels) { mutableListOf<Stretch>() }
+        chunks(voice, layout, every) { samples, first, frames ->
+            val reference = backing.reference(clock, first, frames)
+            stretches.forEachIndexed { c, list ->
+                list += Stretch(FloatArray(frames) { samples.get(it * layout.channels + c) / 32768f }, reference)
+            }
+        }
+        return stretches.map(::fitBleed)
     }
 
     /** Mixes the voice a chunk at a time, only every [every]th chunk, handing [onChunk] each and its frames. */
@@ -115,8 +137,21 @@ internal object Mixdown {
         every: Int = 1,
         onChunk: (out: FloatArray, frames: Int) -> Unit,
     ) {
-        val bytes = ByteBuffer.allocate(MIX_FRAMES * layout.frameBytes).order(ByteOrder.LITTLE_ENDIAN)
         val out = FloatArray(MIX_FRAMES * mixer.channels)
+        chunks(voice, layout, every) { samples, first, frames ->
+            mixer.mix(samples, first, frames, out)
+            onChunk(out, frames)
+        }
+    }
+
+    /** Reads the voice a chunk at a time, every [every]th one only, handing [onChunk] its samples and frames. */
+    private inline fun chunks(
+        voice: FileChannel,
+        layout: WavLayout,
+        every: Int,
+        onChunk: (samples: ShortBuffer, first: Long, frames: Int) -> Unit,
+    ) {
+        val bytes = ByteBuffer.allocate(MIX_FRAMES * layout.frameBytes).order(ByteOrder.LITTLE_ENDIAN)
         var frame = 0L
         var chunk = 0
         while (frame < layout.frames) {
@@ -130,8 +165,7 @@ internal object Mixdown {
                     }
                 }
                 bytes.flip()
-                mixer.mix(bytes.asShortBuffer(), frame, frames, out)
-                onChunk(out, frames)
+                onChunk(bytes.asShortBuffer(), frame, frames)
             }
             frame += frames
         }

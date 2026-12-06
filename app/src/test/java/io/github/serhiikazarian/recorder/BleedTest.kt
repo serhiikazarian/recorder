@@ -1,0 +1,47 @@
+package io.github.serhiikazarian.recorder
+
+import kotlin.math.sqrt
+import kotlin.random.Random
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** The speaker's copy of the backing in an overdub's voice, worked out and taken back out (2.70). */
+class BleedTest {
+    private val frames = 4_096
+
+    /** Stretches of a noisy backing, and of a voice made from them by [heard]: frame, reference -> sample. */
+    private fun stretches(heard: (Int, FloatArray, Random) -> Float): List<Stretch> {
+        val random = Random(7)
+        return List(6) {
+            val reference = FloatArray(frames + 2 * BLEED_MARGIN) { random.nextFloat() - 0.5f }
+            Stretch(FloatArray(frames) { n -> heard(n, reference, random) }, reference)
+        }
+    }
+
+    private fun power(values: List<Float>) = sqrt(values.sumOf { it.toDouble() * it } / values.size)
+
+    @Test
+    fun theSpeakersCopyIsFoundAndTakenOut() {
+        // 37 frames late, softened by the little speaker, a third as loud, under a quiet voice.
+        val all = stretches { n, r, random ->
+            val at = n + BLEED_MARGIN + 37
+            0.3f * (0.6f * r[at] + 0.3f * r[at + 1] + 0.1f * r[at + 2]) + 0.01f * (random.nextFloat() - 0.5f)
+        }
+        val bleed = checkNotNull(fitBleed(all))
+        val before = power(all.flatMap { it.voice.toList() })
+        val after = power(all.flatMap { s -> s.voice.indices.map { s.voice[it] - bleed.at(s.reference, it) } })
+        // Over 20 dB less of it.
+        assertTrue("$before -> $after", after < before / 10)
+    }
+
+    @Test
+    fun withHeadphonesThereIsNothingToTakeOut() {
+        assertNull(fitBleed(stretches { _, _, random -> random.nextFloat() - 0.5f }))
+    }
+
+    @Test
+    fun silenceHasNoCopy() {
+        assertNull(fitBleed(stretches { _, _, _ -> 0f }))
+    }
+}

@@ -30,15 +30,29 @@ class MixTest {
 
     @Test
     fun theBackingEndsUpAtFourFifthsOfTheVoice() {
-        // A quiet clean voice and a loud backing.
-        val (voice, backing) = partGains(0.05f, 0.9f)
-        assertEquals(0.8f, 0.9f * backing / (0.05f * voice), 0.0001f)
+        // A quiet clean voice under a loud backing, no speaker in it.
+        assertEquals(0.8f, 0.9f / (0.05f * voiceGain(0.05f, 0.9f, 0f)), 0.0001f)
     }
 
     @Test
-    fun aLoudMixIsBroughtDownAndAQuietOneUp() {
-        assertTrue(mixGain(1.6f) < 1f)
-        assertTrue(mixGain(0.2f) > 1f)
+    fun theSpeakersCopyIsNeverRaisedNearTheBacking() {
+        // Nothing sung: what is left is the speaker's copy, as loud as the voice track itself.
+        val gain = voiceGain(0.05f, 0.9f, 0.05f)
+        assertEquals(0.25f, 0.05f * gain / 0.9f, 0.0001f)
+    }
+
+    @Test
+    fun theMixGoesBackToTheBackingsOwnLoudness() {
+        assertEquals(1f, mixGain(0.6f, 0.6f), 0.0001f)
+        assertTrue(mixGain(1.2f, 0.6f) < 1f)
+        assertEquals(0.71f / 0.2f, mixGain(0.2f, 0f), 0.001f)
+    }
+
+    @Test
+    fun theOriginalPassesSampleForSample() {
+        for (sample in listOf(-30_000, -1, 0, 1, 12_345, 31_000)) {
+            assertEquals(sample.toShort(), mixSample(sample / 32768f, 1f))
+        }
     }
 
     @Test
@@ -86,10 +100,19 @@ class MixTest {
     }
 
     @Test
-    fun theBackingsLoudnessIsReadFromAShareOfItsSamples() {
-        val steady = ShortArray(8_000) { if (it % 2 == 0) 8_192 else -8_192 }
-        val backing = Backing(ShortBuffer.wrap(steady), 2, 48_000, 4_000, loop = false)
-        assertEquals(0.25f, backing.level(), 0.001f)
+    fun atTheSameRateTheBackingIsReadOnWholeFrames() {
+        // 10 µs into the backing is half a frame at 48 kHz: read on a whole one, never between two.
+        val clock = BackingClock(listOf(Anchor(0, 0, 10)), 48_000, 48_000)
+        assertEquals(clock.at(100), Math.rint(clock.at(100)), 0.0)
+    }
+
+    @Test
+    fun theReferenceIsTheBackingsChannelsAsOne() {
+        val backing = Backing(ShortBuffer.wrap(shortArrayOf(8_192, -8_192, 16_384, 0)), 2, 48_000, 2, loop = false)
+        val reference = backing.reference(BackingClock(emptyList(), 48_000, 48_000), 0, 2)
+        assertEquals(2 + 2 * BLEED_MARGIN, reference.size)
+        assertEquals(0f, reference[BLEED_MARGIN], 0.0001f)
+        assertEquals(0.25f, reference[BLEED_MARGIN + 1], 0.0001f)
     }
 
     @Test
