@@ -336,9 +336,10 @@ object Takes {
             var track = 0
             var frame = 0L
             // Counted first: how many are kept depends on how many there are.
-            val kept = if (!stopped) Long.MAX_VALUE else readFrames(raw, buffer.array())?.let { (format, frames) ->
+            val counted = if (stopped) readFrames(raw, buffer.array()) else null
+            val kept = counted?.let { (format, frames) ->
                 keptOnStop(frames, format.sampleRate.toDouble() / SAMPLES_PER_AAC_FRAME)
-            } ?: 0L
+            } ?: Long.MAX_VALUE
             val copied = readFrames(raw, buffer.array()) { format, bytes ->
                 if (frame < kept) {
                     val out = muxer ?: MediaMuxer(target, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4).also {
