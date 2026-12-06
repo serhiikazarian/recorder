@@ -251,7 +251,11 @@ class MainViewModel(private val app: Application) : AndroidViewModel(app) {
         // The list is hidden or locked while recording, so this is only a safeguard.
         if (Recorder.state.value is RecState.Active) return
         if (!usable(recording)) return
-        Recorder.overdub(app, recording, loop = recording.id in player.looped)
+        val loop = recording.id in player.looped
+        // Quiet before the microphone opens: cut off under it, a playing recording left a click that the voice's
+        // gain then raised (Serj, 2.76).
+        player.close()
+        Recorder.overdub(app, recording, loop)
     }
 
     /** A drag on [recording]'s seek bar, at [ms]: playback holds while a fake scrub sound follows the finger. */
