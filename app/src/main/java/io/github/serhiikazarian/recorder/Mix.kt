@@ -29,6 +29,9 @@ private const val LOUD_SHARE = 0.999
 /** Above this the mix bends smoothly towards full scale, which it never reaches: peaks round off, never clip. */
 private const val KNEE = 0.8f
 
+/** Loudness is measured on every this-many-th piece of a sound: plenty for its level, and quick. */
+internal const val MEASURE_EVERY = 8
+
 /** Steps of [Loudness]'s count per unit of full scale, and the largest size it tells apart. */
 private const val STEPS_PER_UNIT = 4_096
 private const val LARGEST = 8
@@ -106,6 +109,13 @@ internal class Backing(
     private val frames: Long,
     private val loop: Boolean,
 ) {
+    /** How loud it is ([Loudness.level]), from every [MEASURE_EVERY]th sample. */
+    fun level(): Float {
+        val loudness = Loudness()
+        for (i in 0 until (frames * channels).toInt() step MEASURE_EVERY) loudness.add(samples.get(i) / 32768f)
+        return loudness.level()
+    }
+
     /** Its [channel] at frame [at], between two frames by straight line; 0 outside it, -1..1. */
     fun sample(at: Double, channel: Int): Float {
         val place = if (loop && frames > 0) at.mod(frames.toDouble()) else at

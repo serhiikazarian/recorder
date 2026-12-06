@@ -29,12 +29,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 
-/**
- * A stopped take that is taking a while to be written out, or a copy being made: the card the list shows for it
- * meanwhile, and how far the writing has got, 0 to 1.
- */
-data class Saving(val recording: Recording, val progress: Float)
-
 /** Never changed once made: a list read afresh rebuilds only the rows whose recording differs, not every row. */
 @Immutable
 data class Recording(
@@ -119,7 +113,7 @@ object Recordings {
      * not, nothing is left of the copy. Blocking: call off the main thread.
      */
     fun finishCopy(context: Context, source: Recording, copy: Uri): Boolean = try {
-        copyWhole(context, source.uri, copy) { done -> noteSaving(copy, done) }
+        copyWhole(context, source.uri, copy)
         check(publish(context, copy)) { "MediaStore did not finish $copy" }
         true
     } catch (e: Exception) {
@@ -130,13 +124,13 @@ object Recordings {
         doneSaving(copy)
     }
 
-    /** Copies every byte of [source] into [target]; [onProgress] hears how far it has got, 0 to 1. */
-    private fun copyWhole(context: Context, source: Uri, target: Uri, onProgress: (Float) -> Unit) {
+    /** Copies every byte of [source] into [target]. */
+    private fun copyWhole(context: Context, source: Uri, target: Uri) {
         val resolver = context.contentResolver
         val fd = resolver.openFileDescriptor(source, "r") ?: error("Cannot read $source")
         ParcelFileDescriptor.AutoCloseInputStream(fd).channel.use { from ->
             val output = resolver.openOutputStream(target, "w") ?: error("Cannot write $target")
-            output.use { copyRange(from, 0, from.size(), it, onProgress) }
+            output.use { copyRange(from, 0, from.size(), it) }
         }
     }
 
@@ -252,14 +246,8 @@ object Recordings {
         }
     }
 
-    /** Copies [bytes] from [from] at [start] to [to]; [onProgress] hears each further hundredth done. */
-    internal fun copyRange(
-        from: FileChannel,
-        start: Long,
-        bytes: Long,
-        to: OutputStream,
-        onProgress: (Float) -> Unit = {},
-    ) {
+    /** Copies [bytes] from [from] at [start] to [to]. */
+    internal fun copyRange(from: FileChannel, start: Long, bytes: Long, to: OutputStream) {
         val buffer = ByteBuffer.allocate(RAW_READ_BYTES)
         var done = 0L
         while (done < bytes) {
@@ -268,20 +256,19 @@ object Recordings {
             val read = from.read(buffer, start + done)
             check(read > 0) { "The sound ended early" }
             to.write(buffer.array(), 0, read)
-            val before = done * 100 / bytes
             done += read
-            if (done * 100 / bytes > before) onProgress(done.toFloat() / bytes)
         }
     }
 
-    private val mutableSaving = MutableStateFlow(emptyMap<Long, Saving>())
+    private val mutableSaving = MutableStateFlow(emptyMap<Long, Recording>())
 
     /**
      * Stopped takes that are taking a while to be written out ([SAVING_CARD_AFTER_MS] or more), and every copy
-     * from its start, by id. The list shows their cards meanwhile, coming down as the writing goes, so a long
-     * wait is a slow drop and not a gap. One leaves only after its file is published, or could not be for now.
+     * from its start, by id. The list shows their cards meanwhile, bouncing where they landed until written, so a
+     * long wait is part of the drop and not a gap. One leaves only after its file is published, or could not be for
+     * now.
      */
-    val saving: StateFlow<Map<Long, Saving>> = mutableSaving.asStateFlow()
+    val saving: StateFlow<Map<Long, Recording>> = mutableSaving.asStateFlow()
 
     /** Whether recording [id] is still being written out: nothing may open it until that is done. */
     fun isSaving(id: Long): Boolean = id in mutableSaving.value
@@ -306,15 +293,8 @@ object Recordings {
         null
     }
 
-    /** Lists [card] as being saved, nothing written yet. */
-    private fun listSaving(card: Recording) = mutableSaving.update { it + (card.id to Saving(card, progress = 0f)) }
-
-    /** The writing of the take [uri] has got as far as [done], 0 to 1; never back, should it be tried again. */
-    internal fun noteSaving(uri: Uri, done: Float) = mutableSaving.update { now ->
-        val id = uri.lastPathSegment?.toLongOrNull()
-        val saving = now[id] ?: return@update now
-        if (done <= saving.progress) now else now + (saving.recording.id to saving.copy(progress = done))
-    }
+    /** Lists [card] as being saved. */
+    private fun listSaving(card: Recording) = mutableSaving.update { it + (card.id to card) }
 
     /** The writing of [uri] is over, done or not: it is no longer listed as being saved. */
     internal fun doneSaving(uri: Uri) =

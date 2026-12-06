@@ -130,7 +130,11 @@ class RecordingService : Service() {
             // Without that note on disk, a file cut off now could never be found again: do not record.
             check(Takes.rememberInProgress(this, uri)) { "Could not note the new recording" }
             // Without its note, the voice could not be told from a WAV take: do not record.
-            mix?.let { Mixdown.begin(this, uri, it) }
+            mix?.let { note ->
+                Mixdown.begin(this, uri, note)
+                // The backing is decoded while the take records, so Stop finds it ready.
+                appScope.launch { Mixdown.prepare(applicationContext, uri, note) }
+            }
             // Opened before the recorder, so the two start together.
             backing = overdub?.let { BackingTrack(this, it.uri, it.loop, ::backingInterrupted) }
             // On the clean path the start is silent: a buzz would be heard at the top of the take.

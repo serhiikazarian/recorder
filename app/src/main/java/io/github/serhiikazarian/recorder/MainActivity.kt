@@ -125,7 +125,7 @@ class MainActivity : ComponentActivity() {
             snackbar = snackbar,
             actions = remember { recorderActions() },
             background = backgroundStatus,
-            saving = { id -> saving.value[id]?.progress },
+            saving = { id -> id in saving.value },
             ahead = { viewModel.listedAhead },
         )
     }

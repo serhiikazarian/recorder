@@ -24,8 +24,8 @@ private const val MIX_FRAMES = 4_096
 /** The most of a decoded backing that is mixed: what one mapping of a file reaches, some 3 hours of stereo. */
 private const val MAX_BACKING_BYTES = Int.MAX_VALUE.toLong()
 
-/** Each step of the writing, of [STEPS]: decoding the backing, measuring the mix, writing it. */
-private const val STEPS = 3
+/** A backing being decoded is written here first, beside where it goes once whole. */
+private const val PART_EXTENSION = ".part"
 
 /**
  * Writes an overdub out (see Mix.kt): its voice, a WAV raw take recorded on the clean path, and its backing, decoded
@@ -52,142 +52,118 @@ internal object Mixdown {
         Takes.mixFile(context, uri).takeIf { it.exists() }?.let { MixNote.decode(it.readText()) }
 
     /**
-     * Writes the overdub into [target], a WAV or an .m4a as [note] says: the WAV raw take [voice] and the note's
-     * backing, decoded into [decoded] meanwhile. A backing that cannot be read leaves the voice alone. How long it is,
-     * in ms. [onProgress] hears how far it has got, 0 to 1. Throws when it could not; the voice is untouched. Blocking.
+     * Decodes the overdub [uri]'s backing ([note]) once, into [Takes.backingFile]: started with the take, so Stop
+     * finds it ready, and [write] waits for one under way. Throws if it cannot. Blocking.
      */
-    fun write(
-        context: Context,
-        voice: File,
-        decoded: File,
-        note: MixNote,
-        target: FileDescriptor,
-        onProgress: (Float) -> Unit,
-    ): Long = FileInputStream(voice).channel.use { from ->
-        val layout = checkNotNull(readWavLayout(from)) { "No sound in $voice" }
-        check(layout.frames > 0) { "No sound in $voice" }
-        var hundredths = 0
-        val step = { done: Int, share: Float ->
-            val now = ((done + share) * 100 / STEPS).toInt()
-            if (now > hundredths) {
-                hundredths = now
-                onProgress(now / 100f)
-            }
-        }
-        try {
-            val (backing, backingLevel) = try {
-                decode(context, Uri.parse(note.backing), decoded, note.loop) { step(0, it) }
+    @Synchronized
+    fun prepare(context: Context, uri: Uri, note: MixNote): File {
+        val file = Takes.backingFile(context, uri)
+        if (file.exists()) return file
+        // Whole or not there at all: a kill halfway leaves only the part.
+        val part = File(file.path + PART_EXTENSION)
+        decode(context, Uri.parse(note.backing), part)
+        check(part.renameTo(file)) { "Could not keep $file" }
+        return file
+    }
+
+    /**
+     * Writes the overdub [uri] into [target], a WAV or an .m4a as [note] says: the WAV raw take [voice] and the
+     * note's backing ([prepare]). A backing that cannot be read leaves the voice alone. How long it is, in ms. Throws
+     * when it could not; the voice is untouched. Blocking.
+     */
+    fun write(context: Context, uri: Uri, voice: File, note: MixNote, target: FileDescriptor): Long =
+        FileInputStream(voice).channel.use { from ->
+            val layout = checkNotNull(readWavLayout(from)) { "No sound in $voice" }
+            check(layout.frames > 0) { "No sound in $voice" }
+            val backing = try {
+                map(prepare(context, uri, note), note.loop)
             } catch (e: Exception) {
                 Log.w(TAG, "Could not read the backing ${note.backing}; the voice goes alone", e)
-                null to 0f
+                null
             }
             val clock = BackingClock(note.anchors, layout.sampleRate, backing?.rate ?: layout.sampleRate)
-            val voiceAlone = Mixer(layout.channels, null, clock, 1f to 0f)
             val voiceLevel = Loudness()
-            mixAll(from, layout, voiceAlone) { out, n, _ -> voiceLevel.addAll(out, n * voiceAlone.channels) }
-            val mixer = Mixer(layout.channels, backing, clock, partGains(voiceLevel.level(), backingLevel))
+            mixAll(from, layout, Mixer(layout.channels, null, clock, 1f to 0f)) { out, n ->
+                voiceLevel.addAll(out, n * layout.channels)
+            }
+            val mixer = Mixer(layout.channels, backing, clock, partGains(voiceLevel.level(), backing?.level() ?: 0f))
             val channels = mixer.channels
             val mixed = Loudness()
-            mixAll(from, layout, mixer) { out, n, share ->
-                mixed.addAll(out, n * channels)
-                step(1, share)
-            }
+            mixAll(from, layout, mixer, every = MEASURE_EVERY) { out, n -> mixed.addAll(out, n * channels) }
             val gain = mixGain(mixed.level())
             val samples = ShortArray(MIX_FRAMES * channels)
             val sink = if (note.wav) WavSink(target, layout, channels) else AacSink(target, layout.sampleRate, channels)
             sink.use {
-                mixAll(from, layout, mixer) { out, n, share ->
+                mixAll(from, layout, mixer) { out, n ->
                     for (i in 0 until n * channels) samples[i] = mixSample(out[i], gain)
                     it.write(samples, n * channels)
-                    step(2, share)
                 }
                 it.finish()
             }
             layout.durationMs
-        } finally {
-            decoded.delete()
         }
-    }
 
     private fun Loudness.addAll(samples: FloatArray, count: Int) {
         for (i in 0 until count) add(samples[i])
     }
 
-    /** Mixes the whole voice a chunk at a time, handing [onChunk] each, its frames, and how far it has got, 0 to 1. */
+    /** Mixes the voice a chunk at a time, only every [every]th chunk, handing [onChunk] each and its frames. */
     private inline fun mixAll(
         voice: FileChannel,
         layout: WavLayout,
         mixer: Mixer,
-        onChunk: (out: FloatArray, frames: Int, share: Float) -> Unit,
+        every: Int = 1,
+        onChunk: (out: FloatArray, frames: Int) -> Unit,
     ) {
         val bytes = ByteBuffer.allocate(MIX_FRAMES * layout.frameBytes).order(ByteOrder.LITTLE_ENDIAN)
         val out = FloatArray(MIX_FRAMES * mixer.channels)
         var frame = 0L
+        var chunk = 0
         while (frame < layout.frames) {
             val frames = minOf(MIX_FRAMES.toLong(), layout.frames - frame).toInt()
-            bytes.clear()
-            bytes.limit(frames * layout.frameBytes)
-            while (bytes.hasRemaining()) {
-                check(voice.read(bytes, layout.dataStart + frame * layout.frameBytes + bytes.position()) > 0) {
-                    "The voice ended early"
+            if (chunk++ % every == 0) {
+                bytes.clear()
+                bytes.limit(frames * layout.frameBytes)
+                while (bytes.hasRemaining()) {
+                    check(voice.read(bytes, layout.dataStart + frame * layout.frameBytes + bytes.position()) > 0) {
+                        "The voice ended early"
+                    }
                 }
+                bytes.flip()
+                mixer.mix(bytes.asShortBuffer(), frame, frames, out)
+                onChunk(out, frames)
             }
-            bytes.flip()
-            mixer.mix(bytes.asShortBuffer(), frame, frames, out)
             frame += frames
-            onChunk(out, frames, frame.toFloat() / layout.frames)
         }
     }
 
-    /**
-     * Decodes the backing [uri] whole into the WAV [to] and maps it; with its loudness level. [onProgress] hears how
-     * far it has got, 0 to 1. Throws if it cannot.
-     */
-    private fun decode(
-        context: Context,
-        uri: Uri,
-        to: File,
-        loop: Boolean,
-        onProgress: (Float) -> Unit,
-    ): Pair<Backing, Float> {
-        val loudness = Loudness()
-        var durationUs = 1L
+    /** Decodes [uri] whole into the WAV [to]. Throws if it cannot. */
+    private fun decode(context: Context, uri: Uri, to: File) {
         FileOutputStream(to).buffered(Recordings.RAW_READ_BYTES).use { out ->
             var started = false
-            decodeAudio(
-                context,
-                uri,
-                stride = { format ->
-                    durationUs = format.getLong(MediaFormat.KEY_DURATION).coerceAtLeast(1)
-                    1
-                },
-            ) { timeUs, samples, format ->
+            decodeAudio(context, uri, stride = { 1 }) { _, samples, format ->
                 if (!started) {
                     val rate = format.getInteger(MediaFormat.KEY_SAMPLE_RATE)
                     out.write(wavHeader(rate, format.getInteger(MediaFormat.KEY_CHANNEL_COUNT), 0))
                     started = true
                 }
                 val bytes = ByteBuffer.allocate(samples.remaining() * 2).order(ByteOrder.LITTLE_ENDIAN)
-                while (samples.hasRemaining()) {
-                    val sample = samples.get()
-                    loudness.add(sample / 32768f)
-                    bytes.putShort(sample)
-                }
+                bytes.asShortBuffer().put(samples)
                 out.write(bytes.array())
-                onProgress((timeUs.toFloat() / durationUs).coerceIn(0f, 1f))
             }
             check(started) { "No sound in $uri" }
         }
-        val backing = RandomAccessFile(to, "r").channel.use { channel ->
-            val layout = checkNotNull(readWavLayout(channel)) { "Could not decode $uri" }
-            val bytes = minOf(layout.dataBytes, MAX_BACKING_BYTES / layout.frameBytes * layout.frameBytes)
-            // Stays readable once the file is closed, and deleted.
-            val samples = channel.map(FileChannel.MapMode.READ_ONLY, layout.dataStart, bytes)
-                .order(ByteOrder.LITTLE_ENDIAN)
-                .asShortBuffer()
-            Backing(samples, layout.channels, layout.sampleRate, bytes / layout.frameBytes, loop)
-        }
-        return backing to loudness.level()
+    }
+
+    /** The decoded backing [file], mapped: read as needed, never all at once. */
+    private fun map(file: File, loop: Boolean): Backing = RandomAccessFile(file, "r").channel.use { channel ->
+        val layout = checkNotNull(readWavLayout(channel)) { "No sound in $file" }
+        val bytes = minOf(layout.dataBytes, MAX_BACKING_BYTES / layout.frameBytes * layout.frameBytes)
+        // Stays readable once the file is closed, and deleted.
+        val samples = channel.map(FileChannel.MapMode.READ_ONLY, layout.dataStart, bytes)
+            .order(ByteOrder.LITTLE_ENDIAN)
+            .asShortBuffer()
+        Backing(samples, layout.channels, layout.sampleRate, bytes / layout.frameBytes, loop)
     }
 
     /** Where the mix goes, 16-bit samples at a time. */

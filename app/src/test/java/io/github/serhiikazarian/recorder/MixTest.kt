@@ -86,6 +86,13 @@ class MixTest {
     }
 
     @Test
+    fun theBackingsLoudnessIsReadFromAShareOfItsSamples() {
+        val steady = ShortArray(8_000) { if (it % 2 == 0) 8_192 else -8_192 }
+        val backing = Backing(ShortBuffer.wrap(steady), 2, 48_000, 4_000, loop = false)
+        assertEquals(0.25f, backing.level(), 0.001f)
+    }
+
+    @Test
     fun aMonoVoiceIsHeardOnBothSidesOfAStereoBacking() {
         val backing = Backing(ShortBuffer.wrap(shortArrayOf(8_192, -8_192)), 2, 48_000, 1, loop = false)
         val mixer = Mixer(1, backing, BackingClock(emptyList(), 48_000, 48_000), 1f to 1f)

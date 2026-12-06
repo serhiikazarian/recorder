@@ -178,8 +178,8 @@ fun RecorderScreen(
     background: BackgroundStatus = BackgroundStatus(),
     /** Recordings shown as selected when the list first appears; for previews. */
     initialSelection: Set<Long> = emptySet(),
-    /** How far a stopped take that is still being saved has got, 0 to 1, by id; null for any other recording. */
-    saving: (Long) -> Float? = { null },
+    /** Whether a stopped take or a copy, by id, is still being saved. */
+    saving: (Long) -> Boolean = { false },
     /** The recordings listed ahead of their files, a copy or a long take: each drops in when first shown. */
     ahead: () -> Set<Long> = { emptySet() },
 ) {

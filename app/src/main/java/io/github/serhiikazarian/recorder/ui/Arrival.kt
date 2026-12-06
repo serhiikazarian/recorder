@@ -2,7 +2,6 @@ package io.github.serhiikazarian.recorder.ui
 
 import android.content.ContentUris
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.tween
@@ -32,10 +31,8 @@ import io.github.serhiikazarian.recorder.Recording
 import kotlin.math.roundToInt
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.launch
 
 /*
@@ -78,15 +75,6 @@ private const val ARRIVE_ROCK_SECOND = 0.3f
 /** How far down it is fully opaque, as a share of the drop, so the bounces never dim it. */
 private const val ARRIVE_OPAQUE_AT = 0.35f
 
-/**
- * How far down its drop a card comes, slowly, while its take is still being saved; the rest it falls, lands
- * and bounces as any card does, once the take is saved.
- */
-private const val SAVING_REACH = 0.7f
-
-/** How long the card takes to glide to each further hundredth of that slow way down. */
-private const val SINK_STEP_MS = 250
-
 /** How far the day label's cover reaches into the new card's place, so its fade is long and soft. */
 private val CoverReach = 28.dp
 
@@ -108,11 +96,11 @@ private val CoverFade = listOf(
 
 /**
  * The recording just saved or copied, which drops into the list once; null when there is none. [saving] tells
- * how far one that is still being written out has got, 0 to 1, and null once it is saved (or for any other
- * recording). [ahead]: the recordings listed before their files are saved, a copy or a long take.
+ * whether one is still being written out. [ahead]: the recordings listed before their files are saved, a copy or a
+ * long take.
  */
 @Stable
-internal class Arrival(val saving: (Long) -> Float? = { null }, val ahead: () -> Set<Long> = { emptySet() }) {
+internal class Arrival(val saving: (Long) -> Boolean = { false }, val ahead: () -> Set<Long> = { emptySet() }) {
     var id by mutableStateOf<Long?>(null)
 
     /** Set while the list goes to its top to show the arrival ([ShowArrival]): its card falls once it is there. */
@@ -130,10 +118,10 @@ internal class Arrival(val saving: (Long) -> Float? = { null }, val ahead: () ->
 
 /**
  * Follows the recording being written; once it stops, it is the one to drop into the list. So is a recording
- * newly listed [ahead] of its file, a copy. [saving]: how far the writing out has got (see [Arrival]).
+ * newly listed [ahead] of its file, a copy. [saving]: whether it is still being written out (see [Arrival]).
  */
 @Composable
-internal fun rememberArrival(active: RecState.Active?, saving: (Long) -> Float?, ahead: () -> Set<Long>): Arrival {
+internal fun rememberArrival(active: RecState.Active?, saving: (Long) -> Boolean, ahead: () -> Set<Long>): Arrival {
     val currentSaving by rememberUpdatedState(saving)
     val currentAhead by rememberUpdatedState(ahead)
     val arrival = remember { Arrival({ currentSaving(it) }, { currentAhead() }) }
@@ -190,8 +178,8 @@ internal class DropIn(arriving: Boolean) {
 
     /**
      * Falls faster and faster under the [arrival]'s cover, lands, bounces twice and rocks. A long take or a big
-     * copy that is still being written comes down slowly first, for as long as that lasts, so the wait is part
-     * of the drop.
+     * copy still being written out falls all the same and goes on bouncing where it landed until that is done:
+     * the wait is hidden in the bounces, never in a slow fall (Serj, 2.69: "it has to move").
      */
     suspend fun fall(id: Long, arrival: Arrival) {
         progress.snapTo(0f)
@@ -204,22 +192,15 @@ internal class DropIn(arriving: Boolean) {
         // The card is still invisible here, so the cover can appear at once.
         arrival.cover = 1f
         started = true
-        sink { arrival.saving(id) }
         coroutineScope {
-            launch { progress.animateTo(1f, fallAndBounce(from = progress.value)) }
-            launch { tilt.animateTo(0f, rock()) }
             launch { arrival.liftCover() }
-        }
-    }
-
-    /**
-     * While the take is still being written out ([saved] gives how far, null once it is done), the card comes
-     * down as far as the writing has got, to [SAVING_REACH] of its drop at most, gliding from each step to the
-     * next. Returns at once for a take that is saved already.
-     */
-    private suspend fun sink(saved: () -> Float?) {
-        snapshotFlow(saved).takeWhile { it != null }.collectLatest { done ->
-            progress.animateTo(sunk(done ?: 0f), tween(SINK_STEP_MS, easing = LinearEasing))
+            val landing = ARRIVE_TILT_DEG * ARRIVE_ROCK_FIRST
+            launch { tilt.animateTo(landing, tween(ARRIVE_FALL_MS, easing = EaseInOutSoft)) }
+            progress.animateTo(1f, tween(ARRIVE_FALL_MS, easing = EaseInFall))
+            while (arrival.saving(id)) progress.animateTo(1f, bounce(ARRIVE_BOUNCE_HEIGHT, ARRIVE_BOUNCE_MS))
+            launch { tilt.animateTo(0f, rockOut()) }
+            progress.animateTo(1f, bounce(ARRIVE_BOUNCE_HEIGHT, ARRIVE_BOUNCE_MS))
+            progress.animateTo(1f, bounce(ARRIVE_REBOUND_HEIGHT, ARRIVE_REBOUND_MS))
         }
     }
 
@@ -267,28 +248,18 @@ internal fun rememberDropIn(id: Long, arrival: Arrival): DropIn {
     return drop
 }
 
-/** How far down its drop, 0 to 1, a card has sunk whose take is [done] written out, 0 to 1. */
-internal fun sunk(done: Float): Float = done.coerceIn(0f, 1f) * SAVING_REACH
-
-/** Falls faster and faster from [from] of the way down, lands, then bounces up twice, lower and quicker. */
-private fun fallAndBounce(from: Float) = keyframes {
-    val landed = ARRIVE_FALL_MS
-    val bounced = landed + ARRIVE_BOUNCE_MS
-    durationMillis = bounced + ARRIVE_REBOUND_MS
-    from at 0 using EaseInFall
-    1f at landed using EaseOutSoft
-    1f - ARRIVE_BOUNCE_HEIGHT at landed + ARRIVE_BOUNCE_MS / 2 using EaseInFall
-    1f at bounced using EaseOutSoft
-    1f - ARRIVE_REBOUND_HEIGHT at bounced + ARRIVE_REBOUND_MS / 2 using EaseInFall
+/** One bounce from its place up [height] of the drop and back down, in [ms]: rising slower, falling faster. */
+private fun bounce(height: Float, ms: Int) = keyframes {
+    durationMillis = ms
+    1f at 0 using EaseOutSoft
+    1f - height at ms / 2 using EaseInFall
 }
 
-/** Tilted while falling, then rocking the other way at each touchdown, a little less each time. */
-private fun rock() = keyframes {
-    val landed = ARRIVE_FALL_MS
-    durationMillis = landed + ARRIVE_BOUNCE_MS + ARRIVE_REBOUND_MS
-    -ARRIVE_TILT_DEG at 0 using EaseInOutSoft
-    ARRIVE_TILT_DEG * ARRIVE_ROCK_FIRST at landed using EaseInOutSoft
-    -ARRIVE_TILT_DEG * ARRIVE_ROCK_SECOND at landed + ARRIVE_BOUNCE_MS using EaseInOutSoft
+/** Rocked back at the first touchdown, it rocks the other way at the second, a little less, then settles. */
+private fun rockOut() = keyframes {
+    durationMillis = ARRIVE_BOUNCE_MS + ARRIVE_REBOUND_MS
+    ARRIVE_TILT_DEG * ARRIVE_ROCK_FIRST at 0 using EaseInOutSoft
+    -ARRIVE_TILT_DEG * ARRIVE_ROCK_SECOND at ARRIVE_BOUNCE_MS using EaseInOutSoft
 }
 
 /**

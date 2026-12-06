@@ -77,14 +77,11 @@ class MainViewModel(private val app: Application) : AndroidViewModel(app) {
                 }
         }
         viewModelScope.launch {
-            Recordings.saving
-                .map { now -> now.mapValues { it.value.recording } }
-                .distinctUntilChanged()
-                .collect { now ->
-                    val ended = beingSaved.keys.any { it !in now }
-                    listAhead(now)
-                    if (ended) refresh()
-                }
+            Recordings.saving.collect { now ->
+                val ended = beingSaved.keys.any { it !in now }
+                listAhead(now)
+                if (ended) refresh()
+            }
         }
     }
 

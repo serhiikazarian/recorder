@@ -106,7 +106,6 @@ object Takes {
         return appScope.launch {
             val file = fileOps(app, uri)
             val card = launch { Recordings.listAsSaving(app, uri, lengthMs) }
-            file.onProgress = { done -> Recordings.noteSaving(uri, done) }
             var settled = settle(step, file)
             repeat(FINISH_RETRIES) {
                 if (!settled) {
@@ -174,9 +173,6 @@ object Takes {
         /** Where the recording ends up: [uri], or a new file should Android have removed that one meanwhile. */
         var target = uri
 
-        /** Hears how far [build] has got, 0 to 1. */
-        var onProgress: (Float) -> Unit = {}
-
         override fun raw() = if (wav.exists()) wavState(wav) else rawState(raw)
 
         override fun build(): Boolean {
@@ -200,9 +196,9 @@ object Takes {
             }
             return try {
                 when {
-                    mix != null -> writeFromMix(context, wav, mix, backingFile(context, uri), target, onProgress)
-                    wav.exists() -> writeFromWav(context, wav, target, onProgress)
-                    else -> writeFromRaw(context, raw, target, onProgress)
+                    mix != null -> writeFromMix(context, uri, wav, mix, target)
+                    wav.exists() -> writeFromWav(context, wav, target)
+                    else -> writeFromRaw(context, raw, target)
                 }
                 true
             } catch (e: Exception) {
@@ -238,9 +234,11 @@ object Takes {
     /** An overdub's note, beside its voice ([MixNote]). Named as [rawFile]. */
     fun mixFile(context: Context, uri: Uri): File = File(takesDir(context), uri.lastPathSegment + MIX_EXTENSION)
 
-    /** An overdub's backing, decoded for the while its mix is written ([Mixdown]). Named as [rawFile]. */
-    private fun backingFile(context: Context, uri: Uri): File =
-        File(takesDir(context), uri.lastPathSegment + BACKING_EXTENSION)
+    /**
+     * An overdub's backing, decoded for its mix ([Mixdown.prepare]) until the take is saved. Named as [rawFile]; in
+     * the cache, as one decoded after its take was discarded is left behind.
+     */
+    fun backingFile(context: Context, uri: Uri): File = File(context.cacheDir, uri.lastPathSegment + BACKING_EXTENSION)
 
     private fun takesDir(context: Context) = File(context.filesDir, "takes").apply { mkdirs() }
 
@@ -268,7 +266,7 @@ object Takes {
      * says how long it is. Then makes sure the result plays as long as that, as [writeFromRaw] does. Throws when it
      * could not; the raw take is untouched either way. Blocking.
      */
-    private fun writeFromWav(context: Context, wav: File, target: Uri, onProgress: (Float) -> Unit) {
+    private fun writeFromWav(context: Context, wav: File, target: Uri) {
         val fd = context.contentResolver.openFileDescriptor(target, "rwt") ?: error("Cannot open $target for writing")
         fd.use {
             val layout = FileInputStream(wav).channel.use { from ->
@@ -277,7 +275,7 @@ object Takes {
                 // Not closed here: the descriptor is fd's, which closes it.
                 val out = FileOutputStream(it.fileDescriptor)
                 out.write(wavHeader(found.sampleRate, found.channels, found.dataBytes))
-                Recordings.copyRange(from, found.dataStart, found.dataBytes, out, onProgress)
+                Recordings.copyRange(from, found.dataStart, found.dataBytes, out)
                 found
             }
             checkLength(it.fileDescriptor, layout.durationMs)
@@ -285,22 +283,13 @@ object Takes {
     }
 
     /**
-     * Writes the overdub [target] from its voice, the WAV raw take [voice], and its [note]: the backing mixed in
-     * ([Mixdown]), decoded into [decoded] meanwhile. Then makes sure the result plays as long as the voice, as
-     * [writeFromRaw] does. Throws when it could not; the raw take is untouched either way. Blocking.
+     * Writes the overdub [uri] into [target] from its voice, the WAV raw take [voice], and its [note]: the backing
+     * mixed in ([Mixdown]). Then makes sure the result plays as long as the voice, as [writeFromRaw] does. Throws when
+     * it could not; the raw take is untouched either way. Blocking.
      */
-    private fun writeFromMix(
-        context: Context,
-        voice: File,
-        note: MixNote,
-        decoded: File,
-        target: Uri,
-        onProgress: (Float) -> Unit,
-    ) {
+    private fun writeFromMix(context: Context, uri: Uri, voice: File, note: MixNote, target: Uri) {
         val fd = context.contentResolver.openFileDescriptor(target, "rwt") ?: error("Cannot open $target for writing")
-        fd.use {
-            checkLength(it.fileDescriptor, Mixdown.write(context, voice, decoded, note, it.fileDescriptor, onProgress))
-        }
+        fd.use { checkLength(it.fileDescriptor, Mixdown.write(context, uri, voice, note, it.fileDescriptor)) }
     }
 
     /** Makes sure the file just written to [fd] plays about [expectedMs] long; throws if not. */
@@ -315,27 +304,24 @@ object Takes {
      * Writes the recording [target] out from the raw take [raw]: every whole frame, copied as it is, never
      * re-encoded, into an .m4a with its index. Then makes sure the result is as long as the frames add up to,
      * so a raw take is never given up for a file that does not play. Throws when it could not; the raw take is
-     * untouched either way. [onProgress] hears how far it has got, 0 to 1. Blocking.
+     * untouched either way. Blocking.
      */
-    private fun writeFromRaw(context: Context, raw: File, target: Uri, onProgress: (Float) -> Unit) {
+    private fun writeFromRaw(context: Context, raw: File, target: Uri) {
         val fd = context.contentResolver.openFileDescriptor(target, "rwt") ?: error("Cannot open $target for writing")
         fd.use {
-            val (format, frames) = copyFrames(raw, it.fileDescriptor, onProgress)
+            val (format, frames) = copyFrames(raw, it.fileDescriptor)
             checkLength(it.fileDescriptor, format.timeUs(frames) / 1000)
         }
     }
 
     /**
      * Copies every whole frame of [raw] into a new .m4a at [target]; what was copied, and how many frames.
-     * [onProgress] hears each further hundredth of the raw take done.
      */
-    private fun copyFrames(raw: File, target: FileDescriptor, onProgress: (Float) -> Unit): Pair<AdtsFormat, Long> {
+    private fun copyFrames(raw: File, target: FileDescriptor): Pair<AdtsFormat, Long> {
         var muxer: MediaMuxer? = null
         try {
             val buffer = ByteBuffer.allocate(ADTS_MAX_FRAME)
             val info = MediaCodec.BufferInfo()
-            val total = raw.length().coerceAtLeast(1)
-            var read = 0L
             var track = 0
             var frame = 0L
             val copied = raw.inputStream().buffered(Recordings.RAW_READ_BYTES).use { input ->
@@ -347,9 +333,6 @@ object Takes {
                     }
                     info.set(0, bytes, format.timeUs(frame++), MediaCodec.BUFFER_FLAG_KEY_FRAME)
                     out.writeSampleData(track, buffer, info)
-                    val before = read * 100 / total
-                    read += bytes
-                    if (read * 100 / total > before) onProgress(read.toFloat() / total)
                 }
             }
             checkNotNull(copied) { "No sound in $raw" }
