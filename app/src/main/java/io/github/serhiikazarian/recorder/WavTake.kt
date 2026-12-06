@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.media.AudioDeviceInfo
 import android.media.AudioFormat
 import android.media.AudioRecord
+import android.media.AudioRecordingMonitor
 import android.media.AudioTimestamp
 import android.os.Handler
 import android.os.Looper
@@ -106,6 +107,9 @@ class WavTake private constructor(private val record: AudioRecord, private val c
 
     /** The file's frame [frame] reached the microphone at [nanoTime]; its run began at the file's frame [from]. */
     class Heard(val from: Long, val frame: Long, val nanoTime: Long)
+
+    /** Its microphone's state as Android tells it, for [RecordingService]'s watch on it being silenced. */
+    val monitor: AudioRecordingMonitor get() = record
 
     /** The loudest sample since the last call, 0 to 32767, as MediaRecorder.getMaxAmplitude gives. */
     fun maxAmplitude(): Int = peak.getAndSet(0)

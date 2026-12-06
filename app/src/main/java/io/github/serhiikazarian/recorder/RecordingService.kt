@@ -16,6 +16,7 @@ import android.graphics.Color
 import android.graphics.drawable.Icon
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
+import android.media.AudioRecordingConfiguration
 import android.media.MediaRecorder
 import android.net.Uri
 import android.os.Build
@@ -98,6 +99,25 @@ class RecordingService : Service() {
     /** A call, by phone or over the internet, takes the microphone: the take pauses (see [pauseForCall]). */
     private val callWatch = AudioManager.OnModeChangedListener { mode -> pauseForCall(mode) }
 
+    /** Whether Android has given the microphone to another app and this take hears silence (see [silenceWatch]). */
+    private var silenced = false
+
+    /**
+     * Another app (the camera filming, a voice assistant, another recorder) took the microphone, and Android silences
+     * this take without an error: the user is told once, so they can stop it or close the other app. A call is not
+     * said: it pauses the take ([pauseForCall]).
+     */
+    private val silenceWatch = object : AudioManager.AudioRecordingCallback() {
+        override fun onRecordingConfigChanged(configs: List<AudioRecordingConfiguration>) {
+            val now = configs.any { it.isClientSilenced }
+            val active = state.value as? RecState.Active
+            if (now && !silenced && active?.paused == false && !inCall(audio().mode)) {
+                Recorder.notify(this@RecordingService, R.string.mic_taken)
+            }
+            silenced = now
+        }
+    }
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -153,6 +173,8 @@ class RecordingService : Service() {
             // On the clean path the start is silent: a buzz would be heard at the top of the take.
             if (!clean) vibrate()
             startTake(wav, uri, music)
+            silenced = false
+            (recorder ?: wav?.monitor)?.registerAudioRecordingCallback(mainExecutor, silenceWatch)
             check(backing?.play() != false) { "Android would not give the backing track the sound" }
             anchorBacking(uri)
             mutableLevels.value = FloatArray(0)
@@ -367,10 +389,12 @@ class RecordingService : Service() {
      * it: the call may go unanswered.
      */
     private fun pauseForCall(mode: Int) {
-        if (mode == AudioManager.MODE_NORMAL || mode == AudioManager.MODE_RINGTONE) return
-        if ((state.value as? RecState.Active)?.paused != false) return
+        if (!inCall(mode) || (state.value as? RecState.Active)?.paused != false) return
         pause()
     }
+
+    /** Whether the phone's sound [mode] is a call under way, by phone or over the internet; ringing is not. */
+    private fun inCall(mode: Int) = mode != AudioManager.MODE_NORMAL && mode != AudioManager.MODE_RINGTONE
 
     private fun audio() = getSystemService(AudioManager::class.java)
 
