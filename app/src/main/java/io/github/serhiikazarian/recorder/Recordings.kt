@@ -23,7 +23,6 @@ import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -62,11 +61,6 @@ object Recordings {
     /** How much of a raw take is read from storage at a time. */
     internal const val RAW_READ_BYTES = 256 * 1024
 
-    /**
-     * How long writing a stopped take out may take before the list shows its card coming down: about as long as
-     * a short take needs to appear, so only a long one is shown this way.
-     */
-    private const val SAVING_CARD_AFTER_MS = 400L
     private val NAME_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH.mm", Locale.US)
 
     /** Every audio file on the phone; the list watches it for changes. */
@@ -263,21 +257,21 @@ object Recordings {
     private val mutableSaving = MutableStateFlow(emptyMap<Long, Recording>())
 
     /**
-     * Stopped takes that are taking a while to be written out ([SAVING_CARD_AFTER_MS] or more), and every copy
-     * from its start, by id. The list shows their cards meanwhile, bouncing where they landed until written, so a
-     * long wait is part of the drop and not a gap. One leaves only after its file is published, or could not be for
-     * now.
+     * Stopped takes still being written out, and every copy, each from its start, by id. The list shows their cards
+     * meanwhile, bouncing where they landed until written, so a long wait is part of the drop and not a gap. One
+     * leaves only after its file is published, or could not be for now.
      */
     val saving: StateFlow<Map<Long, Recording>> = mutableSaving.asStateFlow()
 
     /** Whether recording [id] is still being written out: nothing may open it until that is done. */
     fun isSaving(id: Long): Boolean = id in mutableSaving.value
 
-    /** Lists the take [uri] as being saved, once that has taken [SAVING_CARD_AFTER_MS], if it can be read. */
-    internal suspend fun listAsSaving(context: Context, uri: Uri, lengthMs: Long) {
-        delay(SAVING_CARD_AFTER_MS)
+    /**
+     * Lists the take [uri] as being saved, if it can be read: from Stop, so its card bounces until it plays. Listed
+     * only after 400 ms (to 2.87), a card already shown could land just before and stop bouncing while still saved.
+     */
+    internal fun listAsSaving(context: Context, uri: Uri, lengthMs: Long) =
         savingCard(context, uri, lengthMs)?.let(::listSaving)
-    }
 
     /** The card for the unfinished recording [uri], [lengthMs] long, as MediaStore names it; null if it cannot say. */
     private fun savingCard(context: Context, uri: Uri, lengthMs: Long): Recording? = try {

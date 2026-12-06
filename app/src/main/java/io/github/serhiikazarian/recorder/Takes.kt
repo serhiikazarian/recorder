@@ -14,7 +14,6 @@ import java.io.IOException
 import java.nio.ByteBuffer
 import kotlin.math.abs
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -105,7 +104,7 @@ object Takes {
         val step = if (stopped) Step.PUBLISH else Step.RECORDING
         return appScope.launch {
             val file = fileOps(app, uri)
-            val card = launch { Recordings.listAsSaving(app, uri, lengthMs) }
+            Recordings.listAsSaving(app, uri, lengthMs)
             var settled = settle(step, file)
             repeat(FINISH_RETRIES) {
                 if (!settled) {
@@ -114,7 +113,6 @@ object Takes {
                 }
             }
             // Published by now, if it could be: whoever shows its card reads the list again and finds it there.
-            card.cancelAndJoin()
             Recordings.doneSaving(uri)
             if (settled) journal.clear(uri.toString())
             onDone(

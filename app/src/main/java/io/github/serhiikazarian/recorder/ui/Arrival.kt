@@ -97,7 +97,7 @@ private val CoverFade = listOf(
 /**
  * The recording just saved or copied, which drops into the list once; null when there is none. [saving] tells
  * whether one is still being written out. [ahead]: the recordings listed before their files are saved, a copy or a
- * long take.
+ * take.
  */
 @Stable
 internal class Arrival(val saving: (Long) -> Boolean = { false }, val ahead: () -> Set<Long> = { emptySet() }) {

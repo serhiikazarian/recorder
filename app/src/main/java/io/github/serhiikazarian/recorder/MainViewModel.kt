@@ -37,7 +37,7 @@ class MainViewModel(private val app: Application) : AndroidViewModel(app) {
      */
     private var beingSaved by mutableStateOf(emptyMap<Long, Recording>())
 
-    /** The recordings listed ahead of their files, a copy or a long take: each drops in when first shown. */
+    /** The recordings listed ahead of their files, a copy or a take: each drops in when first shown. */
     val listedAhead: Set<Long>
         get() = beingSaved.keys
 

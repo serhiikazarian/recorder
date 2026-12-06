@@ -180,7 +180,7 @@ fun RecorderScreen(
     initialSelection: Set<Long> = emptySet(),
     /** Whether a stopped take or a copy, by id, is still being saved. */
     saving: (Long) -> Boolean = { false },
-    /** The recordings listed ahead of their files, a copy or a long take: each drops in when first shown. */
+    /** The recordings listed ahead of their files, a copy or a take: each drops in when first shown. */
     ahead: () -> Set<Long> = { emptySet() },
 ) {
     val active = state as? RecState.Active
