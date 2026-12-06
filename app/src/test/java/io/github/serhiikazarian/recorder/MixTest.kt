@@ -4,8 +4,8 @@ import java.nio.ShortBuffer
 import kotlin.math.PI
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import kotlin.math.sqrt
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -33,22 +33,15 @@ class MixTest {
     }
 
     @Test
-    fun theBackingEndsUpAtFourFifthsOfTheVoice() {
-        assertEquals(0.8f, 0.9f / (0.05f * voiceGain(0.05f, 0.9f)), 0.0001f)
-        // Nothing sung: the voice stays as it was.
+    fun theBackingEndsUpAFifthUnderSerjsFourFifths() {
+        assertEquals(0.64f, 0.9f / (0.05f * voiceGain(0.05f, 0.9f)), 0.0001f)
+        // Nothing played: the voice stays as it was.
         assertEquals(1f, voiceGain(0f, 0.9f))
     }
 
     @Test
-    fun onlySingingCountsNeverHissOrTheSpeakersLeftover() {
-        assertTrue(sung(1e-3, 1e-3))
-        assertFalse(sung(1e-6, 0.0))
-        assertFalse(sung(1e-3, 2e-2))
-    }
-
-    @Test
-    fun aVoiceSungOverTheSpeakersCopyIsRaisedToItsBalance() {
-        // A backing at 0.5 heard on the speaker at 0.3; a voice at 0.1 sung over the first chunk, the second empty.
+    fun aPartPlayedOverTheSpeakersCopyIsRaisedToItsBalance() {
+        // A backing at 0.5 heard on the speaker at 0.3; a part at 0.1 played over the first chunk, the second empty.
         val frames = 4_096
         val tone = { n: Int, hz: Double -> sin(2 * PI * hz * n / 48_000) }
         val played = ShortArray(2 * frames) { (16_384 * tone(it, 440.0)).toInt().toShort() }
@@ -62,7 +55,7 @@ class MixTest {
         }
         val clock = BackingClock(emptyList(), 48_000, 48_000)
         val (voiceGain, _) = mixGains(chunks, 1, backing, clock, listOf(Bleed(0, floatArrayOf(0.3f))))
-        assertEquals(0.5f / 0.8f / 0.1f, voiceGain, 0.15f)
+        assertEquals(0.5f / 0.64f / 0.1f * sqrt(2f), voiceGain, 0.2f)
     }
 
     @Test

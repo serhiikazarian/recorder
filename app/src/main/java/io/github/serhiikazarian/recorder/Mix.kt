@@ -12,27 +12,19 @@ import kotlin.math.tanh
 /*
  * An overdub's mix, kept apart from Android so tests can run it. The voice is recorded alone, on the clean path, and
  * the backing is mixed in afterwards from its file, under the very moment of the voice it was heard with ([Anchor]).
- * The backing stays as it was, sample for sample; the voice, the speaker's copy taken out of it (Bleed.kt), is raised
- * to sit over it, judged only where someone sings; then the whole goes back to the backing's own loudness, only true
- * overs rounded off. All of it is worked out from a share of the take ([mixGains]); [Mixdown] does the files.
+ * The backing stays as it was, sample for sample; what was played (a voice, a second guitar), the speaker's copy
+ * taken out of it (Bleed.kt), is raised to sit over it by average loudness; then the whole goes back to the backing's
+ * own loudness, only true overs rounded off. All of it is worked out from a share of the take ([mixGains]);
+ * [Mixdown] does the files.
  */
 
-/** The backing sits at four fifths of the voice's average loudness: Serj's balance while recording (2.61). */
-private const val BACKING_SHARE = 0.8f
-
-/** Someone sings in a stretch of this many frames (20 ms) that is louder than... */
-private const val SUNG_FRAMES = 1_024
-
-/** ...the microphone's own hiss and a quiet room, -45 dBFS (as power)... */
-private const val SUNG_FLOOR = 3.2e-5
-
-/** ...and than this share of the speaker's copy taken out of it (as power, -10 dB): more than its leftover. */
-private const val SUNG_OVER_COPY = 0.1
+/** The backing's average loudness against what was played over it: Serj's 0.8 (2.61), then 20% quieter (2.72). */
+private const val BACKING_SHARE = 0.64f
 
 /** Where a voice without a backing to follow is brought: -3 dBFS, as loud as the phone's own level leaves speech. */
 private const val MIX_LEVEL = 0.71f
 
-/** Nothing is raised by more than this, 30 dB, so a take with nothing sung never turns its hiss into a roar. */
+/** Nothing is raised by more than this, 30 dB, so a take with nothing played never turns its hiss into a roar. */
 private const val MAX_GAIN = 31.6f
 
 /** "Loud" is what all but the loudest thousandth of the samples stay under: a click or a knock never sets it. */
@@ -78,16 +70,11 @@ internal class Loudness {
 internal fun gainTo(level: Float, to: Float): Float = if (level * MAX_GAIN <= to) MAX_GAIN else to / level
 
 /**
- * The voice's gain, its sung stretches on average as loud as [sung]: up to where the backing, on average as loud as
- * [backing], sits at four fifths of it. With nothing sung, or no backing to follow, as it is (the mix's gain sees to
- * that). 2.70 also kept what was left of the speaker's copy well under the backing, which held a voice sung next to the
- * speaker under the original (Serj: "new track gets overshadowed", 2.71); judging only sung stretches does that now.
+ * The voice's gain, on average as loud as [voice]: up to where the backing, on average as loud as [backing], sits at
+ * [BACKING_SHARE] of it. Silent, or no backing to follow, as it is (the mix's gain sees to that).
  */
-internal fun voiceGain(sung: Float, backing: Float): Float =
-    if (sung <= 0f || backing <= 0f) 1f else gainTo(sung, backing / BACKING_SHARE)
-
-/** Whether a stretch whose voice, the copy taken out, has [voice] power, and the copy [copy], is sung. */
-internal fun sung(voice: Double, copy: Double): Boolean = voice > SUNG_FLOOR && voice > SUNG_OVER_COPY * copy
+internal fun voiceGain(voice: Float, backing: Float): Float =
+    if (voice <= 0f || backing <= 0f) 1f else gainTo(voice, backing / BACKING_SHARE)
 
 /** The gain that brings the mix, at loud [mix], back to the backing's loudness [backing]; without one, to -3 dBFS. */
 internal fun mixGain(mix: Float, backing: Float): Float = gainTo(mix, if (backing > 0f) backing else MIX_LEVEL)
@@ -188,32 +175,11 @@ internal class Mixer(
         val (voiceGain, backingGain) = gains
         val reference = reference(chunk)
         for (f in 0 until chunk.frames) {
-            for (v in 0 until voiceChannels) voice[v] = sungAt(chunk, reference, f, v) * voiceGain
+            for (v in 0 until voiceChannels) voice[v] = voiceAt(chunk, reference, f, v) * voiceGain
             val at = clock.at(chunk.first + f)
             for (c in 0 until channels) {
                 val played = backing?.sample(at, c) ?: 0f
                 out[f * channels + c] = voice[c.coerceAtMost(voiceChannels - 1)] + played * backingGain
-            }
-        }
-    }
-
-    /** Adds to [loudness] the voice of [chunk], the speaker's copy taken out, where someone sings in it ([sung]). */
-    fun addSung(chunk: Chunk, loudness: Loudness) {
-        val reference = reference(chunk)
-        val stretch = FloatArray(SUNG_FRAMES)
-        for (v in 0 until voiceChannels) {
-            for (start in 0 until chunk.frames step SUNG_FRAMES) {
-                val n = minOf(SUNG_FRAMES, chunk.frames - start)
-                var voicePower = 0.0
-                var copyPower = 0.0
-                for (i in 0 until n) {
-                    val copy = copyAt(reference, start + i, v)
-                    val heard = chunk.samples.get((start + i) * voiceChannels + v) / 32768f - copy
-                    stretch[i] = heard
-                    voicePower += heard * heard
-                    copyPower += copy * copy
-                }
-                if (sung(voicePower / n, copyPower / n)) for (i in 0 until n) loudness.add(stretch[i])
             }
         }
     }
@@ -223,17 +189,13 @@ internal class Mixer(
         if (bleeds.any { it != null }) backing?.reference(clock, chunk.first, chunk.frames) else null
 
     /** The voice's channel [v] at frame [f] of [chunk], -1..1, its speaker's copy taken out. */
-    private fun sungAt(chunk: Chunk, reference: FloatArray?, f: Int, v: Int): Float =
-        chunk.samples.get(f * voiceChannels + v) / 32768f - copyAt(reference, f, v)
-
-    /** The speaker's copy under frame [f] in the voice's channel [v]; 0 without one. */
-    private fun copyAt(reference: FloatArray?, f: Int, v: Int): Float =
-        reference?.let { bleeds.getOrNull(v)?.at(it, f) } ?: 0f
+    private fun voiceAt(chunk: Chunk, reference: FloatArray?, f: Int, v: Int): Float =
+        chunk.samples.get(f * voiceChannels + v) / 32768f - (reference?.let { bleeds[v]?.at(it, f) } ?: 0f)
 }
 
 /**
  * The voice's gain and the whole mix's, from [chunks] spread over the take: the voice set over the backing by their
- * average loudness where someone sings ([voiceGain]), then the mix brought back to the backing's loudness ([mixGain]).
+ * average loudness ([voiceGain]), then the mix brought back to the backing's loudness ([mixGain]).
  */
 internal fun mixGains(
     chunks: List<Chunk>,
@@ -242,15 +204,15 @@ internal fun mixGains(
     clock: BackingClock,
     bleeds: List<Bleed?>,
 ): Pair<Float, Float> {
-    val sung = Loudness()
+    val voice = Loudness()
     val played = Loudness()
     val backingAlone = Mixer(voiceChannels, backing, clock, 0f to 1f)
     val voiceAlone = Mixer(voiceChannels, backing, clock, 1f to 0f, bleeds)
     for (chunk in chunks) {
-        voiceAlone.addSung(chunk, sung)
+        voiceAlone.each(chunk) { voice.add(it) }
         backingAlone.each(chunk) { played.add(it) }
     }
-    val voiceGain = voiceGain(sung.rms(), played.rms())
+    val voiceGain = voiceGain(voice.rms(), played.rms())
     val mixed = Loudness()
     val mixer = Mixer(voiceChannels, backing, clock, voiceGain to 1f, bleeds)
     for (chunk in chunks) mixer.each(chunk) { mixed.add(it) }
