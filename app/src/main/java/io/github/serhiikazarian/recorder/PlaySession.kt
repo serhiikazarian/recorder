@@ -67,7 +67,8 @@ internal class PlaySession(
     /** Where playback stands; the lock screen's bar runs on from [positionMs] at [speed] while [playing]. */
     fun update(playing: Boolean, positionMs: Long, speed: Float) {
         val state = if (playing) PlaybackState.STATE_PLAYING else PlaybackState.STATE_PAUSED
-        session?.setPlaybackState(PlaybackState.Builder().setActions(ACTIONS).setState(state, positionMs, speed).build())
+        val now = PlaybackState.Builder().setActions(ACTIONS).setState(state, positionMs, speed).build()
+        session?.setPlaybackState(now)
     }
 
     /** Takes it off the lock screen and gives the headphones' button back to other apps. */
