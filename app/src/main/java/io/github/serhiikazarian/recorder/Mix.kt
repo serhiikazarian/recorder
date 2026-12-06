@@ -103,18 +103,18 @@ internal class BackingClock(
     private val backingRate: Int,
     volumes: List<Volume> = emptyList(),
 ) {
-    private val anchors = listOf(TOGETHER) + anchors.sortedBy { it.from }
-    private val volumes = volumes.sortedBy { it.from }
+    // Arrays, worked out once: asked every frame of the mix, they must not allocate or recount.
+    private val anchors = (listOf(TOGETHER) + anchors.sortedBy { it.from }).toTypedArray()
+    private val volumes = volumes.sortedBy { it.from }.toTypedArray()
+
+    /** How loud the speaker played from each of [volumes] on, against how it started. */
+    private val loudness = FloatArray(this.volumes.size) { 10f.pow((this.volumes[it].db - this.volumes[0].db) / 20) }
 
     /** The take's start, and every volume after the first: a press. */
-    private val hushes = listOf(0L) + this.volumes.drop(1).map { it.from }
+    private val hushes = longArrayOf(0L) + this.volumes.drop(1).map { it.from }
 
     /** How loud the speaker played under the voice's [frame], against how it started: 1 untold. */
-    fun speaker(frame: Long): Float {
-        val first = volumes.firstOrNull() ?: return 1f
-        val now = volumes.lastOrNull { it.from <= frame } ?: first
-        return 10f.pow((now.db - first.db) / 20)
-    }
+    fun speaker(frame: Long): Float = loudness.getOrElse(volumes.indexOfLast { it.from <= frame }) { 1f }
 
     /** How much of the voice is kept at its [frame]: none at the start and around a press of the volume buttons. */
     fun kept(frame: Long): Float {

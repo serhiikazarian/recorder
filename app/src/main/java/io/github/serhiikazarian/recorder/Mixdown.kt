@@ -7,6 +7,7 @@ import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.media.MediaMuxer
 import android.net.Uri
+import android.os.SystemClock
 import android.util.Log
 import java.io.Closeable
 import java.io.File
@@ -38,6 +39,9 @@ private const val CD_RATE = 44_100
 /** A backing being decoded is written here first, beside where it goes once whole. */
 private const val PART_EXTENSION = ".part"
 
+/** How long the encoder may go without taking or giving anything before the save gives up, to try again later. */
+private const val ENCODER_STALL_MS = 10_000L
+
 /**
  * Writes an overdub out (see Mix.kt): its voice, a WAV raw take recorded on the clean path, and its backing, decoded
  * from the recording it played, mixed in step, each at its loudness, then the whole at its own.
@@ -48,14 +52,21 @@ internal object Mixdown {
     /** Starts the note of the overdub [uri], before it records. Throws if it could not be written. */
     fun begin(context: Context, uri: Uri, note: MixNote) = Takes.mixFile(context, uri).writeText(note.head())
 
-    /** Adds [line] ([MixNote.anchorLine], [MixNote.volumeLine]) to the note of [uri]. Blocking. */
-    @Synchronized
+    /** Keeps the note's lines whole; apart from [prepare]'s lock, so a decoding backing never holds up the timing. */
+    private val noting = Any()
+
+    /**
+     * Adds [line] ([MixNote.anchorLine], [MixNote.volumeLine]) to the note of [uri], while there is one: one that comes
+     * after the take is saved is let go. Blocking.
+     */
     fun note(context: Context, uri: Uri, line: String) {
-        try {
-            Takes.mixFile(context, uri).appendText(line)
-        } catch (e: IOException) {
-            // The mix then keeps things as they were started; never worth stopping a take for.
-            Log.w(TAG, "Could not note $line", e)
+        synchronized(noting) {
+            try {
+                Takes.mixFile(context, uri).takeIf { it.exists() }?.appendText(line)
+            } catch (e: IOException) {
+                // The mix then keeps things as they were started; never worth stopping a take for.
+                Log.w(TAG, "Could not note $line", e)
+            }
         }
     }
 
@@ -259,30 +270,35 @@ internal object Mixdown {
         override fun write(samples: ShortArray, count: Int) {
             var done = 0
             while (done < count) {
-                val index = codec.dequeueInputBuffer(DECODE_WAIT_US)
-                if (index >= 0) {
-                    val input = codec.getInputBuffer(index)!!.order(ByteOrder.nativeOrder())
-                    val n = minOf(count - done, input.remaining() / 2 / channels * channels)
-                    input.asShortBuffer().put(samples, done, n)
-                    codec.queueInputBuffer(index, 0, n * 2, timeUs(), 0)
-                    frames += n / channels
-                    done += n
-                }
-                drain(wait = false)
+                val index = input()
+                val buffer = codec.getInputBuffer(index)!!.order(ByteOrder.nativeOrder())
+                val n = minOf(count - done, buffer.remaining() / 2 / channels * channels)
+                buffer.asShortBuffer().put(samples, done, n)
+                codec.queueInputBuffer(index, 0, n * 2, timeUs(), 0)
+                frames += n / channels
+                done += n
             }
         }
 
         override fun finish() {
-            while (true) {
-                val index = codec.dequeueInputBuffer(DECODE_WAIT_US)
-                if (index >= 0) {
-                    codec.queueInputBuffer(index, 0, 0, timeUs(), MediaCodec.BUFFER_FLAG_END_OF_STREAM)
-                    break
-                }
-                drain(wait = false)
-            }
-            while (!drain(wait = true)) Unit
+            codec.queueInputBuffer(input(), 0, 0, timeUs(), MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+            val until = SystemClock.elapsedRealtime() + ENCODER_STALL_MS
+            while (!drain(wait = true)) check(SystemClock.elapsedRealtime() < until) { "The encoder never finished" }
             muxer.stop()
+        }
+
+        /**
+         * A free input buffer. What the encoder made is handed on first: an encoder with nowhere to put its sound takes
+         * nothing more, and a wait for room could run its full [DECODE_WAIT_US]. Throws should it stall.
+         */
+        private fun input(): Int {
+            val until = SystemClock.elapsedRealtime() + ENCODER_STALL_MS
+            while (true) {
+                drain(wait = false)
+                val index = codec.dequeueInputBuffer(DECODE_WAIT_US)
+                if (index >= 0) return index
+                check(SystemClock.elapsedRealtime() < until) { "The encoder stopped taking sound" }
+            }
         }
 
         override fun close() {
