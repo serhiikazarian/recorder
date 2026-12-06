@@ -3,6 +3,7 @@ package io.github.serhiikazarian.recorder
 import java.nio.ShortBuffer
 import kotlin.math.abs
 import kotlin.math.floor
+import kotlin.math.pow
 import kotlin.math.round
 import kotlin.math.roundToInt
 import kotlin.math.sign
@@ -32,6 +33,19 @@ private const val ALONE_LEVEL = 0.16f
 
 /** Nothing is raised by more than this, 30 dB, so a take with nothing played never turns its hiss into a roar. */
 private const val MAX_GAIN = 31.6f
+
+/**
+ * Around each press of the volume buttons the voice falls silent, from this long (s) before the change is noted to...
+ * the knock of the button sits right beside the microphone, and the voice's gain would raise it (Serj, 2.77: "just
+ * unpleasant loud sounds").
+ */
+private const val HUSH_BEFORE = 0.1f
+
+/** ...this long after it, fading out and in over... */
+private const val HUSH_AFTER = 0.25f
+
+/** ...this long. */
+private const val HUSH_FADE = 0.02f
 
 /**
  * Above this the mix bends smoothly towards full scale, which it never passes: only overs round off (2.68's 0.8 bent
@@ -68,15 +82,46 @@ internal fun mixSample(x: Float): Short =
  */
 internal data class Anchor(val from: Long, val frame: Long, val backingUs: Long)
 
+/**
+ * From the voice's frame [from] on, the speaker played the backing at [db], as Android rates its volume: the copy in
+ * the voice follows the volume buttons (Serj, 2.77: changing it "causes audio artefacts").
+ */
+internal data class Volume(val from: Long, val db: Float)
+
 /** Until the clocks tell better: the voice and the backing start together, as they are started. */
 private val TOGETHER = Anchor(0, 0, 0)
 
 /**
  * Where in the backing, in its frames at [backingRate], each frame of the voice, at [voiceRate], falls: by the latest
- * [anchors] that holds there. At the same rate, on whole frames, so the backing is read exactly as it was.
+ * [anchors] that holds there. At the same rate, on whole frames, so the backing is read exactly as it was. And how
+ * loud the speaker played it there, by the latest of [volumes].
  */
-internal class BackingClock(anchors: List<Anchor>, private val voiceRate: Int, private val backingRate: Int) {
+internal class BackingClock(
+    anchors: List<Anchor>,
+    private val voiceRate: Int,
+    private val backingRate: Int,
+    volumes: List<Volume> = emptyList(),
+) {
     private val anchors = listOf(TOGETHER) + anchors.sortedBy { it.from }
+    private val volumes = volumes.sortedBy { it.from }
+
+    /** How loud the speaker played under the voice's [frame], against how it started: 1 untold. */
+    fun speaker(frame: Long): Float {
+        val first = volumes.firstOrNull() ?: return 1f
+        val now = volumes.lastOrNull { it.from <= frame } ?: first
+        return 10f.pow((now.db - first.db) / 20)
+    }
+
+    /** How much of the voice is kept at its [frame]: none around a press of the volume buttons (every later volume). */
+    fun kept(frame: Long): Float {
+        var kept = 1f
+        for (i in 1 until volumes.size) {
+            val t = (frame - volumes[i].from).toFloat() / voiceRate
+            val inside = minOf(t + HUSH_BEFORE, HUSH_AFTER - t)
+            if (inside > 0) kept = minOf(kept, 1 - (inside / HUSH_FADE).coerceAtMost(1f))
+        }
+        return kept
+    }
 
     fun at(frame: Long): Double {
         // Before the voice's start (the speaker's copy looks a little back), as at its start.
@@ -102,7 +147,7 @@ internal class Backing(
         val at = clock.at(first + m - BLEED_MARGIN)
         var sum = 0f
         for (c in 0 until channels) sum += sample(at, c)
-        sum / channels
+        sum / channels * clock.speaker(first + m - BLEED_MARGIN)
     }
 
     /** Its [channel] at frame [at], between two frames by straight line; 0 outside it, -1..1. */
@@ -145,7 +190,8 @@ internal class Mixer(
         val (voiceGain, backingGain) = gains
         val reference = reference(chunk)
         for (f in 0 until chunk.frames) {
-            for (v in 0 until voiceChannels) voice[v] = voiceAt(chunk, reference, f, v) * voiceGain
+            val gain = voiceGain * clock.kept(chunk.first + f)
+            for (v in 0 until voiceChannels) voice[v] = voiceAt(chunk, reference, f, v) * gain
             val at = clock.at(chunk.first + f)
             for (c in 0 until channels) {
                 val played = backing?.sample(at, c) ?: 0f
@@ -197,30 +243,40 @@ private fun Mixer.rms(chunks: List<Chunk>): Float {
 
 /**
  * What an overdub's mix needs, noted beside its voice ([Takes.mixFile]) from the start, so a take cut off by a kill is
- * mixed too: the [backing] recording, whether it [loop]s, whether the result is a [wav], and the [anchors] as they
- * come.
+ * mixed too: the [backing] recording, whether it [loop]s, whether the result is a [wav], and the [anchors] and
+ * speaker [volumes] as they come.
  */
 internal data class MixNote(
     val backing: String,
     val loop: Boolean,
     val wav: Boolean,
     val anchors: List<Anchor> = emptyList(),
+    val volumes: List<Volume> = emptyList(),
 ) {
-    /** The note's first lines; each anchor follows on a line of its own ([anchorLine]). */
+    /** The note's first lines; each anchor and volume follows on a line of its own ([anchorLine], [volumeLine]). */
     fun head() = "$backing\n$loop\n$wav\n"
 
     companion object {
         fun anchorLine(anchor: Anchor) = "${anchor.from} ${anchor.frame} ${anchor.backingUs}\n"
 
+        fun volumeLine(volume: Volume) = "v ${volume.from} ${volume.db}\n"
+
         /** Null for no note. Only whole lines count: one a kill cut short is left out. */
         fun decode(text: String): MixNote? {
             val lines = text.split('\n').dropLast(1)
             if (lines.size < 3) return null
-            val anchors = lines.drop(3).mapNotNull { line ->
+            val (volumeLines, anchorLines) = lines.drop(3).partition { it.startsWith("v ") }
+            val anchors = anchorLines.mapNotNull { line ->
                 val numbers = line.split(' ').mapNotNull(String::toLongOrNull)
                 if (numbers.size == 3) Anchor(numbers[0], numbers[1], numbers[2]) else null
             }
-            return MixNote(lines[0], lines[1].toBoolean(), lines[2].toBoolean(), anchors)
+            val volumes = volumeLines.mapNotNull { line ->
+                val parts = line.split(' ')
+                val from = parts.getOrNull(1)?.toLongOrNull()
+                val db = parts.getOrNull(2)?.toFloatOrNull()
+                if (parts.size == 3 && from != null && db != null) Volume(from, db) else null
+            }
+            return MixNote(lines[0], lines[1].toBoolean(), lines[2].toBoolean(), anchors, volumes)
         }
     }
 }

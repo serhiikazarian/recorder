@@ -14,6 +14,7 @@ import android.content.pm.ServiceInfo
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.drawable.Icon
+import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.media.MediaRecorder
 import android.net.Uri
@@ -64,6 +65,16 @@ class RecordingService : Service() {
 
     /** Waits for the voice's and the backing's clocks after each start, for the mix ([anchorBacking]). */
     private var anchoring: Job? = null
+
+    /** The overdub whose speaker volume is noted ([noteVolume]), and the volume last noted; null while none is. */
+    private var volumeFor: Uri? = null
+    private var volumeDb = Float.NaN
+
+    private val volumeReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            volumeFor?.let(::noteVolume)
+        }
+    }
 
     private var wakeLock: PowerManager.WakeLock? = null
     private var jobs: Job? = null
@@ -132,6 +143,7 @@ class RecordingService : Service() {
             // Without its note, the voice could not be told from a WAV take: do not record.
             mix?.let { note ->
                 Mixdown.begin(this, uri, note)
+                watchVolume(uri)
                 // The backing is decoded while the take records, so Stop finds it ready.
                 appScope.launch { Mixdown.prepare(applicationContext, uri, note) }
             }
@@ -375,7 +387,7 @@ class RecordingService : Service() {
                 val heard = wavTake?.heard() ?: return@repeat
                 val backingUs = backing?.heardAt(heard.nanoTime) ?: return@repeat
                 val anchor = Anchor(heard.from, heard.frame, backingUs)
-                withContext(Dispatchers.IO) { Mixdown.note(applicationContext, uri, anchor) }
+                withContext(Dispatchers.IO) { Mixdown.note(applicationContext, uri, MixNote.anchorLine(anchor)) }
                 return@launch
             }
         }
@@ -531,6 +543,39 @@ class RecordingService : Service() {
     private fun releaseBacking() {
         backing?.release()
         backing = null
+        volumeFor?.let {
+            unregisterReceiver(volumeReceiver)
+            volumeFor = null
+        }
+    }
+
+    /** Notes the speaker's volume for the overdub [uri] now and at every change, until [releaseBacking]. */
+    private fun watchVolume(uri: Uri) {
+        volumeFor = uri
+        volumeDb = Float.NaN
+        ContextCompat.registerReceiver(
+            this,
+            volumeReceiver,
+            IntentFilter(VOLUME_CHANGED_ACTION),
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
+        noteVolume(uri)
+    }
+
+    /**
+     * Notes, for the mix, how loud the speaker plays the backing from the voice's frame now on ([Volume]), so its copy
+     * in the voice is taken out at the loudness it had.
+     */
+    private fun noteVolume(uri: Uri) {
+        val take = wavTake ?: return
+        val audio = audio()
+        val index = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
+        val db = audio.getStreamVolumeDb(AudioManager.STREAM_MUSIC, index, AudioDeviceInfo.TYPE_BUILTIN_SPEAKER)
+            .coerceAtLeast(QUIETEST_DB)
+        if (db == volumeDb) return
+        volumeDb = db
+        val line = MixNote.volumeLine(Volume(take.written, db))
+        scope.launch(Dispatchers.IO) { Mixdown.note(applicationContext, uri, line) }
     }
 
     private fun releaseRecorder() {
@@ -750,6 +795,12 @@ class RecordingService : Service() {
         private const val LEVEL_INTERVAL_MS = 60L
         private const val MAX_LEVELS = 240
         private const val STORAGE_CHECK_MS = 15_000L
+
+        /** Android's word that a volume changed: hidden, yet sent at once (the settings it keeps follow 0.5 s late). */
+        private const val VOLUME_CHANGED_ACTION = "android.media.VOLUME_CHANGED_ACTION"
+
+        /** A muted speaker counts as this quiet, so the mix's sums stay finite. */
+        private const val QUIETEST_DB = -60f
 
         /** A take stopped sooner than this may hold no sound yet, and goes without a word. */
         private const val HARDLY_BEGUN_MS = 2_000L

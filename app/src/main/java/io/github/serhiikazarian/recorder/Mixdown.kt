@@ -44,13 +44,14 @@ internal object Mixdown {
     /** Starts the note of the overdub [uri], before it records. Throws if it could not be written. */
     fun begin(context: Context, uri: Uri, note: MixNote) = Takes.mixFile(context, uri).writeText(note.head())
 
-    /** Adds [anchor] to the note of [uri]. Blocking. */
-    fun note(context: Context, uri: Uri, anchor: Anchor) {
+    /** Adds [line] ([MixNote.anchorLine], [MixNote.volumeLine]) to the note of [uri]. Blocking. */
+    @Synchronized
+    fun note(context: Context, uri: Uri, line: String) {
         try {
-            Takes.mixFile(context, uri).appendText(MixNote.anchorLine(anchor))
+            Takes.mixFile(context, uri).appendText(line)
         } catch (e: IOException) {
-            // The mix then keeps the voice and the backing as they were started; never worth stopping a take for.
-            Log.w(TAG, "Could not note $anchor", e)
+            // The mix then keeps things as they were started; never worth stopping a take for.
+            Log.w(TAG, "Could not note $line", e)
         }
     }
 
@@ -88,7 +89,7 @@ internal object Mixdown {
                 Log.w(TAG, "Could not read the backing ${note.backing}; the voice goes alone", e)
                 null
             }
-            val clock = BackingClock(note.anchors, layout.sampleRate, backing?.rate ?: layout.sampleRate)
+            val clock = BackingClock(note.anchors, layout.sampleRate, backing?.rate ?: layout.sampleRate, note.volumes)
             val sampled = sample(from, layout)
             val bleeds = backing?.let { fitBleeds(sampled.spread(FIT_STRETCHES), layout.channels, it, clock) }.orEmpty()
             val voiceGain = balance(sampled, layout.channels, backing, clock, bleeds)

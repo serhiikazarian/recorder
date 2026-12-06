@@ -46,7 +46,8 @@ class WavTake private constructor(private val record: AudioRecord, private val c
     private var pump: Thread? = null
 
     /** Frames written into the file so far. */
-    @Volatile private var written = 0L
+    @Volatile var written = 0L
+        private set
 
     /**
      * The file's frame that the microphone's first frame since it last started is, or would be: what it counts its

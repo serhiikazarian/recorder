@@ -129,6 +129,23 @@ class MixTest {
         val anchor = Anchor(0, 4_800, 130_000)
         val text = note.head() + MixNote.anchorLine(anchor) + "48000 48100 20"
         assertEquals(note.copy(anchors = listOf(anchor)), MixNote.decode(text))
+        val volume = Volume(48_000, -18.5f)
+        val withVolume = note.head() + MixNote.volumeLine(volume) + MixNote.anchorLine(anchor)
+        assertEquals(note.copy(anchors = listOf(anchor), volumes = listOf(volume)), MixNote.decode(withVolume))
         assertNull(MixNote.decode("content://x\ntrue"))
+    }
+
+    @Test
+    fun theSpeakersCopyFollowsTheVolumeButtonsAndTheirKnockIsHushed() {
+        // Turned down 6 dB (to half) a second in.
+        val clock = BackingClock(emptyList(), 48_000, 48_000, listOf(Volume(0, -12f), Volume(48_000, -18.0206f)))
+        assertEquals(1f, clock.speaker(47_999), 0.0001f)
+        assertEquals(0.5f, clock.speaker(48_000), 0.001f)
+        assertEquals(1f, BackingClock(emptyList(), 48_000, 48_000).speaker(48_000))
+        // The start is no press; around the press, from 0.1 s before to 0.25 s after, the voice is silent.
+        assertEquals(1f, clock.kept(0))
+        assertEquals(0f, clock.kept(48_000))
+        assertEquals(1f, clock.kept(48_000 - 4_801))
+        assertEquals(1f, clock.kept(48_000 + 12_001))
     }
 }
