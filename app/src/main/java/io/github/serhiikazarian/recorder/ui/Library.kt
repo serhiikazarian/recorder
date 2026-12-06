@@ -218,12 +218,14 @@ private fun RecordingList(
     val days = remember(list) { list.groupBy { epochDay(it.addedAtMs) } }
     val today = rememberToday()
     ShowArrival(arrival, list, title)
+    val lift = rememberListLift()
 
     LazyColumn(
         // A tap on empty space, not on a card or button, puts the playing recording away.
         modifier = Modifier
             .fillMaxSize()
             .then(modifier)
+            .liftWith(lift)
             .pointerInput(selecting, locked) {
                 if (!selecting && !locked) detectTapGestures { actions.closePlayer() }
             },
@@ -231,6 +233,8 @@ private fun RecordingList(
         contentPadding = PaddingValues(top = 20.dp, bottom = 28.dp),
         verticalArrangement = Arrangement.spacedBy(RowGap),
         flingBehavior = rememberTitleSnap(title),
+        // The end lifts with the finger instead ([ListLift]).
+        overscrollEffect = null,
     ) {
         item(key = "header") { FadingHeader(hidden = selecting, space = title.height, actions, filter) }
         if (setup.needsAttention) {
