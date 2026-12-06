@@ -3,14 +3,14 @@
 Plain voice recorder for Android (OnePlus 15, ColorOS 17). Kotlin + Compose, module `app`, package `io.github.serhiikazarian.recorder`, English and Ukrainian. Version: `versionName` in `app/build.gradle.kts`.
 
 ## Working with Serj
-- Serj does not code (he/him). Plain, short, step-by-step. Say before anything slow what runs and how long.
-- Do what he asked. If it reads more than one way (look, sound, behaviour), ask once with options, best first; for looks, draw previews. Other ideas go separately, in one line.
+- Serj does not code (he/him). Plain, concise, step-by-step. Say before anything slow what runs and how long.
+- If what he asked reads more than one way (look, sound, behaviour), ask once with options, best first; for looks, draw previews. Other ideas go separately, in one line.
 - He wants a simple workflow, automation and interactive controls wherever possible.
 - Quote his feedback in his own words, never in words he did not use.
 - Report in four lines: `<version> is out: <link>` (or what failed), `Changed:`, `Checked:`, `Try on the phone:` (after ⋮ > Check for updates).
 
 ## Code (Serj, standing)
-"I prefer code to be tight and precise. Don't add spaghetti code." Tight, focused, stable:
+"I prefer code to be tight and precise. Don't add spaghetti code." Focused, solid, stable:
 - The smallest surgical change. Reuse what exists. One home per piece of logic. Delete what a change makes dead.
 - Edit the file that owns the behaviour; find it with `rg -n` in `app/src`, read around the hit. History (`release-notes/`, `git log -S`) only for a why or a regression.
 - Tuning numbers: named constants at the top of their file, one-line comment (`SCREAMING_CASE` const, `PascalCase` sizes/colours). Shared values never retyped: colours from `MaterialTheme.colorScheme` and `ui/Theme.kt` (`RecordRed`, `BookmarkYellow`), text styles from `ui/Type.kt` (no `fontSize` at a call site), easing from `ui/Motion.kt`.
