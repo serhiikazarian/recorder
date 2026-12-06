@@ -25,8 +25,8 @@ import kotlin.math.tanh
  */
 private const val BACKING_SHARE = 0.59f
 
-/** The backing in the saved overdub: 10% under its own loudness, his part as loud as in 2.73 (Serj, 2.75). */
-internal const val BACKING_GAIN = 0.9f
+/** The backing in the saved overdub, his part as loud as in 2.73: 10% under its own loudness (2.75), then 20% (2.79). */
+internal const val BACKING_GAIN = 0.8f
 
 /** Where a voice whose backing could not be read is brought, on average: -16 dBFS, plain speech at full level. */
 private const val ALONE_LEVEL = 0.16f
