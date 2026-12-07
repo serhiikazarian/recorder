@@ -13,16 +13,14 @@ import android.util.Log
 import androidx.core.app.ServiceCompat
 import androidx.core.content.IntentCompat
 
-/**
- * What the lock screen and the headphones' button may do: play and pause. No bar: Android steps it every half
- * second, jerky on a short recording (Serj: "less is more"), so neither the length nor a seek is given.
- */
+/** What the headphones' button may do: play and pause. */
 private const val ACTIONS = PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or PlaybackState.ACTION_PLAY_PAUSE
 
 /**
- * The recording open in [Player] on the lock screen, in the shade and under the headphones' button: a media
- * session and its notification, from opening to letting go, playing or paused. It only mirrors [Player], which
- * calls [show], [update] and [hide]; its buttons call back into [Player]. Main thread only.
+ * The recording open in [Player] under the headphones' button: a media session and a plain notification in the
+ * shade, from opening to letting go, playing or paused. No player on the lock screen: Android draws one with a bar
+ * and skip buttons that do nothing here (Serj, 3.08: "I don't want this bar at all"). It only mirrors [Player],
+ * which calls [show], [update] and [hide]; the button calls back into [Player]. Main thread only.
  */
 internal class PlaySession(context: Context, private val play: () -> Unit, private val pause: () -> Unit) {
     private val context = context.applicationContext
@@ -34,7 +32,7 @@ internal class PlaySession(context: Context, private val play: () -> Unit, priva
         override fun onPause() = pause()
     }
 
-    /** Puts [recording] on the lock screen, paused until [update] says otherwise. */
+    /** Puts [recording] under the headphones' button, paused until [update] says otherwise. */
     fun show(recording: Recording) {
         val session = this.session ?: MediaSession(context, TAG).also {
             it.setCallback(callback)
@@ -51,14 +49,13 @@ internal class PlaySession(context: Context, private val play: () -> Unit, priva
             .setSmallIcon(R.drawable.ic_wave)
             .setContentTitle(recording.name)
             .setContentIntent(Recorder.openApp(context))
-            .setVisibility(Notification.VISIBILITY_PUBLIC)
-            .setStyle(Notification.MediaStyle().setMediaSession(session.sessionToken))
+            .setVisibility(Notification.VISIBILITY_SECRET)
             .build()
         // Only ever from a tap in the app, so Android lets it start.
         context.startService(Intent(context, PlaybackService::class.java).putExtra(EXTRA_NOTIFICATION, notification))
     }
 
-    /** Playing or paused; no place in the recording, so the lock screen shows no bar. */
+    /** Playing or paused; no place in the recording, which nothing here shows. */
     fun update(playing: Boolean) {
         val state = if (playing) PlaybackState.STATE_PLAYING else PlaybackState.STATE_PAUSED
         val now = PlaybackState.Builder()
@@ -68,7 +65,7 @@ internal class PlaySession(context: Context, private val play: () -> Unit, priva
         session?.setPlaybackState(now)
     }
 
-    /** Takes it off the lock screen and gives the headphones' button back to other apps. */
+    /** Takes the notification away and gives the headphones' button back to other apps. */
     fun hide() {
         session?.release()
         session = null

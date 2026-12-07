@@ -65,7 +65,7 @@ class Player(context: Context) {
     /** A call or another player taking the sound, or the headphones coming out, pauses playback. */
     private val focus = AudioFocus(this.context) { pause() }
 
-    /** The open recording on the lock screen and under the headphones' button; told of play and pause. */
+    /** The open recording under the headphones' button; told of play and pause. */
     private val session = PlaySession(this.context, play = { play() }, pause = { pause() })
 
     fun toggle(recording: Recording) {

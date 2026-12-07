@@ -28,6 +28,9 @@ private const val SCRUB_PITCH_MAX = 2f
 /** How loud a scrub grain over silence is, against one over the loudest part. */
 private const val SCRUB_QUIET_LEVEL = 0.35f
 
+/** How much louder the scrub plays than the other interface sounds (Serj, 3.08: 30% louder). */
+private const val SCRUB_GAIN = 1.3f
+
 /**
  * The app's few interface sounds: short, quiet, and kept in memory so they play at once.
  * They follow the phone's system volume and stay silent in silent or vibrate mode, and while
@@ -83,7 +86,7 @@ class Sounds(context: Context) {
     fun scrub(fraction: Float, loudness: Float) {
         val pitch = grains.next(fraction, SystemClock.uptimeMillis()) ?: return
         val level = SCRUB_QUIET_LEVEL + (1 - SCRUB_QUIET_LEVEL) * loudness.coerceIn(0f, 1f)
-        play(scrub, VOLUME * level, pitch)
+        play(scrub, VOLUME * SCRUB_GAIN * level, pitch)
     }
 
     private fun play(sound: Int, volume: Float = VOLUME, rate: Float = 1f) {
