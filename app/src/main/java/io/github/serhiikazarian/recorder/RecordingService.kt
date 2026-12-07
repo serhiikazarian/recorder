@@ -81,7 +81,7 @@ class RecordingService : Service() {
     private var wakeLock: PowerManager.WakeLock? = null
     private var jobs: Job? = null
 
-    /** The shutdown receiver and the call watch are registered: from [watch] until [finish]. */
+    /** The shutdown and unlock receivers and the call watch are registered: from [watch] until [finish]. */
     private var watching = false
 
     /** Stopped recordings still being written out; the service stays until there are none (see [save]). */
@@ -94,6 +94,16 @@ class RecordingService : Service() {
     private val shutdownReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             finish(keep = true)
+        }
+    }
+
+    /**
+     * The phone is unlocked: the notification is posted again, so the pill ColorOS draws anew after the lock screen
+     * shows the take as it is and answers its taps, rather than what it kept from before the lock.
+     */
+    private val unlockReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            publish()
         }
     }
 
@@ -254,6 +264,12 @@ class RecordingService : Service() {
             this,
             shutdownReceiver,
             IntentFilter(Intent.ACTION_SHUTDOWN),
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
+        ContextCompat.registerReceiver(
+            this,
+            unlockReceiver,
+            IntentFilter(Intent.ACTION_USER_PRESENT),
             ContextCompat.RECEIVER_NOT_EXPORTED,
         )
         audio().addOnModeChangedListener(mainExecutor, callWatch)
@@ -524,6 +540,7 @@ class RecordingService : Service() {
         mutableLevels.value = FloatArray(0)
         if (watching) {
             unregisterReceiver(shutdownReceiver)
+            unregisterReceiver(unlockReceiver)
             audio().removeOnModeChangedListener(callWatch)
             watching = false
         }
