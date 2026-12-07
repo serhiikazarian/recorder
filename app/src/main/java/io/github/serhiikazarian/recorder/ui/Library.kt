@@ -38,9 +38,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -51,6 +55,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.Lifecycle
@@ -224,6 +229,7 @@ private fun RecordingList(
         modifier = Modifier
             .fillMaxSize()
             .then(modifier)
+            .nestedScroll(rememberEndTick())
             .pointerInput(selecting, locked) {
                 if (!selecting && !locked) detectTapGestures { actions.closePlayer() }
             },
@@ -246,6 +252,34 @@ private fun RecordingList(
             }
             items(group, key = { it.id }, contentType = { CARD_ROW }) { recording ->
                 ListedRecording(recording, playback, leaving, selected, actions, arrival, onToggle, onDialog)
+            }
+        }
+    }
+}
+
+/**
+ * A light tick when the finger drags on past the list's last recording (Serj, 3.04: "a little haptic tick"), once
+ * until it lifts. Only the tick: the list's end looks as before. The phone's touch feedback setting rules it.
+ */
+@Composable
+private fun rememberEndTick(): NestedScrollConnection {
+    val haptics = LocalHapticFeedback.current
+    return remember(haptics) {
+        object : NestedScrollConnection {
+            var ticked = false
+
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                if (!ticked && source == NestedScrollSource.UserInput && available.y < 0f) {
+                    ticked = true
+                    haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                }
+                return Offset.Zero
+            }
+
+            // The finger lifts: the next drag past the end ticks again.
+            override suspend fun onPreFling(available: Velocity): Velocity {
+                ticked = false
+                return Velocity.Zero
             }
         }
     }
