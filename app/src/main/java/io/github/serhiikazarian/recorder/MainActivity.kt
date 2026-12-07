@@ -41,6 +41,12 @@ class MainActivity : ComponentActivity() {
     private var showMicrophone by mutableStateOf(false)
     private var backgroundStatus by mutableStateOf(BackgroundStatus())
 
+    /**
+     * The launcher shortcut asked to record: done once the screen is in front ([onResume]). From a cold start, earlier
+     * than that, Android may still count the app as in the background and refuse the recording service.
+     */
+    private var recordWhenShown = false
+
     /** The time a timed recording asked for while the microphone prompt was up; null for a plain one. */
     private var pendingLimitMs: Long? = null
 
@@ -272,6 +278,10 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (recordWhenShown) {
+            recordWhenShown = false
+            if (Recorder.state.value is RecState.Idle) record()
+        }
         // Back from a settings screen: show what changed.
         backgroundStatus = BackgroundSetup.status(this)
         // Back from allowing Recorder to install apps: carry on with the update.
@@ -301,7 +311,7 @@ class MainActivity : ComponentActivity() {
         if (intent?.action != Recorder.ACTION_START) return
         intent.action = null
         val fromRecents = intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
-        if (!fromRecents && Recorder.state.value is RecState.Idle) record()
+        if (!fromRecents) recordWhenShown = true
     }
 
     /** Starts recording, asking for what it needs first; with [limitMs], a timed recording. */

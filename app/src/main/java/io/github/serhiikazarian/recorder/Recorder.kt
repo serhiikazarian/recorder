@@ -178,6 +178,7 @@ object Recorder {
         true
     } catch (e: RuntimeException) {
         // IllegalStateException when the system considers us in the background.
+        Log.w("Recorder", "Android refused ${intent.action}", e)
         notify(context, R.string.error_start)
         false
     }
