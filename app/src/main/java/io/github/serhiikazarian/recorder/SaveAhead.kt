@@ -128,69 +128,46 @@ internal object SaveAhead {
 
     /**
      * An .m4a from a raw take of AAC frames: the frames copied as they are, as [Takes] writes it whole, frame by frame
-     * as each comes in whole. Ends where [readAdts] would: at a frame that is not one, or not of the first's format.
+     * as each comes in whole ([AdtsFrames]).
      */
     private class AacWriter(raw: File, private val target: FileDescriptor) : Writer {
         private val from = FileInputStream(raw).channel
-        private val head = ByteBuffer.allocate(ADTS_HEADER_BYTES)
+        private val frames = AdtsFrames(from)
         private val sound = ByteBuffer.allocate(ADTS_MAX_FRAME)
         private val info = MediaCodec.BufferInfo()
         private var muxer: MediaMuxer? = null
         private var track = 0
-        private var format: AdtsFormat? = null
 
         /** The whole frames found and not yet written: where each one's sound starts, and how long it is. */
         private val found = ArrayDeque<Pair<Long, Int>>()
-        private var scanned = 0L
-        private var frames = 0L
         private var written = 0L
-        private var ended = false
 
         @Volatile override var consumed = 0L
             private set
 
         override fun catchUp() {
-            scan()
-            val format = format ?: return
-            writeUpTo(aheadOfStop(frames, format.perSecond()))
+            frames.next { at, bytes -> found.addLast(at to bytes) }
+            val format = frames.format ?: return
+            writeUpTo(aheadOfStop(frames.count, format.perSecond()))
         }
 
         override fun finish(stopped: Boolean): Long {
-            scan()
-            val format = checkNotNull(format) { "No sound in the raw take" }
-            val kept = if (stopped) keptOnStop(frames, format.perSecond()) else frames
+            frames.next { at, bytes -> found.addLast(at to bytes) }
+            val format = checkNotNull(frames.format) { "No sound in the raw take" }
+            val kept = if (stopped) keptOnStop(frames.count, format.perSecond()) else frames.count
             writeUpTo(kept)
             checkNotNull(muxer).stop()
             return format.timeUs(kept) / 1000
         }
 
-        /** Finds the frames that have come in whole since the last look. */
-        private fun scan() {
-            while (!ended) {
-                val size = from.size()
-                if (scanned + ADTS_HEADER_BYTES > size) return
-                head.clear()
-                while (head.hasRemaining() && from.read(head, scanned + head.position()) > 0) Unit
-                val header = adtsHeader(head.array())
-                if (header == null || (format != null && header.format != format)) {
-                    ended = true
-                    return
-                }
-                val soundAt = scanned + ADTS_HEADER_BYTES + header.checksumBytes
-                if (soundAt + header.soundBytes > size) return
-                format = header.format
-                found.addLast(soundAt to header.soundBytes)
-                scanned = soundAt + header.soundBytes
-                frames++
-            }
-        }
-
         private fun writeUpTo(limit: Long) {
-            val format = format ?: return
+            val format = frames.format ?: return
             while (written < limit) {
                 val (at, bytes) = found.removeFirstOrNull() ?: return
-                sound.clear().limit(bytes)
-                while (sound.hasRemaining() && from.read(sound, at + sound.position()) > 0) Unit
+                sound.clear()
+                sound.limit(bytes)
+                // A frame that reads short is never written: the take is then written whole.
+                from.readFully(sound, at)
                 sound.flip()
                 val out = muxer ?: MediaMuxer(target, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4).also {
                     muxer = it

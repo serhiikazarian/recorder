@@ -1,7 +1,8 @@
 package io.github.serhiikazarian.recorder
 
 import java.io.EOFException
-import java.io.InputStream
+import java.nio.ByteBuffer
+import java.nio.channels.FileChannel
 
 /*
  * The raw sound of a take, as it is written while recording: AAC frames one after another, each behind a short
@@ -65,55 +66,55 @@ internal fun adtsHeader(bytes: ByteArray): AdtsHeader? {
 }
 
 /**
- * Reads a raw take frame by frame: each whole frame's sound is put at the start of [buffer] (at least
- * [ADTS_MAX_FRAME] long) and handed to [onFrame] with its length. Stops, without complaint, at the end or at
- * the first frame that is cut off, is not a frame, or is not of the same [AdtsFormat] as the first: everything
- * before it is good. Returns the format and how many frames were handed over; null when there was not one.
+ * Reads a raw take frame by frame, also one still being written: each [next] finds the frames that have come in whole
+ * since the last. Stops for good at the first frame that is not one, or not of the same [AdtsFormat] as the first:
+ * everything before it is good. A frame cut off at the end is waited for. The one reader of raw takes, for the file
+ * written ahead while recording ([SaveAhead]) and the one written whole ([Takes]).
  */
-internal fun readAdts(
-    input: InputStream,
-    buffer: ByteArray,
-    onFrame: (format: AdtsFormat, bytes: Int) -> Unit,
-): Pair<AdtsFormat, Long>? {
-    val head = ByteArray(ADTS_HEADER_BYTES)
+internal class AdtsFrames(private val channel: FileChannel) {
+    /** The take's format, from its first whole frame; null until there is one. */
     var format: AdtsFormat? = null
-    var frames = 0L
-    try {
-        while (true) {
-            input.readFully(head, ADTS_HEADER_BYTES)
-            val header = adtsHeader(head) ?: break
-            if (format != null && header.format != format) break
-            input.readFully(buffer, header.checksumBytes)
-            input.readFully(buffer, header.soundBytes)
+        private set
+
+    /** Whole frames found so far. */
+    var count = 0L
+        private set
+
+    private var at = 0L
+    private var ended = false
+    private val head = ByteBuffer.allocate(ADTS_HEADER_BYTES)
+
+    /**
+     * Hands [onFrame] where each whole frame found since the last look has its sound, and how many bytes; up to [max]
+     * frames in all. Throws when the file reads shorter than its size said.
+     */
+    fun next(max: Long = Long.MAX_VALUE, onFrame: (soundAt: Long, bytes: Int) -> Unit = { _, _ -> }) {
+        while (!ended && count < max) {
+            val size = channel.size()
+            if (at + ADTS_HEADER_BYTES > size) return
+            head.clear()
+            channel.readFully(head, at)
+            val header = adtsHeader(head.array())
+            if (header == null || (format != null && header.format != format)) {
+                ended = true
+                return
+            }
+            val soundAt = at + ADTS_HEADER_BYTES + header.checksumBytes
+            if (soundAt + header.soundBytes > size) return
             format = header.format
-            onFrame(header.format, header.soundBytes)
-            frames++
+            at = soundAt + header.soundBytes
+            count++
+            onFrame(soundAt, header.soundBytes)
         }
-    } catch (e: EOFException) {
-        // The end, or a last frame cut off partway: what came before it stands.
-    }
-    return format?.let { it to frames }
-}
-
-/** Whether a raw take holds at least one whole frame of sound. */
-internal fun hasAdtsFrame(input: InputStream): Boolean {
-    val head = ByteArray(ADTS_HEADER_BYTES)
-    return try {
-        input.readFully(head, ADTS_HEADER_BYTES)
-        val header = adtsHeader(head) ?: return false
-        input.readFully(ByteArray(ADTS_MAX_FRAME), header.checksumBytes + header.soundBytes)
-        true
-    } catch (e: EOFException) {
-        false
     }
 }
 
-/** Fills the first [count] bytes of [into], or throws [EOFException] when the stream ends before that. */
-private fun InputStream.readFully(into: ByteArray, count: Int) {
-    var done = 0
-    while (done < count) {
-        val read = read(into, done, count - done)
-        if (read < 0) throw EOFException()
-        done += read
+/** Fills [buffer] from [position] in the file on; throws [EOFException] when the file ends first. */
+internal fun FileChannel.readFully(buffer: ByteBuffer, position: Long) {
+    var at = position
+    while (buffer.hasRemaining()) {
+        val read = read(buffer, at)
+        if (read < 0) throw EOFException("The sound ended early at $at")
+        at += read
     }
 }

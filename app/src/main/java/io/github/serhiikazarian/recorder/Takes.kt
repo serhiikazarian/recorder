@@ -301,7 +301,8 @@ object Takes {
     private fun rawState(raw: File): RawState = when {
         !raw.exists() -> RawState.NONE
         else -> try {
-            if (raw.inputStream().use(::hasAdtsFrame)) RawState.SOUND else RawState.EMPTY
+            val frames = FileInputStream(raw).channel.use { AdtsFrames(it).apply { next(max = 1) }.count }
+            if (frames > 0) RawState.SOUND else RawState.EMPTY
         } catch (e: IOException) {
             // There, but out of reach right now: taken for sound, so nothing is removed and it is tried later.
             RawState.SOUND
@@ -382,11 +383,11 @@ object Takes {
             var track = 0
             var frame = 0L
             // Counted first: how many are kept depends on how many there are.
-            val counted = if (stopped) readFrames(raw, buffer.array()) else null
+            val counted = if (stopped) countFrames(raw) else null
             val kept = counted?.let { (format, frames) ->
                 keptOnStop(frames, format.sampleRate.toDouble() / SAMPLES_PER_AAC_FRAME)
             } ?: Long.MAX_VALUE
-            val copied = readFrames(raw, buffer.array()) { format, bytes ->
+            val copied = readFrames(raw, buffer) { format, bytes ->
                 if (frame < kept) {
                     val out = muxer ?: MediaMuxer(target, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4).also {
                         muxer = it
@@ -405,9 +406,25 @@ object Takes {
         }
     }
 
-    /** Reads every whole frame of the raw take [raw] into [buffer], handing each to [onFrame] ([readAdts]). */
-    private fun readFrames(raw: File, buffer: ByteArray, onFrame: (AdtsFormat, Int) -> Unit = { _, _ -> }) =
-        raw.inputStream().buffered(Recordings.RAW_READ_BYTES).use { readAdts(it, buffer, onFrame) }
+    /** Reads every whole frame of the raw take [raw] into [buffer], handing each to [onFrame] ([AdtsFrames]). */
+    private fun readFrames(raw: File, buffer: ByteBuffer, onFrame: (AdtsFormat, Int) -> Unit) =
+        FileInputStream(raw).channel.use { from ->
+            val frames = AdtsFrames(from)
+            frames.next { at, bytes ->
+                buffer.clear()
+                buffer.limit(bytes)
+                from.readFully(buffer, at)
+                buffer.flip()
+                onFrame(checkNotNull(frames.format), bytes)
+            }
+            frames.format?.let { it to frames.count }
+        }
+
+    /** The format of the raw take [raw] and how many whole frames it has; null when it has none. */
+    private fun countFrames(raw: File): Pair<AdtsFormat, Long>? = FileInputStream(raw).channel.use { from ->
+        val frames = AdtsFrames(from).apply { next() }
+        frames.format?.let { it to frames.count }
+    }
 }
 
 /** What an .m4a's writer needs to know about a raw take's sound. */

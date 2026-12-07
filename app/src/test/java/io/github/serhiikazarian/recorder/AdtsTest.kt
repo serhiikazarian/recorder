@@ -1,10 +1,12 @@
 package io.github.serhiikazarian.recorder
 
+import java.io.EOFException
+import java.io.File
+import java.io.RandomAccessFile
+import java.nio.ByteBuffer
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** A raw take read back, whole and cut off the ways a dying process leaves it. */
@@ -26,12 +28,25 @@ class AdtsTest {
 
     private fun sound(length: Int, fill: Int) = ByteArray(length) { fill.toByte() }
 
-    /** The sound of every frame [readAdts] hands over from [raw]. */
+    /** A raw take on disk holding [bytes], as the recorder leaves it. */
+    private fun file(bytes: ByteArray): File = File.createTempFile("take", ".aac").apply {
+        deleteOnExit()
+        writeBytes(bytes)
+    }
+
+    /** The format and count [AdtsFrames] finds in [raw], and the sound of every frame. */
     private fun read(raw: ByteArray): Pair<Pair<AdtsFormat, Long>?, List<ByteArray>> {
-        val buffer = ByteArray(ADTS_MAX_FRAME)
-        val frames = mutableListOf<ByteArray>()
-        val result = readAdts(raw.inputStream(), buffer) { _, bytes -> frames += buffer.copyOf(bytes) }
-        return result to frames
+        val sounds = mutableListOf<ByteArray>()
+        val result = RandomAccessFile(file(raw), "r").channel.use { channel ->
+            val frames = AdtsFrames(channel)
+            frames.next { at, bytes ->
+                val sound = ByteBuffer.allocate(bytes)
+                channel.readFully(sound, at)
+                sounds += sound.array()
+            }
+            frames.format?.let { it to frames.count }
+        }
+        return result to sounds
     }
 
     @Test
@@ -68,9 +83,42 @@ class AdtsTest {
     fun aTakeWithoutOneWholeFrameIsEmpty() {
         for (raw in listOf(ByteArray(0), ByteArray(64), frame(sound(300, 1)).copyOf(200))) {
             assertNull(read(raw).first)
-            assertFalse(hasAdtsFrame(raw.inputStream()))
         }
-        assertTrue(hasAdtsFrame(frame(sound(300, 1)).inputStream()))
+    }
+
+    @Test
+    fun aTakeStillRecordingIsReadAsItsFramesComeInWhole() {
+        val whole = frame(sound(300, 1)) + frame(sound(200, 2)) + frame(sound(100, 3))
+        val raw = file(ByteArray(0))
+        RandomAccessFile(raw, "r").channel.use { channel ->
+            val frames = AdtsFrames(channel)
+            val found = mutableListOf<Int>()
+            // The recorder's writes end anywhere: in a header, in the sound, between frames.
+            for (end in listOf(4, 200, 307, 320, 520, whole.size)) {
+                raw.writeBytes(whole.copyOf(end))
+                frames.next { _, bytes -> found += bytes }
+            }
+            assertEquals(listOf(300, 200, 100), found)
+            assertEquals(3L, frames.count)
+            // What comes after a frame that is not one is never read: the take ended there.
+            raw.appendBytes(ByteArray(64) + frame(sound(50, 4)))
+            frames.next { _, bytes -> found += bytes }
+            assertEquals(3L, frames.count)
+        }
+    }
+
+    @Test
+    fun aLookCanStopAfterTheFirstFrames() {
+        RandomAccessFile(file(frame(sound(300, 1)) + frame(sound(300, 2))), "r").channel.use { channel ->
+            val frames = AdtsFrames(channel)
+            frames.next(max = 1)
+            assertEquals(1L, frames.count)
+        }
+    }
+
+    @Test(expected = EOFException::class)
+    fun soundThatReadsShortIsNeverTakenForSound() {
+        RandomAccessFile(file(frame(sound(300, 1))), "r").channel.use { it.readFully(ByteBuffer.allocate(400), 0) }
     }
 
     @Test
