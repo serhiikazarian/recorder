@@ -6,6 +6,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -24,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import io.github.serhiikazarian.recorder.LevelScale
 import io.github.serhiikazarian.recorder.WaveShape
 import io.github.serhiikazarian.recorder.heatAt
+import io.github.serhiikazarian.recorder.ripple
 import io.github.serhiikazarian.recorder.waveShape
 import kotlin.math.abs
 import kotlin.math.max
@@ -45,7 +47,10 @@ private val BarGap = 4.dp
  */
 private val EndInset = 8.dp
 
-/** Over how many bars the strip grows in at its right end and shrinks away at its left: a soft, legato end (3.11). */
+/**
+ * Over how many bars the strip brightens in at its right end and fades away at its left; heights stay whole, so the
+ * ends are flat (Serj: "закругленная по краям, я хочу ровное").
+ */
 private const val END_BARS = 3f
 
 /** How far the strip dims from its middle to either end, 0 not at all; the right mirrors the left (Serj, 3.09). */
@@ -58,12 +63,12 @@ private const val DOT_ALPHA = 0.35f
 private const val WARM_STOPS = 9
 
 /**
- * Input level over the last few seconds, newest a little in from the right edge: each new level grows in there and
- * glides one bar to the left over the 60 ms until the next, so the past runs off to the left
+ * Input level over the last few seconds, newest a little in from the right edge: each new level brightens in there
+ * and glides one bar to the left over the 60 ms until the next, so the past runs off to the left
  * (2.51 put now at the centre; Serj: "looks weird and cut in the center", 2.52). Slots with no level yet are dots,
- * so the strip never looks empty. The two ends mirror each other: the same inset, dimming and taper, the oldest
- * bars shrinking away at the left just as new ones grow in at the right. Heights and colours come
- * from [waveShape], on the take's [scale].
+ * so the strip never looks empty. The two ends mirror each other: the same inset and dimming, the oldest bars
+ * fading away at the left just as new ones brighten in at the right, at their full height. Heights and colours come
+ * from [waveShape], on the take's [scale], heights with a [ripple] so loud talk has peaks and valleys.
  *
  * Only loud sound that holds is coloured: a yellow bar, then orange tips over a yellow heart, then red.
  *
@@ -76,6 +81,8 @@ fun Waveform(levels: () -> FloatArray, scale: LevelScale, color: Color, modifier
     val glide = remember { Animatable(0f) }
     // Shaped at once, so the first frame already shows the strip; read unobserved, to keep composition out of it.
     var shape by remember { mutableStateOf(Snapshot.withoutReadObservation { waveShape(levels(), scale) }) }
+    // How many levels have arrived while in view: the newest bar's count, so each bar keeps its own ripple.
+    var newest by remember { mutableLongStateOf(0L) }
     val still = reduceMotion()
     LaunchedEffect(still, scale) {
         var previous: FloatArray? = null
@@ -83,6 +90,7 @@ fun Waveform(levels: () -> FloatArray, scale: LevelScale, color: Color, modifier
             val isNewSample = previous != null && previous !== current && current.isNotEmpty()
             previous = current
             shape = waveShape(current, scale)
+            if (isNewSample) newest++
             if (!isNewSample || still) {
                 glide.snapTo(0f)
                 return@collectLatest
@@ -92,11 +100,14 @@ fun Waveform(levels: () -> FloatArray, scale: LevelScale, color: Color, modifier
         }
     }
 
-    Canvas(modifier.clipToBounds()) { drawBars(shape, glide.value, color) }
+    Canvas(modifier.clipToBounds()) { drawBars(shape, newest, glide.value, color) }
 }
 
-/** The strip's bars and dots; [glide] is 1 while they still sit one bar right of where they are heading. */
-private fun DrawScope.drawBars(shape: WaveShape, glide: Float, color: Color) {
+/**
+ * The strip's bars and dots, [newest] the count of the newest level; [glide] is 1 while they still sit one bar right
+ * of where they are heading.
+ */
+private fun DrawScope.drawBars(shape: WaveShape, newest: Long, glide: Float, color: Color) {
     val bar = BarWidth.toPx()
     val step = bar + BarGap.toPx()
     val left = EndInset.toPx()
@@ -104,20 +115,20 @@ private fun DrawScope.drawBars(shape: WaveShape, glide: Float, color: Color) {
     val span = right - left
     if (span <= 0f) return
     val midY = size.height / 2
-    val newest = shape.heights.size - 1
+    val last = shape.heights.size - 1
     // Slot 0 holds the newest level, higher slots the past to the left.
     val reach = (span / step).toInt() + 1
     for (slot in 0..reach) {
         val x = right - (slot - glide) * step
-        val index = newest - slot
+        val index = last - slot
         val known = index >= 0
-        val height = if (known) shape.heights[index] else 0f
+        val height = if (known) shape.heights[index].let { it * ripple(it, newest - slot) } else 0f
         val heat = if (known) shape.heats[index] else 0f
-        // Its distance to the closer end, so both ends taper and dim alike: height and brightness grow over the
-        // first few bars in from either end, so the newest flow in and the oldest flow out.
+        // Its distance to the closer end, so both ends dim alike: brightness grows over the first few bars in from
+        // either end, so the newest flow in and the oldest flow out.
         val toEnd = min(x - left, right - x)
         val grown = smoothstep((toEnd / step + 1) / END_BARS)
-        val half = max(0.001f, grown * height * (size.height - bar)) / 2
+        val half = max(0.001f, height * (size.height - bar)) / 2
         val out = (1f - 2f * toEnd / span).coerceIn(0f, 1f)
         // The colour runs over the round ends too, so the tips carry the hottest one.
         drawLine(

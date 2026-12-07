@@ -47,11 +47,24 @@ class WaveShapeTest {
         val heights = (0..10).map { barHeight(it / 10f) }
         assertEquals(heights.sorted(), heights)
         for (i in 1 until 10) assertTrue(heights[i + 1] - heights[i] > heights[i] - heights[i - 1])
-        // Loud speech, -3 dB and -6 dB below the ceiling, draws clearly lower than a full-scale peak.
-        assertTrue(barHeight(levelOf(23197, LevelScale.SPEECH)) < 0.85f)
-        assertTrue(barHeight(levelOf(16422, LevelScale.SPEECH)) < 0.7f)
-        // Ordinary talk at -24 dB still stands well above a dot.
-        assertTrue(barHeight(0.5f) > 0.15f)
+        // Loud speech, -3 dB and -6 dB below the ceiling, draws far lower than a full-scale peak: peaks and valleys.
+        assertTrue(barHeight(levelOf(23197, LevelScale.SPEECH)) < 0.65f)
+        assertTrue(barHeight(levelOf(16422, LevelScale.SPEECH)) < 0.4f)
+        assertTrue(barHeight(0.5f) > 0f)
+    }
+
+    @Test
+    fun theRippleCutsOnlyLoudBarsAndEachBarKeepsItsOwn() {
+        for (count in 0L..400L) {
+            assertEquals(1f, ripple(0f, count), 0f)
+            assertTrue(ripple(1f, count) in 0.54f..1f)
+            assertEquals(ripple(1f, count), ripple(1f, count), 0f)
+        }
+        // Any word's worth of full bars gets both a peak and a valley.
+        for (start in 0L..380L) {
+            val wall = (start until start + 8).map { ripple(1f, it) }
+            assertTrue(wall.max() - wall.min() > 0.2f)
+        }
     }
 
     @Test

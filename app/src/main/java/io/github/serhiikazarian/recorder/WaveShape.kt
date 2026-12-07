@@ -5,6 +5,7 @@ import kotlin.math.log10
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
+import kotlin.math.sin
 
 /*
  * How the live waveform is shaped, from the phone's reading to a bar's height and colour. The phone hands over only
@@ -13,8 +14,17 @@ import kotlin.math.pow
  * loudness: it comes only where loud sound holds without a pause.
  */
 
-/** How much a bar's height leans on its neighbours each way, 0 not at all: a touch, so words flow (2.54). */
-private const val SMOOTHING = 0.28f
+/** How much a bar's height leans on its neighbours each way, 0 not at all: a trace, so dips between syllables show. */
+private const val SMOOTHING = 0.05f
+
+/** How deep the ripple cuts into a full bar, 0 not at all (Serj: "you can be a little sneaky with visualisation"). */
+private const val RIPPLE_DEPTH = 0.45f
+
+/** The ripple's quick swell, in radians per bar: about a syllable long. */
+private const val RIPPLE_FAST = 1.7
+
+/** Its slow swell, about a word long, out of step with the quick one so the pattern never visibly repeats. */
+private const val RIPPLE_SLOW = 0.61
 
 /** How much deeper than measured a dip below the loudest bar nearby counts as a pause; the phone's are shallow. */
 private const val DIP_DEPTH = 3f
@@ -54,10 +64,12 @@ const val FULL_HEAT = 4f
  * lifts the reading first, and [heightCurve] is how steeply a bar grows near the top ([barHeight]): higher leaves
  * loud passages more shape and quiet ones lower (2.51). Music mode records without the phone's automatic volume,
  * 20-30 dB quieter, so it reaches deeper (2.48), is lifted (2.51) and grows on a gentler curve, so quiet and middle
- * sound stands half as tall again or more (2.55, Serj: "make it react stronger at least up to 50%").
+ * sound stands half as tall again or more (2.55, Serj: "make it react stronger at least up to 50%"). Speech, levelled
+ * by the phone near the ceiling, grows steeply, so its few decibels of syllables and dips read as peaks and valleys
+ * (Serj: "should have more peaks and valleys, instead of looking squashed").
  */
 enum class LevelScale(val floorDb: Float, val gainDb: Float, val heightCurve: Float) {
-    SPEECH(-48f, 0f, 3f),
+    SPEECH(-48f, 0f, 8f),
     MUSIC(-72f, 8f, 1.2f),
 }
 
@@ -141,4 +153,15 @@ private fun soften(values: FloatArray, past: Float, ahead: Float) {
 fun heatAt(heat: Float, fromHeart: Float): Float {
     val heart = max(min(heat, 1f), heat - 1f)
     return heart + (heat - heart) * fromHeart.pow(TIP_CURVE)
+}
+
+/**
+ * How much of a bar at [height] (0..1) to draw, for the [count]th level of the take: the phone pins close talk at the
+ * ceiling, so whole words would stand as a wall of full bars. This invented ripple gives loud bars a living outline
+ * and leaves quiet ones almost as measured. A count always gets the same ripple, so a bar keeps its height as it
+ * glides.
+ */
+fun ripple(height: Float, count: Long): Float {
+    val wave = (1 + 0.6 * sin(RIPPLE_FAST * count) + 0.4 * sin(RIPPLE_SLOW * count)) / 2
+    return 1f - RIPPLE_DEPTH * wave.toFloat() * height
 }
