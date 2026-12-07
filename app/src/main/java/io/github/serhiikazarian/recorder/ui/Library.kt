@@ -648,6 +648,11 @@ private fun Header(
         Box {
             MoreButton(onClick = { menuOpen = true }, Modifier.offset(y = HeaderMoreDrop))
             AppMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                // Stays first (Serj).
+                MenuItem(R.string.action_search, R.drawable.ic_search) {
+                    menuOpen = false
+                    filter.openSearch()
+                }
                 MenuItem(R.string.background_title, R.drawable.ic_battery) {
                     menuOpen = false
                     onSetup()
@@ -657,10 +662,6 @@ private fun Header(
                     onMicrophone()
                 }
                 MusicModeItem()
-                MenuItem(R.string.action_search, R.drawable.ic_search) {
-                    menuOpen = false
-                    filter.openSearch()
-                }
                 MenuItem(R.string.action_bookmarked_only, R.drawable.ic_bookmark_menu, checked = filter.bookmarks) {
                     menuOpen = false
                     filter.bookmarks = !filter.bookmarks
