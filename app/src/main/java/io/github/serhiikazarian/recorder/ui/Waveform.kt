@@ -39,16 +39,16 @@ private val BarWidth = 4.dp
 /** The gap from one bar to the next. */
 private val BarGap = 4.dp
 
-/** How wide the strip fades into each of its edges; the same on both sides. */
-private val EdgeFade = 72.dp
+/**
+ * How far in from either side the strip ends, the same on both, so the newest bar stands clear and bright
+ * (Serj: "left and right should be indistinguishable or almost indistinguishable").
+ */
+private val EndInset = 40.dp
 
-/** How far in from the right edge the newest bar stands, clear of the edge's fade, so the lively bars show (3.10). */
-private val NowInset = 72.dp
+/** Over how many bars the strip grows in at its right end and shrinks away at its left: a soft, legato end (3.11). */
+private const val END_BARS = 3f
 
-/** How many bars a new level takes to grow to its full height and brightness: a soft, legato end (Serj, 3.11). */
-private const val HEAD_BARS = 3f
-
-/** How far the strip dims on its way to either edge, 0 not at all; the right mirrors the left (Serj, 3.09). */
+/** How far the strip dims from its middle to either end, 0 not at all; the right mirrors the left (Serj, 3.09). */
 private const val EDGE_DIM = 0.85f
 
 /** How bright a slot with no level yet draws its dot. */
@@ -61,7 +61,8 @@ private const val WARM_STOPS = 9
  * Input level over the last few seconds, newest a little in from the right edge: each new level grows in there and
  * glides one bar to the left over the 60 ms until the next, so the past runs off to the left
  * (2.51 put now at the centre; Serj: "looks weird and cut in the center", 2.52). Slots with no level yet are dots,
- * so the strip never looks empty. Both ends dim and dissolve into the edges alike. Heights and colours come
+ * so the strip never looks empty. The two ends mirror each other: the same inset, dimming and taper, the oldest
+ * bars shrinking away at the left just as new ones grow in at the right. Heights and colours come
  * from [waveShape], on the take's [scale].
  *
  * Only loud sound that holds is coloured: a yellow bar, then orange tips over a yellow heart, then red.
@@ -98,28 +99,26 @@ fun Waveform(levels: () -> FloatArray, scale: LevelScale, color: Color, modifier
 private fun DrawScope.drawBars(shape: WaveShape, glide: Float, color: Color) {
     val bar = BarWidth.toPx()
     val step = bar + BarGap.toPx()
-    // How far the strip's dim reaches: from half a step in at either edge.
-    val full = size.width - step / 2
-    val right = full - NowInset.toPx()
-    if (right <= 0f) return
+    val left = EndInset.toPx()
+    val right = size.width - left
+    val span = right - left
+    if (span <= 0f) return
     val midY = size.height / 2
-    val fade = EdgeFade.toPx()
     val newest = shape.heights.size - 1
     // Slot 0 holds the newest level, higher slots the past to the left.
-    val reach = (right / step).toInt() + 1
+    val reach = (span / step).toInt() + 1
     for (slot in 0..reach) {
         val x = right - (slot - glide) * step
         val index = newest - slot
         val known = index >= 0
         val height = if (known) shape.heights[index] else 0f
         val heat = if (known) shape.heats[index] else 0f
-        // The newest few grow in, height and brightness alike, so the strip's end flows rather than stops.
-        val grown = smoothstep((slot + 1 - glide) / HEAD_BARS)
+        // Its distance to the closer end, so both ends taper and dim alike: height and brightness grow over the
+        // first few bars in from either end, so the newest flow in and the oldest flow out.
+        val toEnd = min(x - left, right - x)
+        val grown = smoothstep((toEnd / step + 1) / END_BARS)
         val half = max(0.001f, grown * height * (size.height - bar)) / 2
-        // Its distance to the closer edge, so both sides dim and dissolve alike.
-        val inset = min(x, size.width - x)
-        val out = ((full - inset) / full).coerceIn(0f, 1f)
-        val edge = smoothstep(inset / fade)
+        val out = (1f - 2f * toEnd / span).coerceIn(0f, 1f)
         // The colour runs over the round ends too, so the tips carry the hottest one.
         drawLine(
             brush = paint(color, heat, midY - half - bar / 2, midY + half + bar / 2),
@@ -127,7 +126,7 @@ private fun DrawScope.drawBars(shape: WaveShape, glide: Float, color: Color) {
             end = Offset(x, midY + half),
             strokeWidth = bar,
             cap = StrokeCap.Round,
-            alpha = (1f - EDGE_DIM * out * out) * edge * grown * if (known) 1f else DOT_ALPHA,
+            alpha = (1f - EDGE_DIM * out * out) * grown * if (known) 1f else DOT_ALPHA,
         )
     }
 }
