@@ -20,12 +20,15 @@
     <string name="action_loop_off">Вимкнути повтор</string>
     <string name="action_bookmark">Додати закладку</string>
     <string name="action_unbookmark">Прибрати закладку</string>
+    <string name="action_search">Пошук</string>
+    <string name="action_close_search">Закрити пошук</string>
     <string name="action_bookmarked_only">Лише закладки</string>
     <string name="action_tips">Підказки</string>
     <string name="tip_countdown">Утримуйте ● аби запустити таймер</string>
     <string name="tip_timer">Проведіть угору від ● аби призначити тривалість запису</string>
     <string name="tip_bookmark">Змахніть вправо, аби додати в обране</string>
     <string name="bookmarks_empty">Закладок ще немає.</string>
+    <string name="search_empty">Нічого не знайдено.</string>
     <string name="wav_mark" translatable="false">wav</string>
     <string name="bookmarked">У закладках</string>
     <string name="action_overdub">Овердаб</string>

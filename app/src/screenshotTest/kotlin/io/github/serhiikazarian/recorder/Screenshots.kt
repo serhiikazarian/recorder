@@ -117,6 +117,7 @@ private fun Screen(
     playback: PlaybackUi = PlaybackUi(),
     background: BackgroundStatus = BackgroundStatus(),
     selection: Set<Long> = emptySet(),
+    search: String? = null,
 ) {
     // A fixed "now", so the day headers read the same whenever the pictures are made.
     CompositionLocalProvider(LocalClock provides { NOW }) {
@@ -130,6 +131,7 @@ private fun Screen(
                 actions = noActions,
                 background = background,
                 initialSelection = selection,
+                initialSearch = search,
             )
         }
     }
@@ -228,6 +230,12 @@ fun Selecting() = Screen(selection = setOf(1, 3))
 @Composable
 fun SelectingLight() = Screen(selection = setOf(1, 3))
 
+/** ⋮ > Search, narrowing the list to the names with "2026" in them. */
+@PreviewTest
+@PhoneDark
+@Composable
+fun Searching() = Screen(search = "2026")
+
 @PreviewTest
 @PhoneDark
 @Composable
@@ -312,6 +320,7 @@ fun MenuMusicOn() {
                     MenuItem(R.string.background_title, R.drawable.ic_battery) {}
                     MenuItem(R.string.mic_title, R.drawable.ic_mic) {}
                     MenuItem(R.string.music_mode, R.drawable.ic_music, lit = true) {}
+                    MenuItem(R.string.action_search, R.drawable.ic_search) {}
                     MenuItem(R.string.action_bookmarked_only, R.drawable.ic_bookmark_menu, checked = false) {}
                     MenuItem(R.string.action_updates, R.drawable.ic_update) {}
                     MenuItem(R.string.action_tips, R.drawable.ic_bulb) {}

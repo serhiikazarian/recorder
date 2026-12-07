@@ -21,13 +21,15 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
@@ -188,6 +190,8 @@ fun RecorderScreen(
     background: BackgroundStatus = BackgroundStatus(),
     /** Recordings shown as selected when the list first appears; for previews. */
     initialSelection: Set<Long> = emptySet(),
+    /** Search open with these words when the list first appears; for previews. */
+    initialSearch: String? = null,
     /** Whether a stopped take or a copy, by id, is still being saved. */
     saving: (Long) -> Boolean = { false },
     /** The recordings listed ahead of their files, a copy or a take: each drops in when first shown. */
@@ -211,6 +215,7 @@ fun RecorderScreen(
             background = background,
             arrival = arrival,
             initialSelection = initialSelection,
+            initialSearch = initialSearch,
             countdown = countdown,
             modifier = modifier,
         )
@@ -218,7 +223,8 @@ fun RecorderScreen(
     val screen = Modifier
         .fillMaxSize()
         .background(MaterialTheme.colorScheme.background)
-        .windowInsetsPadding(WindowInsets.safeDrawing)
+        // Not the keyboard's: Search's keyboard covers the controls, so the list under it stays where it is.
+        .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout))
     // Turned sideways, the controls move to the side like a camera's, so the short screen
     // is left to the recordings.
     if (LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE) {
@@ -246,6 +252,7 @@ private fun Panes(
     background: BackgroundStatus,
     arrival: Arrival,
     initialSelection: Set<Long>,
+    initialSearch: String?,
     countdown: Countdown,
     modifier: Modifier = Modifier,
 ) {
@@ -266,7 +273,7 @@ private fun Panes(
             if (shown != null) {
                 RecordingPane(shown, levels)
             } else {
-                LibraryPane(recordings, playback, background, actions, arrival, initialSelection)
+                LibraryPane(recordings, playback, background, actions, arrival, initialSelection, initialSearch)
             }
         }
         CountdownOverlay(countdown)

@@ -71,8 +71,8 @@ import io.github.serhiikazarian.recorder.R
 import io.github.serhiikazarian.recorder.Recording
 import io.github.serhiikazarian.recorder.formatClock
 
-/** The space on each side of a card. */
-private val CardInset = 16.dp
+/** The space on each side of a card, and of the search field above them. */
+internal val CardInset = 16.dp
 
 /** How fast a card changes shade as it is selected. */
 private const val CARD_SHADE_MS = 200

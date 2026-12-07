@@ -23,8 +23,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
@@ -33,13 +40,17 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
@@ -48,11 +59,14 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.Velocity
@@ -136,6 +150,7 @@ internal fun LibraryPane(
     actions: RecorderActions,
     arrival: Arrival = remember { Arrival() },
     initialSelection: Set<Long> = emptySet(),
+    initialSearch: String? = null,
 ) {
     var dialog by rememberSaveable(stateSaver = DialogSaver) { mutableStateOf<ListDialog?>(null) }
     // Long-pressing a recording starts selection mode; it ends when nothing is selected.
@@ -143,8 +158,8 @@ internal fun LibraryPane(
     // A deleted playing recording keeps its open row, so it leaves in one move instead of folding up
     // first. Kept only while still listed (the delete failed); a leaving row must never change.
     var leaving by remember { mutableStateOf(emptyMap<Long, PlaybackUi>()) }
-    val filter = rememberBookmarkFilter(arrival)
-    val list = remember(recordings, filter.on) { filter.shown(recordings.orEmpty()) }
+    val filter = rememberListFilter(arrival, initialSearch)
+    val list = remember(recordings, filter.bookmarks, filter.search) { filter.shown(recordings.orEmpty()) }
 
     // A recording deleted, renamed elsewhere or filtered out leaves the selection; a failed delete frees its row.
     LaunchedEffect(list) {
@@ -153,9 +168,7 @@ internal fun LibraryPane(
         if (!ids.containsAll(selected)) selected = selected.filterTo(HashSet()) { it in ids }
         if (leaving.keys.any { it in ids }) leaving = leaving.stillLeaving(ids)
     }
-    // Back leaves selection mode; the list shrinks a little with the swipe and grows back.
-    val selectionBack = remember { BackPreview(leaves = false) }
-    selectionBack.Follow(enabled = selected.isNotEmpty()) { selected = emptySet() }
+    val back = rememberListBack(selected.isNotEmpty(), filter) { selected = emptySet() }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val title = rememberTitleSpace(maxWidth, maxHeight)
@@ -171,7 +184,7 @@ internal fun LibraryPane(
             filter = filter,
             onToggle = { id -> selected = if (id in selected) selected - id else selected + id },
             onDialog = { dialog = it },
-            modifier = selectionBack.modifier,
+            modifier = back,
         )
         BottomFade(Modifier.align(Alignment.BottomCenter))
         SelectionOverlay(
@@ -198,6 +211,19 @@ internal fun LibraryPane(
 }
 
 /**
+ * Back leaves selection mode ([onEndSelection]) while [selecting], else closes the search. The list, drawn with the
+ * answered modifier, shrinks a little with the swipe and grows back.
+ */
+@Composable
+private fun rememberListBack(selecting: Boolean, filter: ListFilter, onEndSelection: () -> Unit): Modifier {
+    val back = remember { BackPreview(leaves = false) }
+    back.Follow(enabled = selecting || filter.search != null) {
+        if (selecting) onEndSelection() else filter.search = null
+    }
+    return back.modifier
+}
+
+/**
  * The recordings, grouped by day under the [title] and the background banner. A tap on a card plays
  * it, or, while some are [selected], selects it ([onToggle]); its menu opens dialogs ([onDialog]).
  */
@@ -211,7 +237,7 @@ private fun RecordingList(
     setup: BackgroundStatus,
     actions: RecorderActions,
     arrival: Arrival,
-    filter: BookmarkFilter,
+    filter: ListFilter,
     onToggle: (Long) -> Unit,
     onDialog: (ListDialog) -> Unit,
     modifier: Modifier,
@@ -244,7 +270,8 @@ private fun RecordingList(
                 BackgroundBanner(onClick = actions.openBackgroundSetup, modifier = listItem())
             }
         }
-        if (filter.on && list.isEmpty()) item(key = "no bookmarks") { NoBookmarks(listItem()) }
+        if (filter.search != null) item(key = "search") { SearchField(filter, listItem()) }
+        filter.emptyNote?.takeIf { list.isEmpty() }?.let { note -> item(key = "empty") { EmptyNote(note, listItem()) } }
         days.entries.forEachIndexed { index, (day, group) ->
             item(key = "day $day", contentType = DAY_ROW) {
                 val cover = if (index == 0) ({ arrival.cover }) else ({ 0f })
@@ -336,7 +363,7 @@ private fun LazyItemScope.ListedRecording(
  * peeking out below it.
  */
 @Composable
-private fun FadingHeader(hidden: Boolean, space: Dp, actions: RecorderActions, filter: BookmarkFilter) {
+private fun FadingHeader(hidden: Boolean, space: Dp, actions: RecorderActions, filter: ListFilter) {
     val headerAlpha by animateFloatAsState(if (hidden) 0f else 1f, tween(HEADER_FADE_MS), label = "header")
     Header(
         onSetup = actions.openBackgroundSetup,
@@ -347,31 +374,108 @@ private fun FadingHeader(hidden: Boolean, space: Dp, actions: RecorderActions, f
     )
 }
 
-/** "Bookmarks only" from the ⋮ menu: while [on], the list shows just the bookmarked recordings. */
+/**
+ * What the list shows, from the ⋮ menu: only the bookmarked recordings while [bookmarks] is on, and only those with
+ * [search]'s words in their name while it is open (not null).
+ */
 @Stable
-private class BookmarkFilter(on: Boolean) {
-    var on by mutableStateOf(on)
+private class ListFilter(bookmarks: Boolean, search: String?) {
+    var bookmarks by mutableStateOf(bookmarks)
+    var search by mutableStateOf(search)
 
-    fun shown(list: List<Recording>) = if (on) list.filter { it.bookmarked } else list
+    /** Search was just chosen in the menu: its field takes the keyboard once. */
+    var typing by mutableStateOf(false)
+
+    /** Why an empty list is empty, said in its place; nothing when there are no recordings at all. */
+    val emptyNote: Int?
+        get() = when {
+            !search.isNullOrBlank() -> R.string.search_empty
+            bookmarks -> R.string.bookmarks_empty
+            else -> null
+        }
+
+    fun shown(list: List<Recording>): List<Recording> {
+        val words = search.orEmpty().trim()
+        if (!bookmarks && words.isEmpty()) return list
+        return list.filter { (it.bookmarked || !bookmarks) && it.name.contains(words, ignoreCase = true) }
+    }
+
+    fun openSearch() {
+        search = search ?: ""
+        typing = true
+    }
 }
 
 /**
- * Kept while the phone turns, not once the app closes, so a fresh start shows everything. A new
- * recording turns it off, so it is seen dropping in.
+ * Kept while the phone turns, not once the app closes, so a fresh start shows everything. A new recording turns
+ * both off, so it is seen dropping in.
  */
 @Composable
-private fun rememberBookmarkFilter(arrival: Arrival): BookmarkFilter {
-    val saver = Saver<BookmarkFilter, Boolean>({ it.on }, ::BookmarkFilter)
-    val filter = rememberSaveable(saver = saver) { BookmarkFilter(false) }
-    LaunchedEffect(arrival.id) { if (arrival.id != null) filter.on = false }
+private fun rememberListFilter(arrival: Arrival, search: String?): ListFilter {
+    val saver = listSaver<ListFilter, Any?>({ listOf(it.bookmarks, it.search) }) {
+        ListFilter(it[0] as Boolean, it[1] as String?)
+    }
+    val filter = rememberSaveable(saver = saver) { ListFilter(false, search) }
+    LaunchedEffect(arrival.id) {
+        if (arrival.id == null) return@LaunchedEffect
+        filter.bookmarks = false
+        filter.search = null
+    }
     return filter
 }
 
-/** In place of the list while only bookmarks are shown and there are none: how to make one. */
+/**
+ * ⋮ > Search: a field above the list that narrows it to the names holding what is typed. The keyboard's search key
+ * puts the keyboard away; × closes the search and the whole list is back.
+ */
 @Composable
-private fun NoBookmarks(modifier: Modifier) {
+private fun SearchField(filter: ListFilter, modifier: Modifier) {
+    val focus = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    LaunchedEffect(filter.typing) {
+        if (filter.typing) focus.requestFocus()
+        filter.typing = false
+    }
+    val fill = MaterialTheme.colorScheme.surfaceContainerHigh
+    TextField(
+        value = filter.search.orEmpty(),
+        onValueChange = { filter.search = it },
+        modifier = modifier
+            .padding(horizontal = CardInset)
+            .fillMaxWidth()
+            .focusRequester(focus),
+        textStyle = BodyType,
+        placeholder = { Text(stringResource(R.string.action_search), style = BodyType) },
+        leadingIcon = { Icon(painterResource(R.drawable.ic_search), contentDescription = null) },
+        trailingIcon = {
+            IconButton(
+                onClick = {
+                    keyboard?.hide()
+                    filter.search = null
+                },
+            ) {
+                Icon(painterResource(R.drawable.ic_close), stringResource(R.string.action_close_search))
+            }
+        },
+        singleLine = true,
+        shape = RoundedCornerShape(28.dp),
+        colors = TextFieldDefaults.colors(
+            focusedContainerColor = fill,
+            unfocusedContainerColor = fill,
+            focusedIndicatorColor = Color.Transparent,
+            unfocusedIndicatorColor = Color.Transparent,
+            cursorColor = MaterialTheme.colorScheme.onSurface,
+        ),
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
+    )
+}
+
+/** In place of the list while the menu's filters leave nothing in it: why ([note]). */
+@Composable
+private fun EmptyNote(note: Int, modifier: Modifier) {
     Text(
-        text = stringResource(R.string.bookmarks_empty),
+        text = stringResource(note),
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         style = BodyType,
         modifier = modifier.padding(horizontal = 30.dp, vertical = 12.dp),
@@ -524,7 +628,7 @@ private fun Header(
     onSetup: () -> Unit,
     onMicrophone: () -> Unit,
     onUpdates: () -> Unit,
-    filter: BookmarkFilter,
+    filter: ListFilter,
     modifier: Modifier = Modifier,
 ) {
     // end = the card's 16 dp inset + its row's 4 dp, so this ⋮ lines up with the cards' ⋮.
@@ -553,9 +657,13 @@ private fun Header(
                     onMicrophone()
                 }
                 MusicModeItem()
-                MenuItem(R.string.action_bookmarked_only, R.drawable.ic_bookmark_menu, checked = filter.on) {
+                MenuItem(R.string.action_search, R.drawable.ic_search) {
                     menuOpen = false
-                    filter.on = !filter.on
+                    filter.openSearch()
+                }
+                MenuItem(R.string.action_bookmarked_only, R.drawable.ic_bookmark_menu, checked = filter.bookmarks) {
+                    menuOpen = false
+                    filter.bookmarks = !filter.bookmarks
                 }
                 MenuItem(R.string.action_updates, R.drawable.ic_update) {
                     menuOpen = false
