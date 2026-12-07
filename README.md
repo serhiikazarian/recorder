@@ -38,9 +38,10 @@ Recordings are saved to the shared folder `Recordings/Recorder` as `.m4a`
 (AAC, 48 kHz, stereo, 256 kbit/s, about 115 MB per hour). They show up in any file manager
 and stay on the phone if the app is uninstalled.
 
-The app lists the recordings in that folder. After a reinstall or on a new phone, it asks once to read
-the folder's audio, so the earlier recordings are listed again; Android then asks once more before
-the app changes or deletes one of them.
+The app lists the recordings in that folder. Its first start opens one setup screen with everything it
+needs allowed: the microphone, notifications, the background work, and after a reinstall or on a new
+phone, the earlier recordings (read access and Media management, so they list again and delete without
+a prompt). After that, nothing asks.
 
 ## Build
 

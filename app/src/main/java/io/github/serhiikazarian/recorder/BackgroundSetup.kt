@@ -10,17 +10,26 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
+import android.provider.MediaStore
 import android.provider.Settings
 import android.util.Log
 
 /**
- * What the phone allows for long recordings with the screen off, and shortcuts to the
+ * Everything the app needs allowed, asked for in one place at the first start: the microphone, the recordings an
+ * earlier install made, and what the phone allows for long recordings with the screen off; and shortcuts to the
  * settings screens that change it. The recording itself runs in a microphone
  * foreground service holding a wake lock, which stock Android leaves alone; these
  * settings are about phone makers' own battery savers (ColorOS included) and about
  * the status-bar pill.
  */
 data class BackgroundStatus(
+    /** The microphone allowed. */
+    val microphone: Boolean = true,
+    /**
+     * Recordings an earlier install made may be read and changed without a prompt each time. Null when this install
+     * found no recordings folder at its first start, so there are none.
+     */
+    val earlier: Boolean? = null,
     /** Notifications on: without them there is no pill and no Pause / Stop in the shade. */
     val notifications: Boolean = true,
     /** Live Updates allowed (the pill). Null below Android 16, where there is no such switch. */
@@ -33,7 +42,8 @@ data class BackgroundStatus(
     val confirmed: Boolean = true,
 ) {
     val allSet: Boolean
-        get() = notifications && pill != false && unrestrictedBattery && !backgroundRestricted
+        get() = microphone && earlier != false && notifications && pill != false && unrestrictedBattery &&
+            !backgroundRestricted
 
     val needsAttention: Boolean get() = !allSet || !confirmed
 }
@@ -43,9 +53,19 @@ object BackgroundSetup {
     private const val PREFS = "background_setup"
     private const val KEY_CONFIRMED = "confirmed"
 
+    /** Whether the recordings folder was there at this install's first start (see [noteFirstStart]). */
+    private const val KEY_EARLIER = "earlier"
+
     fun status(context: Context): BackgroundStatus {
         val notifications = context.getSystemService(NotificationManager::class.java)
+        val prefs = prefs(context)
         return BackgroundStatus(
+            microphone = granted(context, Manifest.permission.RECORD_AUDIO),
+            earlier = if (prefs.getBoolean(KEY_EARLIER, false)) {
+                granted(context, Recordings.readPermission) && MediaStore.canManageMedia(context)
+            } else {
+                null
+            },
             notifications = notifications.areNotificationsEnabled(),
             pill = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) {
                 notifications.canPostPromotedNotifications()
@@ -56,15 +76,34 @@ object BackgroundSetup {
                 .isIgnoringBatteryOptimizations(context.packageName),
             backgroundRestricted = context.getSystemService(ActivityManager::class.java)
                 .isBackgroundRestricted,
-            confirmed = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-                .getBoolean(KEY_CONFIRMED, false),
+            confirmed = prefs.getBoolean(KEY_CONFIRMED, false),
         )
     }
 
     fun confirm(context: Context) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-            .putBoolean(KEY_CONFIRMED, true).apply()
+        prefs(context).edit().putBoolean(KEY_CONFIRMED, true).apply()
     }
+
+    /**
+     * Notes, once per install, whether the recordings folder is already there: after a reinstall or on a new phone it
+     * holds recordings Android counts as another app's. Blocking, briefly.
+     */
+    fun noteFirstStart(context: Context) {
+        val prefs = prefs(context)
+        if (!prefs.contains(KEY_EARLIER)) prefs.edit().putBoolean(KEY_EARLIER, Recordings.folderExists()).apply()
+    }
+
+    /** Android's Media management switch: on, changing or deleting earlier recordings needs no prompt each time. */
+    fun openMediaManagement(context: Context) = launchFirst(
+        context,
+        Intent(Settings.ACTION_REQUEST_MANAGE_MEDIA, packageUri(context)),
+        appInfo(context),
+    )
+
+    private fun granted(context: Context, permission: String) =
+        context.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
+
+    private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     fun openNotificationSettings(context: Context) = launchFirst(
         context,
@@ -89,8 +128,7 @@ object BackgroundSetup {
      */
     fun requestUnrestrictedBattery(context: Context) {
         val list = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
-        val canPrompt = context.checkSelfPermission(Manifest.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS) ==
-            PackageManager.PERMISSION_GRANTED
+        val canPrompt = granted(context, Manifest.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
         if (canPrompt) {
             launchFirst(
                 context,

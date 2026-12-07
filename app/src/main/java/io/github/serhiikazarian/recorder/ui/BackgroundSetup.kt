@@ -40,6 +40,8 @@ private const val STACK_FONT_SCALE = 1.5f
 
 /** What the guide's buttons do; kept apart from [RecorderActions] so previews stay simple. */
 class BackgroundActions(
+    val microphone: () -> Unit = {},
+    val earlier: () -> Unit = {},
     val notifications: () -> Unit = {},
     val pill: () -> Unit = {},
     val battery: () -> Unit = {},
@@ -48,7 +50,7 @@ class BackgroundActions(
     val dismiss: () -> Unit = {},
 )
 
-/** The one-line card at the top of the library while the phone may still cut long recordings short. */
+/** The one-line card at the top of the library while something is still to be allowed. */
 @Composable
 internal fun BackgroundBanner(onClick: () -> Unit, modifier: Modifier = Modifier) {
     Row(
@@ -111,6 +113,19 @@ fun BackgroundSetupDialog(status: BackgroundStatus, actions: BackgroundActions) 
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 Text(stringResource(R.string.background_intro), style = BodyType)
+                SetupRow(
+                    title = stringResource(R.string.setup_microphone_title),
+                    done = status.microphone,
+                    onClick = actions.microphone,
+                )
+                if (status.earlier != null) {
+                    SetupRow(
+                        title = stringResource(R.string.setup_earlier_title),
+                        text = stringResource(R.string.setup_earlier_text),
+                        done = status.earlier,
+                        onClick = actions.earlier,
+                    )
+                }
                 SetupRow(
                     title = stringResource(R.string.background_activity_title),
                     // ColorOS does not report its own switch, only Android's "restricted" mode.

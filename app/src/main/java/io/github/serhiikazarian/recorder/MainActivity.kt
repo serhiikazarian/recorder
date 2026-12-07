@@ -1,16 +1,12 @@
 package io.github.serhiikazarian.recorder
 
 import android.Manifest
-import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.content.IntentSender
 import android.content.pm.PackageManager
-import android.net.Uri
 import android.os.Bundle
-import android.provider.MediaStore
-import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -37,9 +33,7 @@ import io.github.serhiikazarian.recorder.ui.RecorderScreen
 import io.github.serhiikazarian.recorder.ui.RecorderTheme
 import io.github.serhiikazarian.recorder.ui.UpdateActions
 import io.github.serhiikazarian.recorder.ui.UpdateDialog
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
 
@@ -67,12 +61,6 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-    /** Once the list may show recordings an earlier install made, it is read again. */
-    private val readLauncher =
-        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-            if (granted) viewModel.refresh()
-        }
-
     /** What waits on Android's prompt to change or delete recordings an earlier install made. */
     private var afterPrompt: (() -> Unit)? = null
 
@@ -83,20 +71,30 @@ class MainActivity : ComponentActivity() {
             if (result.resultCode == RESULT_OK) then?.invoke()
         }
 
-    /** Android's prompt, waiting until the user is back from the Media management switch. */
-    private var afterSettings: (() -> Unit)? = null
-
-    private val settingsLauncher =
-        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-            val ask = afterSettings
-            afterSettings = null
-            ask?.invoke()
+    /**
+     * The setup's own asks: the microphone (with notifications, the first time) and the recordings an earlier install
+     * made, whose row goes on to the Media management switch. One refused for good opens app info instead.
+     */
+    private val setupLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
+            backgroundStatus = BackgroundSetup.status(this)
+            if (result[Recordings.readPermission] == true) {
+                viewModel.refresh()
+                BackgroundSetup.openMediaManagement(this)
+            }
+            if (result.any { (permission, ok) -> !ok && !shouldShowRequestPermissionRationale(permission) }) {
+                BackgroundSetup.openAppInfo(this)
+            }
         }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        BackgroundSetup.noteFirstStart(this)
+        backgroundStatus = BackgroundSetup.status(this)
         if (savedInstanceState == null) {
+            // The first start asks for everything at once, in the setup, so nothing asks later.
+            showBackgroundSetup = !backgroundStatus.confirmed && intent?.action != Recorder.ACTION_START
             handleIntent(intent)
         } else {
             // Turning the phone recreates this screen; keep its dialogs open.
@@ -125,16 +123,6 @@ class MainActivity : ComponentActivity() {
         val player = viewModel.player
         val position = remember(player) { { player.positionMs } }
         val snackbar = remember { SnackbarHostState() }
-        val nothingListed = viewModel.recordings?.isEmpty()
-
-        // After a reinstall or on a new phone the list starts empty though the folder holds recordings: Android
-        // counts them as another app's, so the list may show them only once allowed to read them.
-        LaunchedEffect(nothingListed) {
-            if (nothingListed != true || hasPermission(Recordings.readPermission)) return@LaunchedEffect
-            if (Recorder.state.value !is RecState.Idle) return@LaunchedEffect
-            val folder = withContext(Dispatchers.IO) { Recordings.folderExists() }
-            if (folder) readLauncher.launch(Recordings.readPermission)
-        }
 
         LaunchedEffect(Unit) {
             // Only while visible: otherwise the service falls back to a toast.
@@ -220,6 +208,14 @@ class MainActivity : ComponentActivity() {
                 status = backgroundStatus,
                 actions = remember {
                     BackgroundActions(
+                        microphone = { recordingPermissions().let { if (it.isNotEmpty()) setupLauncher.launch(it) } },
+                        earlier = {
+                            if (hasPermission(Recordings.readPermission)) {
+                                BackgroundSetup.openMediaManagement(this)
+                            } else {
+                                setupLauncher.launch(arrayOf(Recordings.readPermission))
+                            }
+                        },
                         notifications = { BackgroundSetup.openNotificationSettings(this) },
                         pill = { BackgroundSetup.openPillSettings(this) },
                         battery = { BackgroundSetup.requestUnrestrictedBattery(this) },
@@ -310,22 +306,22 @@ class MainActivity : ComponentActivity() {
 
     /** Starts recording, asking for what it needs first; with [limitMs], a timed recording. */
     private fun record(limitMs: Long? = null) {
+        // Never keep the user waiting on a dialog when the microphone is already allowed.
+        if (hasPermission(Manifest.permission.RECORD_AUDIO)) Recorder.start(this, limitMs) else pendingLimitMs = limitMs
+        val missing = recordingPermissions()
+        if (missing.isNotEmpty()) permissionLauncher.launch(missing)
+    }
+
+    /** What recording still needs asked for: the microphone, and notifications the first time only. */
+    private fun recordingPermissions(): Array<String> {
         val prefs = getPreferences(MODE_PRIVATE)
         val askNotifications = !hasPermission(Manifest.permission.POST_NOTIFICATIONS) &&
             !prefs.getBoolean(KEY_ASKED_NOTIFICATIONS, false)
-        val hasMic = hasPermission(Manifest.permission.RECORD_AUDIO)
-
-        // Never keep the user waiting on a dialog when the microphone is already allowed.
-        if (hasMic) Recorder.start(this, limitMs) else pendingLimitMs = limitMs
-
-        val missing = buildList {
-            if (!hasMic) add(Manifest.permission.RECORD_AUDIO)
-            if (askNotifications) add(Manifest.permission.POST_NOTIFICATIONS)
-        }
-        if (missing.isNotEmpty()) {
-            if (askNotifications) prefs.edit().putBoolean(KEY_ASKED_NOTIFICATIONS, true).apply()
-            permissionLauncher.launch(missing.toTypedArray())
-        }
+        if (askNotifications) prefs.edit().putBoolean(KEY_ASKED_NOTIFICATIONS, true).apply()
+        return listOfNotNull(
+            Manifest.permission.RECORD_AUDIO.takeUnless(::hasPermission),
+            Manifest.permission.POST_NOTIFICATIONS.takeIf { askNotifications },
+        ).toTypedArray()
     }
 
     /** Needs the microphone already allowed; the record button is where it is asked for. */
@@ -348,7 +344,7 @@ class MainActivity : ComponentActivity() {
 
     /**
      * Runs [then] at once when [recordings] is empty, else after the user says yes to Android's [prompt] for them.
-     * The first time, the Media management switch is opened: on, Android says yes without asking.
+     * With Media management allowed in the setup, Android says yes itself, without showing the prompt.
      */
     private fun asking(
         recordings: List<Recording>,
@@ -357,20 +353,7 @@ class MainActivity : ComponentActivity() {
     ) {
         if (recordings.isEmpty()) return then()
         afterPrompt = then
-        val ask = { promptLauncher.launch(IntentSenderRequest.Builder(prompt(this, recordings)).build()) }
-        // Allowed to manage media, the app gets Android's yes without the prompt: the switch is offered once.
-        val prefs = getPreferences(MODE_PRIVATE)
-        if (MediaStore.canManageMedia(this) || prefs.getBoolean(KEY_OFFERED_MEDIA, false)) return ask()
-        prefs.edit().putBoolean(KEY_OFFERED_MEDIA, true).apply()
-        afterSettings = ask
-        try {
-            settingsLauncher.launch(
-                Intent(Settings.ACTION_REQUEST_MANAGE_MEDIA, Uri.fromParts("package", packageName, null)),
-            )
-        } catch (e: ActivityNotFoundException) {
-            afterSettings = null
-            ask()
-        }
+        promptLauncher.launch(IntentSenderRequest.Builder(prompt(this, recordings)).build())
     }
 
     private fun share(recordings: List<Recording>) {
@@ -397,7 +380,6 @@ class MainActivity : ComponentActivity() {
 
     private companion object {
         const val KEY_ASKED_NOTIFICATIONS = "asked_notifications"
-        const val KEY_OFFERED_MEDIA = "offered_media"
         const val KEY_PERMISSION_DIALOG = "permission_dialog"
         const val KEY_BACKGROUND_SETUP = "background_setup"
         const val KEY_MICROPHONE = "microphone"

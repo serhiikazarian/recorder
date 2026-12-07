@@ -147,8 +147,9 @@ private fun Screen(
     }
 }
 
-/** A phone that still needs setting up: battery optimization on, Live updates off. */
+/** A phone that still needs setting up: earlier recordings, battery optimization on, Live updates off. */
 private val unsetPhone = BackgroundStatus(
+    earlier = false,
     notifications = true,
     pill = false,
     unrestrictedBattery = false,
