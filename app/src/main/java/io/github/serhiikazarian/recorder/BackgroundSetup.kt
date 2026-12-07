@@ -45,9 +45,9 @@ data class BackgroundStatus(
     /** The first setting, in the guide's order, still off: the one it points to. Null when none is known to be. */
     val next: SetupStep?
         get() = when {
+            backgroundRestricted -> SetupStep.ACTIVITY
             !microphone -> SetupStep.MICROPHONE
             earlier == false -> SetupStep.EARLIER
-            backgroundRestricted -> SetupStep.ACTIVITY
             !unrestrictedBattery -> SetupStep.BATTERY
             !notifications -> SetupStep.NOTIFICATIONS
             pill == false -> SetupStep.PILL
@@ -60,7 +60,7 @@ data class BackgroundStatus(
 }
 
 /** The guide's settings, in the order it lists them. */
-enum class SetupStep { MICROPHONE, EARLIER, ACTIVITY, BATTERY, NOTIFICATIONS, PILL }
+enum class SetupStep { ACTIVITY, MICROPHONE, EARLIER, BATTERY, NOTIFICATIONS, PILL }
 
 /**
  * Phone makers whose own battery saver can end a take while the guide shows all set: the app cannot read their

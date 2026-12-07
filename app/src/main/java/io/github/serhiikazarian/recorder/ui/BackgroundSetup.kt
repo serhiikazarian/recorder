@@ -146,6 +146,15 @@ fun BackgroundSetupDialog(status: BackgroundStatus, actions: BackgroundActions) 
 /** The guide's settings in order, the next to do pointed out ([BackgroundStatus.next]). */
 @Composable
 private fun SetupRows(status: BackgroundStatus, actions: BackgroundActions) {
+    // First (Serj).
+    SetupRow(
+        title = stringResource(R.string.background_activity_title),
+        text = status.maker?.let { stringResource(makerWords(it)) },
+        // ColorOS does not report its own switch, only Android's "restricted" mode.
+        done = if (status.backgroundRestricted) false else null,
+        onClick = actions.appInfo,
+        hint = status.next == SetupStep.ACTIVITY,
+    )
     SetupRow(
         title = stringResource(R.string.setup_microphone_title),
         done = status.microphone,
@@ -161,14 +170,6 @@ private fun SetupRows(status: BackgroundStatus, actions: BackgroundActions) {
             hint = status.next == SetupStep.EARLIER,
         )
     }
-    SetupRow(
-        title = stringResource(R.string.background_activity_title),
-        text = status.maker?.let { stringResource(makerWords(it)) },
-        // ColorOS does not report its own switch, only Android's "restricted" mode.
-        done = if (status.backgroundRestricted) false else null,
-        onClick = actions.appInfo,
-        hint = status.next == SetupStep.ACTIVITY,
-    )
     SetupRow(
         title = stringResource(R.string.background_battery_title),
         text = stringResource(R.string.background_battery_text),

@@ -112,7 +112,7 @@
     <string name="setup_earlier_text">Дозволяє коректно керувати записами</string>
     <string name="background_battery_title">Без обмежень батареї</string>
     <string name="background_battery_text">Коли телефон запитає, виберіть «Дозволити».</string>
-    <string name="background_activity_title">Дозволити роботу у фоні</string>
+    <string name="background_activity_title">Дозволити роботу на фоні</string>
     <string name="background_samsung">Samsung: Акумулятор > Без обмежень, і приберіть Диктофон зі сплячих застосунків.</string>
     <string name="background_xiaomi">Xiaomi: Контроль активності > Без обмежень, і увімкніть Автозапуск.</string>
     <string name="background_huawei">Huawei: Запуск застосунків > Вручну, усі три перемикачі увімкнено.</string>
