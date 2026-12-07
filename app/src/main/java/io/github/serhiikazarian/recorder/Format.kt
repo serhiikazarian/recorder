@@ -3,7 +3,11 @@ package io.github.serhiikazarian.recorder
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.time.Instant
+import java.time.LocalDateTime
 import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.DateTimeParseException
+import java.util.Locale
 
 /**
  * `00:42`, or `1:02:42` from an hour up. Always Latin digits, whatever the phone's language,
@@ -25,6 +29,23 @@ private fun StringBuilder.appendTwoDigits(value: Long): StringBuilder {
     if (value < 10) append('0')
     return append(value)
 }
+
+/** How a new recording is named: when it began, the same in every language. */
+private val TAKE_NAME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH.mm", Locale.US)
+
+/** The name a recording made at [atMs] gets: its date and time. */
+fun takeName(atMs: Long, zone: ZoneId = ZoneId.systemDefault()): String =
+    LocalDateTime.ofInstant(Instant.ofEpochMilli(atMs), zone).format(TAKE_NAME)
+
+/** When a recording named as [takeName] names it began (" (1)" or more may follow); null for another name. */
+fun takeTime(name: String, zone: ZoneId = ZoneId.systemDefault()): Long? = try {
+    LocalDateTime.parse(name.take(TAKE_NAME_LENGTH), TAKE_NAME).atZone(zone).toInstant().toEpochMilli()
+} catch (e: DateTimeParseException) {
+    null
+}
+
+/** Characters in a [takeName]: `2026-12-07 21.05`. */
+private const val TAKE_NAME_LENGTH = 16
 
 /** The local calendar day of [ms] as a day number, so two times compare by day and "yesterday" is one less. */
 fun epochDay(ms: Long, zone: ZoneId = ZoneId.systemDefault()): Long =

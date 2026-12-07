@@ -21,11 +21,6 @@ import java.io.FileNotFoundException
 import java.io.OutputStream
 import java.nio.ByteBuffer
 import java.nio.channels.FileChannel
-import java.time.Instant
-import java.time.LocalDateTime
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -75,8 +70,6 @@ object Recordings {
     /** How much of a raw take is read from storage at a time. */
     internal const val RAW_READ_BYTES = 256 * 1024
 
-    private val NAME_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH.mm", Locale.US)
-
     /** Every audio file on the phone; the list watches it for changes. */
     val collection: Uri
         get() = MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
@@ -92,10 +85,6 @@ object Recordings {
         // MediaStore appends " (1)" and so on when the name is taken, so read it back.
         return uri to (displayName(context, uri) ?: name)
     }
-
-    /** The name a recording made at [atMs] gets: its date and time. */
-    internal fun takeName(atMs: Long): String =
-        LocalDateTime.ofInstant(Instant.ofEpochMilli(atMs), ZoneId.systemDefault()).format(NAME_FORMAT)
 
     /**
      * Begins a copy of [source], called [name] (or "[name] (1)" and so on when that is taken): a new, empty
@@ -170,6 +159,7 @@ object Recordings {
             MediaStore.Audio.Media.DATE_ADDED,
             MediaStore.Audio.Media.IS_FAVORITE,
             MediaStore.Audio.Media.OWNER_PACKAGE_NAME,
+            MediaStore.Audio.Media.DATE_MODIFIED,
         )
         val excludeId = exclude?.let { runCatching { ContentUris.parseId(it) }.getOrNull() }
         val overdubs = overdubs(context)
@@ -177,9 +167,11 @@ object Recordings {
         context.contentResolver.query(
             collection,
             projection,
-            "${MediaStore.Audio.Media.RELATIVE_PATH} = ?",
-            arrayOf(FOLDER),
-            "${MediaStore.Audio.Media.DATE_ADDED} DESC, ${MediaStore.Audio.Media._ID} DESC",
+            // Only what the app records: audio another app puts in the folder is not listed, nor renamed to an .m4a.
+            "${MediaStore.Audio.Media.RELATIVE_PATH} = ? AND " +
+                "(${MediaStore.Audio.Media.DISPLAY_NAME} LIKE ? OR ${MediaStore.Audio.Media.DISPLAY_NAME} LIKE ?)",
+            arrayOf(FOLDER, "%$EXTENSION", "%$WAV_EXTENSION"),
+            null,
         )?.use { c ->
             while (c.moveToNext()) {
                 val id = c.getLong(0)
@@ -188,20 +180,24 @@ object Recordings {
                 var duration = Trims.listedLength(id, c.getLong(2))
                 if (duration <= 0) duration = probeDuration(context, uri)
                 val fileName = c.getString(1) ?: ""
+                val owned = c.getString(5) == context.packageName
+                // On a new phone, earlier recordings were all added the day they were copied: their own time is in
+                // their name, else in the file.
+                val addedAtMs = if (owned) c.getLong(3) * 1000 else takeTime(baseName(fileName)) ?: c.getLong(6) * 1000
                 result += Recording(
                     id = id,
                     uri = uri,
                     name = baseName(fileName),
                     durationMs = duration,
-                    addedAtMs = c.getLong(3) * 1000,
+                    addedAtMs = addedAtMs,
                     bookmarked = c.getInt(4) != 0,
                     wav = fileName.endsWith(WAV_EXTENSION, ignoreCase = true),
                     overdub = id.toString() in overdubs,
-                    owned = c.getString(5) == context.packageName,
+                    owned = owned,
                 )
             }
         }
-        return result
+        return result.sortedWith(compareByDescending<Recording> { it.addedAtMs }.thenByDescending { it.id })
     }
 
     /** Lets the list show the recordings an earlier install made, which Android counts as another app's. */

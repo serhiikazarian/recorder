@@ -10,16 +10,19 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <!-- Lists the recordings an earlier install made (before a reinstall, or on the old phone): Android counts
-         them as another app's. Asked only when the list is empty and the folder is already there. -->
+         them as another app's. Asked in the setup's "File access" row. -->
     <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
     <uses-permission
         android:name="android.permission.READ_EXTERNAL_STORAGE"
         android:maxSdkVersion="32" />
-    <!-- Media management: a switch the user turns on once in Settings, so changing or deleting those
-         recordings needs no prompt each time. Offered once, the first time one is changed. -->
+    <!-- Media management: a switch the user turns on once in Settings, from the same row, so changing or
+         deleting those recordings needs no prompt each time. -->
     <uses-permission
         android:name="android.permission.MANAGE_MEDIA"
         tools:ignore="ProtectedPermissions" />
+    <!-- Without it, Media management still leaves Android's prompt for a rename, trim or bookmark. Asked once with
+         the row; the app reads no location. -->
+    <uses-permission android:name="android.permission.ACCESS_MEDIA_LOCATION" />
     <!-- Android 16 Live Updates: lets the recording show in the status-bar pill
          (Fluid Cloud on ColorOS). Granted at install; the user can turn it off. -->
     <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />

@@ -259,7 +259,7 @@ object Takes {
      * Named by when its raw take [from] ended. Null if it cannot be made right now.
      */
     private fun newFile(context: Context, uri: Uri, from: File, wav: Boolean): Uri? = try {
-        Recordings.insertPending(context, Recordings.takeName(from.lastModified()), wav)
+        Recordings.insertPending(context, takeName(from.lastModified()), wav)
             .also { Recordings.carryOverdub(context, uri, it) }
     } catch (e: RuntimeException) {
         null

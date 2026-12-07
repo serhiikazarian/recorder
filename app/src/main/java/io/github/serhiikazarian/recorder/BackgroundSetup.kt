@@ -24,11 +24,13 @@ import android.provider.Settings
 data class BackgroundStatus(
     /** The microphone allowed. */
     val microphone: Boolean = true,
+    /** Recordings an earlier install made may be read and changed without a prompt each time. */
+    val earlier: Boolean = true,
     /**
-     * Recordings an earlier install made may be read and changed without a prompt each time. Null when this install
-     * found no recordings folder at its first start, so there are none.
+     * The recordings folder was there at this install's first start, so it holds recordings an earlier install made:
+     * [earlier] is then a step the guide points to. Without it the row stays, for recordings copied over later.
      */
-    val earlier: Boolean? = null,
+    val earlierFound: Boolean = false,
     /** Notifications on: without them there is no pill and no Pause / Stop in the shade. */
     val notifications: Boolean = true,
     /** Live Updates allowed (the pill). Null below Android 16, where there is no such switch. */
@@ -44,7 +46,7 @@ data class BackgroundStatus(
     val next: SetupStep?
         get() = when {
             !microphone -> SetupStep.MICROPHONE
-            earlier == false -> SetupStep.EARLIER
+            earlierFound && !earlier -> SetupStep.EARLIER
             backgroundRestricted -> SetupStep.ACTIVITY
             !unrestrictedBattery -> SetupStep.BATTERY
             !notifications -> SetupStep.NOTIFICATIONS
@@ -68,16 +70,17 @@ object BackgroundSetup {
     /** Whether the recordings folder was there at this install's first start (see [noteFirstStart]). */
     private const val KEY_EARLIER = "earlier"
 
+    /** Media location was asked for once ([earlierAsks]); a phone may refuse it for good, so it is not asked again. */
+    private const val KEY_ASKED_LOCATION = "asked_location"
+
     fun status(context: Context): BackgroundStatus {
         val notifications = context.getSystemService(NotificationManager::class.java)
         val prefs = prefs(context)
         return BackgroundStatus(
             microphone = granted(context, Manifest.permission.RECORD_AUDIO),
-            earlier = if (prefs.getBoolean(KEY_EARLIER, false)) {
-                granted(context, Recordings.readPermission) && MediaStore.canManageMedia(context)
-            } else {
-                null
-            },
+            earlier = granted(context, Recordings.readPermission) && MediaStore.canManageMedia(context) &&
+                !askLocation(context),
+            earlierFound = prefs.getBoolean(KEY_EARLIER, false),
             notifications = notifications.areNotificationsEnabled(),
             pill = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) {
                 notifications.canPostPromotedNotifications()
@@ -104,6 +107,23 @@ object BackgroundSetup {
         val prefs = prefs(context)
         if (!prefs.contains(KEY_EARLIER)) prefs.edit().putBoolean(KEY_EARLIER, Recordings.folderExists()).apply()
     }
+
+    /**
+     * What the earlier recordings' row still asks Android for: reading them, and media location once, without which
+     * Media management still leaves the prompt for each rename, trim and bookmark (Android's docs).
+     */
+    fun earlierAsks(context: Context): Array<String> {
+        val location = askLocation(context)
+        if (location) prefs(context).edit().putBoolean(KEY_ASKED_LOCATION, true).apply()
+        return listOfNotNull(
+            Recordings.readPermission.takeUnless { granted(context, it) },
+            Manifest.permission.ACCESS_MEDIA_LOCATION.takeIf { location },
+        ).toTypedArray()
+    }
+
+    /** Media location is neither allowed nor asked for yet. */
+    private fun askLocation(context: Context) = !granted(context, Manifest.permission.ACCESS_MEDIA_LOCATION) &&
+        !prefs(context).getBoolean(KEY_ASKED_LOCATION, false)
 
     /** Android's Media management switch: on, changing or deleting earlier recordings needs no prompt each time. */
     fun openMediaManagement(context: Context) = launchFirst(

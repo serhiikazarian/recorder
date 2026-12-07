@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.IntentSender
 import android.content.pm.PackageManager
 import android.os.Bundle
+import android.provider.MediaStore
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -78,13 +79,17 @@ class MainActivity : ComponentActivity() {
     private val setupLauncher =
         registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
             backgroundStatus = BackgroundSetup.status(this)
-            if (result[Recordings.readPermission] == true) {
-                viewModel.refresh()
+            if (result[Recordings.readPermission] == true) viewModel.refresh()
+            val earlier = Recordings.readPermission in result || Manifest.permission.ACCESS_MEDIA_LOCATION in result
+            if (earlier && hasPermission(Recordings.readPermission) && !MediaStore.canManageMedia(this)) {
                 BackgroundSetup.openMediaManagement(this)
             }
-            if (result.any { (permission, ok) -> !ok && !shouldShowRequestPermissionRationale(permission) }) {
-                BackgroundSetup.openAppInfo(this)
+            // Media location is asked once only: a phone may refuse it for good, and nothing then needs fixing.
+            val refused = result.filter { (permission, ok) ->
+                !ok && permission != Manifest.permission.ACCESS_MEDIA_LOCATION &&
+                    !shouldShowRequestPermissionRationale(permission)
             }
+            if (refused.isNotEmpty()) BackgroundSetup.openAppInfo(this)
         }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -211,10 +216,11 @@ class MainActivity : ComponentActivity() {
                     BackgroundActions(
                         microphone = { recordingPermissions().let { if (it.isNotEmpty()) setupLauncher.launch(it) } },
                         earlier = {
-                            if (hasPermission(Recordings.readPermission)) {
+                            val asks = BackgroundSetup.earlierAsks(this)
+                            if (asks.isEmpty()) {
                                 BackgroundSetup.openMediaManagement(this)
                             } else {
-                                setupLauncher.launch(arrayOf(Recordings.readPermission))
+                                setupLauncher.launch(asks)
                             }
                         },
                         notifications = { BackgroundSetup.openNotificationSettings(this) },

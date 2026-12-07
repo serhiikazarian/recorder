@@ -69,4 +69,18 @@ class FormatTest {
         assertEquals("1.5×", formatSpeed(1.5f))
         assertEquals("2×", formatSpeed(2f))
     }
+
+    @Test
+    fun aRecordingsNameSaysWhenItBegan() {
+        val kyiv = ZoneId.of("Europe/Kyiv")
+        val at = ZonedDateTime.of(2026, 12, 7, 21, 5, 0, 0, kyiv).toInstant().toEpochMilli()
+        assertEquals("2026-12-07 21.05", takeName(at, kyiv))
+        assertEquals(at, takeTime("2026-12-07 21.05", kyiv))
+        // MediaStore's " (1)" for a name already taken, and a word added after it, keep the time.
+        assertEquals(at, takeTime("2026-12-07 21.05 (1)", kyiv))
+        assertEquals(at, takeTime("2026-12-07 21.05 lecture", kyiv))
+        for (other in listOf("Lecture", "", "2026-12-07", "2026-13-07 21.05", "07.12.2026 21.05")) {
+            assertEquals(null, takeTime(other, kyiv))
+        }
+    }
 }
