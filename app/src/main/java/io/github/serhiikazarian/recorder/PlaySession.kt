@@ -24,11 +24,7 @@ private const val ACTIONS = PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PA
  * session and its notification, from opening to letting go, playing or paused. It only mirrors [Player], which
  * calls [show], [update] and [hide]; its buttons call back into [Player]. Main thread only.
  */
-internal class PlaySession(
-    context: Context,
-    private val play: () -> Unit,
-    private val pause: () -> Unit,
-) {
+internal class PlaySession(context: Context, private val play: () -> Unit, private val pause: () -> Unit) {
     private val context = context.applicationContext
     private var session: MediaSession? = null
 
