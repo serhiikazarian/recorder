@@ -141,7 +141,7 @@ fun MicrophoneDialog(ui: MicrophoneUi, actions: MicrophoneActions) {
                 } else if (ui.inputs.isEmpty()) {
                     Hint(stringResource(R.string.mic_none))
                 }
-                WavSwitch(ui.wav, ui.wavPossible, actions.wav)
+                WavSwitch(on = ui.wav, possible = ui.wavPossible, onChange = actions.wav)
                 if (!ui.wavPossible) Hint(stringResource(R.string.mic_no_wav))
                 Hint(stringResource(R.string.mic_next_recording))
             }

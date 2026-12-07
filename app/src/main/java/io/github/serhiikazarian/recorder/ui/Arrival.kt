@@ -214,7 +214,7 @@ internal class DropIn(arriving: Boolean) {
     fun rowHeight(cardHeight: Int, dropPx: Float): Int {
         val p = progress.value
         if (p >= 1f) landed = true
-        return dropRowHeight(cardHeight, p, dropPx, started, landed)
+        return dropRowHeight(cardHeight, p, dropPx, started = started, landed = landed)
     }
 }
 

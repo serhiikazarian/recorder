@@ -312,7 +312,7 @@ internal data class MixNote(
                 val db = parts.getOrNull(2)?.toFloatOrNull()
                 if (parts.size == 3 && from != null && db != null) Volume(from, db) else null
             }
-            return MixNote(lines[0], lines[1].toBoolean(), lines[2].toBoolean(), anchors, volumes)
+            return MixNote(lines[0], loop = lines[1].toBoolean(), wav = lines[2].toBoolean(), anchors, volumes)
         }
     }
 }

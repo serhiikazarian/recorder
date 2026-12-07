@@ -183,11 +183,25 @@ internal fun RecordingCard(
     CardSurface(
         checked = checked,
         modifier = modifier,
-        interaction = cardTaps(selection, playing, locked, PlainRipple(shade), onPlay, onToggleSelect),
+        interaction = cardTaps(
+            selection = selection,
+            playing = playing,
+            locked = locked,
+            look = PlainRipple(shade),
+            onPlay = onPlay,
+            onToggleSelect = onToggleSelect,
+        ),
     ) {
         // The same taps again on the play disc, which takes its own presses to show them as a ring round itself.
         // To a screen reader the card stays one thing.
-        val discTaps = cardTaps(selection, playing, locked, PlainRipple(shade, PressReach), onPlay, onToggleSelect)
+        val discTaps = cardTaps(
+            selection = selection,
+            playing = playing,
+            locked = locked,
+            look = PlainRipple(shade, PressReach),
+            onPlay = onPlay,
+            onToggleSelect = onToggleSelect,
+        )
         CardHeader(
             recording = recording,
             playback = playback,
@@ -201,7 +215,7 @@ internal fun RecordingCard(
             onTrim = onTrim,
             onDelete = onDelete,
         )
-        PlaybackRow(recording, playback, visible = playback != null && !selecting, locked, actions)
+        PlaybackRow(recording, playback, visible = playback != null && !selecting, locked = locked, actions = actions)
     }
 }
 

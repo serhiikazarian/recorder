@@ -132,8 +132,8 @@ internal fun TrimBar(
     // Both read only while drawing, like the dot, so they fade without recomposing anything.
     val flag by animateFloatAsState(if (showTime || dragging) 1f else 0f, tween(TAG_FADE_MS), label = "flag")
     val still = reduceMotion()
-    val ripple by animateRipple(dragging, still)
-    val presence by animatePresence(dot != null, still)
+    val ripple by animateRipple(dragging, still = still)
+    val presence by animatePresence(dot != null, still = still)
     val reveal = rememberReveal(peaks)
     val zoom = remember(duration) { TrimZoom(duration) }
     val detail = remember(peaks, finePeaks) { peaks?.let { WaveDetail(it, finePeaks) } }

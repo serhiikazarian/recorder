@@ -157,7 +157,7 @@ class RecordingService : Service() {
             // Should the phone refuse, it records as any take does. Opened before the file, named for what it holds.
             val rate = overdub?.let { Mixdown.voiceRate(this, it.uri) } ?: WavTake.RATE
             val mixed = music || overdub != null
-            val wav = if (wavFile || mixed) openWav(mixed, tell = wavFile, rate) else null
+            val wav = if (wavFile || mixed) openWav(music = mixed, tell = wavFile, rate = rate) else null
             wavTake = wav
             val mix = when {
                 wav == null || !mixed -> null
@@ -465,7 +465,7 @@ class RecordingService : Service() {
         }
         releaseRecorder()
         // Deleting can take a moment; nothing waits for it.
-        if (keep) save(active, stopped, tell) else Takes.discard(this, active.uri)
+        if (keep) save(active, stopped = stopped, tell = tell) else Takes.discard(this, active.uri)
 
         mutableLevels.value = FloatArray(0)
         if (watching) {
