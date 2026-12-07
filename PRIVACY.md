@@ -21,7 +21,8 @@ Effective 7 December 2026. [English below](#english).
 - **Налаштування** застосунку зберігаються лише на телефоні й не копіюються в резервні копії.
 - **Дозволи:** мікрофон (запис), сповіщення (кнопки «Пауза» і «Стоп»), робота у фоні (запис і
   відтворення з вимкненим екраном), вібрація, аудіофайли (щоб після перевстановлення чи на новому телефоні
-  знову показати записи з папки `Recordings/Recorder`).
+  знову показати записи з папки `Recordings/Recorder`), керування медіафайлами (щоб видаляти й змінювати ці
+  записи без запиту щоразу; вмикаєте ви самі).
 
 Якщо ця політика зміниться, нова версія з’явиться на цій сторінці з новою датою.
 Питання: [github.com/serhiikazarian/recorder/issues](https://github.com/serhiikazarian/recorder/issues).
@@ -43,7 +44,8 @@ no third-party libraries that track you.
 - **Settings** of the app stay on the phone and are left out of backups.
 - **Permissions:** microphone (recording), notifications (Pause and Stop), background work (recording and
   playback with the screen off), vibration, audio files (to list the recordings in `Recordings/Recorder` again
-  after a reinstall or on a new phone).
+  after a reinstall or on a new phone), media management (to delete and change those recordings without a
+  prompt each time; you turn it on yourself).
 
 If this policy changes, the new version appears on this page with a new date.
 Questions: [github.com/serhiikazarian/recorder/issues](https://github.com/serhiikazarian/recorder/issues).

@@ -1,12 +1,16 @@
 package io.github.serhiikazarian.recorder
 
 import android.Manifest
+import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.content.IntentSender
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Bundle
+import android.provider.MediaStore
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -77,6 +81,16 @@ class MainActivity : ComponentActivity() {
             val then = afterPrompt
             afterPrompt = null
             if (result.resultCode == RESULT_OK) then?.invoke()
+        }
+
+    /** Android's prompt, waiting until the user is back from the Media management switch. */
+    private var afterSettings: (() -> Unit)? = null
+
+    private val settingsLauncher =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+            val ask = afterSettings
+            afterSettings = null
+            ask?.invoke()
         }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -332,7 +346,10 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    /** Runs [then] at once when [recordings] is empty, else after the user says yes to Android's [prompt] for them. */
+    /**
+     * Runs [then] at once when [recordings] is empty, else after the user says yes to Android's [prompt] for them.
+     * The first time, the Media management switch is opened: on, Android says yes without asking.
+     */
     private fun asking(
         recordings: List<Recording>,
         prompt: (Context, List<Recording>) -> IntentSender,
@@ -340,7 +357,20 @@ class MainActivity : ComponentActivity() {
     ) {
         if (recordings.isEmpty()) return then()
         afterPrompt = then
-        promptLauncher.launch(IntentSenderRequest.Builder(prompt(this, recordings)).build())
+        val ask = { promptLauncher.launch(IntentSenderRequest.Builder(prompt(this, recordings)).build()) }
+        // Allowed to manage media, the app gets Android's yes without the prompt: the switch is offered once.
+        val prefs = getPreferences(MODE_PRIVATE)
+        if (MediaStore.canManageMedia(this) || prefs.getBoolean(KEY_OFFERED_MEDIA, false)) return ask()
+        prefs.edit().putBoolean(KEY_OFFERED_MEDIA, true).apply()
+        afterSettings = ask
+        try {
+            settingsLauncher.launch(
+                Intent(Settings.ACTION_REQUEST_MANAGE_MEDIA, Uri.fromParts("package", packageName, null)),
+            )
+        } catch (e: ActivityNotFoundException) {
+            afterSettings = null
+            ask()
+        }
     }
 
     private fun share(recordings: List<Recording>) {
@@ -367,6 +397,7 @@ class MainActivity : ComponentActivity() {
 
     private companion object {
         const val KEY_ASKED_NOTIFICATIONS = "asked_notifications"
+        const val KEY_OFFERED_MEDIA = "offered_media"
         const val KEY_PERMISSION_DIALOG = "permission_dialog"
         const val KEY_BACKGROUND_SETUP = "background_setup"
         const val KEY_MICROPHONE = "microphone"
