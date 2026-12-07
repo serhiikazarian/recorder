@@ -4,6 +4,7 @@ import android.os.SystemClock
 import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -175,6 +176,8 @@ fun CountdownOverlay(countdown: Countdown) {
                         .togetherWith(
                             fadeOut(tween(NUMBER_FADE_OUT_MS)) + scaleOut(tween(NUMBER_SHRINK_MS), targetScale = 0.8f),
                         )
+                        // Unclipped: a number landing larger than its box would lose its edges (Serj: "clipped").
+                        .using(SizeTransform(clip = false))
                 },
                 contentAlignment = Alignment.Center,
                 label = "count",
