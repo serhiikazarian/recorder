@@ -100,6 +100,9 @@ class RecordingService : Service() {
     /** A call, by phone or over the internet, takes the microphone: the take pauses (see [pauseForCall]). */
     private val callWatch = AudioManager.OnModeChangedListener { mode -> pauseForCall(mode) }
 
+    /** The take was paused by a call ([pauseForCall]) and not resumed since: its end is told. */
+    private var pausedForCall = false
+
     /** Whether Android has given the microphone to another app and this take hears silence (see [silenceWatch]). */
     private var silenced = false
 
@@ -184,6 +187,7 @@ class RecordingService : Service() {
             if (!clean) vibrate()
             startTake(wav, uri, music)
             silenced = false
+            pausedForCall = false
             watched = (recorder ?: wav?.monitor)?.also { it.registerAudioRecordingCallback(mainExecutor, silenceWatch) }
             check(backing?.play() != false) { "Android would not give the backing track the sound" }
             anchorBacking(uri)
@@ -387,6 +391,7 @@ class RecordingService : Service() {
             backing?.pause()
             return
         }
+        pausedForCall = false
         holdCpu()
         anchorBacking(active.uri)
         mutableState.value = active.copy(resumedAt = SystemClock.elapsedRealtime())
@@ -395,12 +400,23 @@ class RecordingService : Service() {
 
     /**
      * The phone's sound [mode] changed. Once a call is under way (answered or made, by phone or over the internet)
-     * the take pauses, and stays paused after the call until resumed by hand. A ringing phone alone does not pause
-     * it: the call may go unanswered.
+     * the take pauses, and stays paused after the call until resumed by hand; once the call ends, the phone buzzes
+     * twice and says so, as nothing records meanwhile. A ringing phone alone does not pause it: the call may go
+     * unanswered.
      */
     private fun pauseForCall(mode: Int) {
-        if (!inCall(mode) || (state.value as? RecState.Active)?.paused != false) return
-        pause()
+        val active = state.value as? RecState.Active ?: return
+        if (inCall(mode)) {
+            if (active.paused) return
+            pause()
+            pausedForCall = true
+        } else if (pausedForCall) {
+            pausedForCall = false
+            if (active.paused) {
+                vibrate(VibrationEffect.createWaveform(CALL_ENDED_BUZZ_MS, -1))
+                Recorder.notify(this, R.string.call_paused)
+            }
+        }
     }
 
     /** Whether the phone's sound [mode] is a call under way, by phone or over the internet; ringing is not. */
@@ -709,11 +725,11 @@ class RecordingService : Service() {
         }
     }
 
-    private fun vibrate() {
+    private fun vibrate(effect: VibrationEffect = VibrationEffect.createPredefined(VibrationEffect.EFFECT_CLICK)) {
         try {
             getSystemService(VibratorManager::class.java)
                 ?.defaultVibrator
-                ?.vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_CLICK))
+                ?.vibrate(effect)
         } catch (e: RuntimeException) {
             // Feedback only; never worth failing a recording over.
         }
@@ -840,6 +856,9 @@ class RecordingService : Service() {
         /** How long writing a stopped take out may take before the notification says "Saving". */
         private const val SAVING_SIGN_MS = 1_000L
         private const val LIMIT_CHECK_MS = 1_000L
+
+        /** The two buzzes when a call ends with the take paused: wait, buzz, gap, buzz, in ms. */
+        private val CALL_ENDED_BUZZ_MS = longArrayOf(0, 200, 150, 200)
 
         /** How long after each start the clocks are first asked for the mix ([anchorBacking]), settled by then... */
         private const val ANCHOR_WAIT_MS = 500L
