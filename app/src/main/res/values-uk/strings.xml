@@ -98,12 +98,11 @@
     <string name="shortcut_record_short">Новий запис</string>
     <string name="shortcut_record_long">Почати новий запис</string>
     <string name="background_banner_title">Завершити налаштування</string>
-    <string name="background_set_up">Налаштувати</string>
     <string name="background_title">Налаштування</string>
-    <string name="background_intro">Дозвольте це один раз, і Диктофон більше не питатиме</string>
+    <string name="background_intro">Диктофон більше не питатиме цей дозвіл</string>
     <string name="setup_microphone_title">Мікрофон</string>
-    <string name="setup_earlier_title">Попередні записи</string>
-    <string name="setup_earlier_text">Показує записи, зроблені до перевстановлення, і видаляє їх без запиту щоразу.</string>
+    <string name="setup_earlier_title">Доступ до файлової системи</string>
+    <string name="setup_earlier_text">Дозволяє коректно керувати записами</string>
     <string name="background_battery_title">Без обмежень батареї</string>
     <string name="background_battery_text">Коли телефон запитає, виберіть «Дозволити».</string>
     <string name="background_activity_title">Дозволити роботу у фоні</string>

@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -35,8 +34,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.serhiikazarian.recorder.BackgroundStatus
 import io.github.serhiikazarian.recorder.R
@@ -66,27 +66,30 @@ class BackgroundActions(
     val dismiss: () -> Unit = {},
 )
 
-/** The one-line card at the top of the library while something is still to be allowed. */
+/**
+ * The card at the top of the library while something is still to be allowed: only its icon, the whole card pulsing
+ * ([hintPulse]) to be tapped. TalkBack reads it as "Finish setup".
+ */
 @Composable
 internal fun BackgroundBanner(onClick: () -> Unit, modifier: Modifier = Modifier) {
-    Row(
+    val pulse = hintPulse(on = true)
+    val label = stringResource(R.string.background_banner_title)
+    Box(
         modifier
             .padding(horizontal = 16.dp)
-            .fillMaxWidth()
+            .graphicsLayer {
+                scaleX = pulse.value
+                scaleY = pulse.value
+            }
             .clip(RoundedCornerShape(28.dp))
             .background(MaterialTheme.colorScheme.surfaceContainer)
-            .clickable(onClick = onClick)
+            .clickable(onClickLabel = label, onClick = onClick)
+            .semantics { contentDescription = label }
             .padding(14.dp),
-        verticalAlignment = Alignment.CenterVertically,
     ) {
-        val pulse = hintPulse(on = true)
         Box(
             Modifier
                 .size(52.dp)
-                .graphicsLayer {
-                    scaleX = pulse.value
-                    scaleY = pulse.value
-                }
                 .clip(CircleShape)
                 .drawBehind {
                     drawRect(glossyRed(size.height))
@@ -101,24 +104,6 @@ internal fun BackgroundBanner(onClick: () -> Unit, modifier: Modifier = Modifier
                 modifier = Modifier.size(26.dp),
             )
         }
-        Spacer(Modifier.width(14.dp))
-        Text(
-            text = stringResource(R.string.background_banner_title),
-            color = MaterialTheme.colorScheme.onSurface,
-            style = NameType,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
-        Spacer(Modifier.width(8.dp))
-        Text(
-            text = stringResource(R.string.background_set_up),
-            color = MaterialTheme.colorScheme.onSurface,
-            style = BodyType,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-            modifier = Modifier.padding(end = 6.dp),
-        )
     }
 }
 
