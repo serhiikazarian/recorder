@@ -65,8 +65,8 @@ class Player(context: Context) {
     /** A call or another player taking the sound, or the headphones coming out, pauses playback. */
     private val focus = AudioFocus(this.context) { pause() }
 
-    /** The open recording on the lock screen and under the headphones' button; told of every change ([tell]). */
-    private val session = PlaySession(this.context, play = { play() }, pause = { pause() }, seek = { seekTo(it) })
+    /** The open recording on the lock screen and under the headphones' button; told of play and pause. */
+    private val session = PlaySession(this.context, play = { play() }, pause = { pause() })
 
     fun toggle(recording: Recording) {
         if (currentId == recording.id && media != null) {
@@ -113,7 +113,6 @@ class Player(context: Context) {
             if (playing) media?.start()
         }
         scheduleStop()
-        tell()
     }
 
     /**
@@ -137,7 +136,6 @@ class Player(context: Context) {
         } else {
             applySpeed()
         }
-        tell()
     }
 
     /** One step of the dip under a speed change, which sets the speed once playback is quiet. */
@@ -185,7 +183,7 @@ class Player(context: Context) {
         playing = false
         handler.removeCallbacks(stopCheck)
         focus.release()
-        tell()
+        session.update(playing = false)
     }
 
     /** Lets go of the recording, played to its end or put away: the row folds, and the speed is normal again. */
@@ -211,10 +209,8 @@ class Player(context: Context) {
         }
         playing = true
         applySpeed()
-        tell()
+        session.update(playing = true)
     }
-
-    private fun tell() = session.update(playing, positionMs, speed)
 
     /** Only while playing: setting a speed on a paused MediaPlayer starts it. */
     private fun applySpeed() {

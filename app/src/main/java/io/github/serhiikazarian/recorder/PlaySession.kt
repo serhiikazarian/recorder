@@ -13,9 +13,11 @@ import android.util.Log
 import androidx.core.app.ServiceCompat
 import androidx.core.content.IntentCompat
 
-/** What the lock screen and the headphones' button may do: play, pause, and move along the bar. */
-private const val ACTIONS = PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or
-    PlaybackState.ACTION_PLAY_PAUSE or PlaybackState.ACTION_SEEK_TO
+/**
+ * What the lock screen and the headphones' button may do: play and pause. No bar: Android steps it every half
+ * second, jerky on a short recording (Serj: "less is more"), so neither the length nor a seek is given.
+ */
+private const val ACTIONS = PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or PlaybackState.ACTION_PLAY_PAUSE
 
 /**
  * The recording open in [Player] on the lock screen, in the shade and under the headphones' button: a media
@@ -26,7 +28,6 @@ internal class PlaySession(
     context: Context,
     private val play: () -> Unit,
     private val pause: () -> Unit,
-    private val seek: (Long) -> Unit,
 ) {
     private val context = context.applicationContext
     private var session: MediaSession? = null
@@ -35,11 +36,9 @@ internal class PlaySession(
         override fun onPlay() = play()
 
         override fun onPause() = pause()
-
-        override fun onSeekTo(pos: Long) = seek(pos)
     }
 
-    /** Puts [recording] on the lock screen, paused at its start until [update] says otherwise. */
+    /** Puts [recording] on the lock screen, paused until [update] says otherwise. */
     fun show(recording: Recording) {
         val session = this.session ?: MediaSession(context, TAG).also {
             it.setCallback(callback)
@@ -48,10 +47,9 @@ internal class PlaySession(
         session.setMetadata(
             MediaMetadata.Builder()
                 .putString(MediaMetadata.METADATA_KEY_TITLE, recording.name)
-                .putLong(MediaMetadata.METADATA_KEY_DURATION, recording.durationMs)
                 .build(),
         )
-        update(playing = false, positionMs = 0, speed = 1f)
+        update(playing = false)
         session.isActive = true
         val notification = Notification.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_wave)
@@ -64,10 +62,13 @@ internal class PlaySession(
         context.startService(Intent(context, PlaybackService::class.java).putExtra(EXTRA_NOTIFICATION, notification))
     }
 
-    /** Where playback stands; the lock screen's bar runs on from [positionMs] at [speed] while [playing]. */
-    fun update(playing: Boolean, positionMs: Long, speed: Float) {
+    /** Playing or paused; no place in the recording, so the lock screen shows no bar. */
+    fun update(playing: Boolean) {
         val state = if (playing) PlaybackState.STATE_PLAYING else PlaybackState.STATE_PAUSED
-        val now = PlaybackState.Builder().setActions(ACTIONS).setState(state, positionMs, speed).build()
+        val now = PlaybackState.Builder()
+            .setActions(ACTIONS)
+            .setState(state, PlaybackState.PLAYBACK_POSITION_UNKNOWN, 1f)
+            .build()
         session?.setPlaybackState(now)
     }
 
