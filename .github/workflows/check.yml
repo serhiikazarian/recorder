@@ -27,9 +27,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
-      # "[new pictures]" in the pushed commit's message marks a meant screen change: the screen pictures are
-      # drawn afresh instead of compared, so the release goes out in one run; they are looked over after.
-      NEW_PICTURES: ${{ contains(github.event.head_commit.message, '[new pictures]') }}
+      # "[new pictures: Menu, Setup]" in the pushed commit's message marks a meant screen change: the pictures it
+      # names may differ and are drawn afresh, so the release goes out in one run; they are looked over after. Any
+      # other picture that changed still fails the check (tools/pictures.py).
+      NEW_PICTURES: ${{ contains(github.event.head_commit.message, '[new pictures') }}
     steps:
       - uses: actions/checkout@v5
 
@@ -57,12 +58,17 @@ jobs:
       # finishes every check even when one fails, so one push reports all of them.
       - name: Unit tests, lint, a debug build, code style and the screen pictures
         id: gradle
+        env:
+          MESSAGE: ${{ github.event.head_commit.message }}
         run: |
           set -o pipefail
-          pictures=validateDebugScreenshotTest
-          [ "$NEW_PICTURES" = true ] && pictures=updateDebugScreenshotTest
-          ./gradlew testDebugUnitTest lintDebug assembleDebug ktlintCheck $pictures \
-            --continue --configuration-cache --no-daemon --stacktrace 2>&1 | tee gradle.log
+          status=0
+          ./gradlew testDebugUnitTest lintDebug assembleDebug ktlintCheck validateDebugScreenshotTest \
+            --continue --configuration-cache --no-daemon --stacktrace 2>&1 | tee gradle.log || status=$?
+          if [ "$status" != 0 ] && [ "$NEW_PICTURES" = true ]; then
+            python3 tools/pictures.py gradle.log "$MESSAGE" && status=0
+          fi
+          exit "$status"
 
       # A style failure comes with its fix, printed into the log for `tools/ci.py --take` (and kept as
       # the ktlint-fix download for `git apply ktlint-fix.patch`).
@@ -75,15 +81,13 @@ jobs:
           echo "=== ktlint-fix.patch"; base64 -w0 ktlint-fix.patch; echo; echo "=== end"
 
       # A changed screen comes with its fresh pictures, printed into the log for `tools/ci.py --take`
-      # (and kept as the screenshots download); with [new pictures] they are already drawn.
+      # (and kept as the screenshots download).
       - name: Draw fresh pictures
         id: fresh
         if: (failure() && steps.gradle.outcome == 'failure') || env.NEW_PICTURES == 'true'
         run: |
-          if [ "$NEW_PICTURES" != true ]; then
-            grep -q "Execution failed for task ':app:validateDebugScreenshotTest'" gradle.log || exit 0
-            ./gradlew updateDebugScreenshotTest
-          fi
+          grep -q "Execution failed for task ':app:validateDebugScreenshotTest'" gradle.log || exit 0
+          ./gradlew updateDebugScreenshotTest
           echo "drawn=true" >> "$GITHUB_OUTPUT"
           git status --porcelain -uall -- app/src/screenshotTestDebug/reference | while read -r _ f; do
             echo "=== $f"; base64 -w0 "$f"; echo; echo "=== end"
@@ -118,6 +122,55 @@ jobs:
             ~/.gradle/caches
             ~/.gradle/wrapper
           key: gradle-${{ github.sha }}
+
+  # The phone side, which the checks above never run: on an emulator with Android 12 and 16, the minified release
+  # build records, stops and lists its take, and brings back a take cut off by the app being killed
+  # (tools/smoke.sh). Beside the other checks; a release waits for it too.
+  phone:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [31, 36]
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Restore the Gradle cache
+        uses: actions/cache/restore@v5
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ github.sha }}
+          restore-keys: gradle-
+
+      # Signed with the debug key here: the permanent one stays with the release job.
+      - name: Build the release APK
+        run: ./gradlew assembleRelease --configuration-cache --no-daemon --stacktrace
+
+      - name: Let the emulator use the processor's virtualization
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+            | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Record on Android ${{ matrix.api }}
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          # With sound: the default leaves it out, and a recorder needs a microphone, even a silent one.
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -camera-back none
+          disable-animations: true
+          script: tools/smoke.sh app/build/outputs/apk/release/app-release.apk
 
   # On main: the version to publish, or nothing when it is already out or has no release note.
   version:
