@@ -51,7 +51,9 @@ internal object SaveAhead {
 
     /** Stops writing [uri] ahead, for a take discarded. Blocking: call off the main thread. */
     fun drop(uri: Uri) {
-        takes.remove(uri)?.let { it.halt(); it.close() }
+        val ahead = takes.remove(uri) ?: return
+        ahead.halt()
+        ahead.close()
     }
 
     /**
