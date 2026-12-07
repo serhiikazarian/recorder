@@ -42,7 +42,11 @@ data class BackgroundStatus(
     val confirmed: Boolean = true,
 ) {
     val allSet: Boolean
-        get() = microphone && earlier != false && notifications && pill != false && unrestrictedBattery &&
+        get() = microphone &&
+            earlier != false &&
+            notifications &&
+            pill != false &&
+            unrestrictedBattery &&
             !backgroundRestricted
 
     val needsAttention: Boolean get() = !allSet || !confirmed
