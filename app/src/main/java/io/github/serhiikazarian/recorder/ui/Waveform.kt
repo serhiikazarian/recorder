@@ -43,7 +43,7 @@ private val BarGap = 4.dp
  * How far in from either side the strip ends, the same on both, so the newest bar stands clear and bright
  * (Serj: "left and right should be indistinguishable or almost indistinguishable").
  */
-private val EndInset = 40.dp
+private val EndInset = 8.dp
 
 /** Over how many bars the strip grows in at its right end and shrinks away at its left: a soft, legato end (3.11). */
 private const val END_BARS = 3f
