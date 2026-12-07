@@ -23,7 +23,6 @@
     <string name="action_search">Search</string>
     <string name="action_close_search">Close search</string>
     <string name="action_bookmarked_only">Bookmarks only</string>
-    <string name="action_log">Error log</string>
     <string name="action_tips">Tips</string>
     <string name="tip_countdown">Hold ● to start the countdown</string>
     <string name="tip_timer">Swipe up from ● to set how long to record</string>

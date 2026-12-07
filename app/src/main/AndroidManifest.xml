@@ -20,9 +20,6 @@
     <uses-permission
         android:name="android.permission.MANAGE_MEDIA"
         tools:ignore="ProtectedPermissions" />
-    <!-- Without it, Media management still leaves Android's prompt for a rename, trim or bookmark. Asked once with
-         the row; the app reads no location. -->
-    <uses-permission android:name="android.permission.ACCESS_MEDIA_LOCATION" />
     <!-- Android 16 Live Updates: lets the recording show in the status-bar pill
          (Fluid Cloud on ColorOS). Granted at install; the user can turn it off. -->
     <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />

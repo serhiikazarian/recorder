@@ -23,7 +23,6 @@
     <string name="action_search">Пошук</string>
     <string name="action_close_search">Закрити пошук</string>
     <string name="action_bookmarked_only">Лише закладки</string>
-    <string name="action_log">Журнал помилок</string>
     <string name="action_tips">Підказки</string>
     <string name="tip_countdown">Утримуйте ● аби запустити таймер</string>
     <string name="tip_timer">Проведіть угору від ● аби призначити тривалість запису</string>
