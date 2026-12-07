@@ -78,7 +78,8 @@ object BackgroundSetup {
         val prefs = prefs(context)
         return BackgroundStatus(
             microphone = granted(context, Manifest.permission.RECORD_AUDIO),
-            earlier = granted(context, Recordings.readPermission) && MediaStore.canManageMedia(context) &&
+            earlier = granted(context, Recordings.readPermission) &&
+                MediaStore.canManageMedia(context) &&
                 !askLocation(context),
             earlierFound = prefs.getBoolean(KEY_EARLIER, false),
             notifications = notifications.areNotificationsEnabled(),

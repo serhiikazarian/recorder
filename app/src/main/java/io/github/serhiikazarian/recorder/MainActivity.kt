@@ -2,9 +2,7 @@ package io.github.serhiikazarian.recorder
 
 import android.Manifest
 import android.content.ClipData
-import android.content.Context
 import android.content.Intent
-import android.content.IntentSender
 import android.content.pm.PackageManager
 import android.os.Bundle
 import android.provider.MediaStore
@@ -62,14 +60,10 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-    /** What waits on Android's prompt to change or delete recordings an earlier install made. */
-    private var afterPrompt: (() -> Unit)? = null
-
+    /** Android's prompt to change or delete recordings an earlier install made; the change waits in the view model. */
     private val promptLauncher =
         registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
-            val then = afterPrompt
-            afterPrompt = null
-            if (result.resultCode == RESULT_OK) then?.invoke()
+            viewModel.answered(yes = result.resultCode == RESULT_OK)
         }
 
     /**
@@ -86,7 +80,8 @@ class MainActivity : ComponentActivity() {
             }
             // Media location is asked once only: a phone may refuse it for good, and nothing then needs fixing.
             val refused = result.filter { (permission, ok) ->
-                !ok && permission != Manifest.permission.ACCESS_MEDIA_LOCATION &&
+                !ok &&
+                    permission != Manifest.permission.ACCESS_MEDIA_LOCATION &&
                     !shouldShowRequestPermissionRationale(permission)
             }
             if (refused.isNotEmpty()) BackgroundSetup.openAppInfo(this)
@@ -187,16 +182,16 @@ class MainActivity : ComponentActivity() {
             toggleLoop = player::toggleLoop,
             overdub = ::overdub,
             closePlayer = player::close,
-            toggleBookmark = { recording -> changing(listOf(recording)) { viewModel.toggleBookmark(recording) } },
-            rename = { recording, name -> changing(listOf(recording)) { viewModel.rename(recording, name) } },
+            toggleBookmark = { changing(listOf(it), Change(Change.What.BOOKMARK, listOf(it.id))) },
+            rename = { recording, name ->
+                changing(listOf(recording), Change(Change.What.RENAME, listOf(recording.id), name = name))
+            },
             copy = viewModel::copy,
             trim = { recording, startMs, endMs ->
-                changing(listOf(recording)) { viewModel.trim(recording, startMs, endMs) }
+                val change = Change(Change.What.TRIM, listOf(recording.id), startMs = startMs, endMs = endMs)
+                changing(listOf(recording), change)
             },
-            // Android itself deletes those an earlier install made: the app's own delete can leave their files.
-            delete = { recordings ->
-                asking(recordings.filterNot { it.owned }, Recordings::deleteRequest) { viewModel.delete(recordings) }
-            },
+            delete = { recordings -> changing(recordings, Change(Change.What.DELETE, recordings.map { it.id })) },
             share = ::share,
             openBackgroundSetup = { showBackgroundSetup = true },
             openMicrophone = { showMicrophone = true },
@@ -340,27 +335,18 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    /** Runs [change] on [recordings], once Android's prompt has allowed it for any an earlier install made. */
-    private fun changing(recordings: List<Recording>, change: () -> Unit) {
-        val locked = Recordings.locked(recordings)
-        asking(locked, Recordings::writeRequest) {
-            Recordings.allow(locked)
-            change()
-        }
-    }
-
     /**
-     * Runs [then] at once when [recordings] is empty, else after the user says yes to Android's [prompt] for them.
-     * With Media management allowed in the setup, Android says yes itself, without showing the prompt.
+     * Carries out [change] on [recordings], once Android's prompt has allowed it for any an earlier install made: to
+     * change them, or to delete them itself, since the app's own delete can leave their files. With Media management
+     * allowed in the setup, Android says yes itself, without showing the prompt.
      */
-    private fun asking(
-        recordings: List<Recording>,
-        prompt: (Context, List<Recording>) -> IntentSender,
-        then: () -> Unit,
-    ) {
-        if (recordings.isEmpty()) return then()
-        afterPrompt = then
-        promptLauncher.launch(IntentSenderRequest.Builder(prompt(this, recordings)).build())
+    private fun changing(recordings: List<Recording>, change: Change) {
+        val delete = change.what == Change.What.DELETE
+        val locked = if (delete) recordings.filterNot { it.owned } else Recordings.locked(recordings)
+        if (locked.isEmpty()) return viewModel.carryOut(change, recordings)
+        viewModel.await(change)
+        val prompt = if (delete) Recordings.deleteRequest(this, locked) else Recordings.writeRequest(this, locked)
+        promptLauncher.launch(IntentSenderRequest.Builder(prompt).build())
     }
 
     private fun share(recordings: List<Recording>) {

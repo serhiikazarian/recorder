@@ -171,20 +171,50 @@ object Takes {
      * mid-recording is written out from its raw take, up to its last whole frame, and published. Anything that
      * cannot be told for certain right now (storage still mounting after a reboot) stays noted for the next
      * start. One that [PLAIN_AFTER_STARTS] starts could not finish is no longer tried the same way for ever, unseen:
-     * its file is written the plain way, and the user is told. Blocking: call off the main thread.
+     * its file is written the plain way, and the user is told. A take cut off is listed as being saved meanwhile, and
+     * once kept the user is told it was cut off, rather than finding it there unexplained. Blocking: call off the main
+     * thread.
      */
     internal fun settleUnfinished(context: Context, uri: Uri, step: Step) {
         val prefs = Recordings.prefs(context)
         val tries = prefs.getInt(KEY_TRIES + uri, 0)
         val file = fileOps(context, uri, step, plain = tries >= PLAIN_AFTER_STARTS)
-        if (settle(step, file)) {
+        val cutOff = step == Step.RECORDING
+        if (cutOff) Recordings.listAsSaving(context, uri, rawLengthMs(context, uri))
+        val settled = try {
+            settle(step, file)
+        } finally {
+            if (cutOff) Recordings.doneSaving(uri)
+        }
+        if (settled) {
             journal(context).clear(uri.toString())
             prefs.edit().remove(KEY_TRIES + uri).apply()
-            if (file.plainly) Recorder.warn(context, R.string.saved_plain)
+            val kept = cutOff && Recordings.isPending(context, file.target) == false
+            if (file.plainly) {
+                Recorder.warn(context, R.string.saved_plain)
+            } else if (kept) {
+                Recorder.warn(context, cutOffWords(context))
+            }
         } else {
             prefs.edit().putInt(KEY_TRIES + uri, tries + 1).apply()
             Log.w(TAG, "Left $uri (${step.name}) for the next start, after ${tries + 1}")
         }
+    }
+
+    /** What a take cut off says: with the setup not done, that it is the likely cause. */
+    private fun cutOffWords(context: Context) =
+        if (BackgroundSetup.status(context).allSet) R.string.cut_off else R.string.cut_off_setup
+
+    /** How long the raw take of [uri] plays, for its card while it is written out; 0 when it cannot tell. */
+    private fun rawLengthMs(context: Context, uri: Uri): Long = try {
+        val wav = wavFile(context, uri)
+        if (wav.exists()) {
+            FileInputStream(wav).channel.use(::readWavLayout)?.durationMs ?: 0
+        } else {
+            countFrames(rawFile(context, uri))?.let { (format, frames) -> format.timeUs(frames) / 1000 } ?: 0
+        }
+    } catch (e: IOException) {
+        0
     }
 
     /**

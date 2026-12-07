@@ -2,12 +2,15 @@ package io.github.serhiikazarian.recorder
 
 import android.app.Application
 import android.database.ContentObserver
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import io.github.serhiikazarian.recorder.ui.UpdateUi
 import java.io.File
@@ -16,11 +19,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-class MainViewModel(private val app: Application) : AndroidViewModel(app) {
+class MainViewModel(private val app: Application, private val kept: SavedStateHandle) : AndroidViewModel(app) {
 
     /** What the list shows: the saved recordings under any take still being saved. Null until the first load. */
     var recordings by mutableStateOf<List<Recording>?>(null)
@@ -266,6 +271,36 @@ class MainViewModel(private val app: Application) : AndroidViewModel(app) {
         sounds.scrub(fraction, loudness ?: 1f)
     }
 
+    /** Carries out [change] on [chosen] now: Android's yes, where one was needed, is given. */
+    fun carryOut(change: Change, chosen: List<Recording>) {
+        val one = chosen.firstOrNull() ?: return
+        if (change.what != Change.What.DELETE) Recordings.allow(chosen)
+        when (change.what) {
+            Change.What.BOOKMARK -> toggleBookmark(one)
+            Change.What.RENAME -> rename(one, change.name)
+            Change.What.TRIM -> trim(one, change.startMs, change.endMs)
+            Change.What.DELETE -> delete(chosen)
+        }
+    }
+
+    /**
+     * Keeps [change] until Android's prompt for it answers ([answered]), in the screen's saved state: a screen rebuilt
+     * meanwhile (the phone turned, dark mode, the app cleared from memory under the prompt) still carries it out.
+     */
+    fun await(change: Change) {
+        kept[KEY_WAITING] = change.toBundle()
+    }
+
+    /** Android's prompt answered: on a yes, the change waiting for it is carried out, once the list is read. */
+    fun answered(yes: Boolean) {
+        val change = kept.remove<Bundle>(KEY_WAITING)?.let(Change::from) ?: return
+        if (!yes) return
+        viewModelScope.launch {
+            val listed = snapshotFlow { recordings }.filterNotNull().first()
+            carryOut(change, listed.filter { it.id in change.ids })
+        }
+    }
+
     /** Each number of the countdown before recording clicks. */
     fun countdownTick() = sounds.click()
 
@@ -376,6 +411,42 @@ class MainViewModel(private val app: Application) : AndroidViewModel(app) {
     private companion object {
         const val TAG = "MainViewModel"
         const val PRELOAD_DELAY_MS = 1_500L
+        const val KEY_WAITING = "waiting"
+    }
+}
+
+/** A change to recordings, kept as data while it waits on Android's prompt ([MainViewModel.await]). */
+class Change(
+    val what: What,
+    val ids: List<Long>,
+    val name: String = "",
+    val startMs: Long = 0,
+    val endMs: Long = 0,
+) {
+    enum class What { BOOKMARK, RENAME, TRIM, DELETE }
+
+    fun toBundle() = Bundle().apply {
+        putString(KEY_WHAT, what.name)
+        putLongArray(KEY_IDS, ids.toLongArray())
+        putString(KEY_NAME, name)
+        putLong(KEY_START, startMs)
+        putLong(KEY_END, endMs)
+    }
+
+    companion object {
+        private const val KEY_WHAT = "what"
+        private const val KEY_IDS = "ids"
+        private const val KEY_NAME = "name"
+        private const val KEY_START = "start"
+        private const val KEY_END = "end"
+
+        fun from(kept: Bundle) = Change(
+            what = What.valueOf(kept.getString(KEY_WHAT) ?: What.BOOKMARK.name),
+            ids = kept.getLongArray(KEY_IDS)?.toList().orEmpty(),
+            name = kept.getString(KEY_NAME).orEmpty(),
+            startMs = kept.getLong(KEY_START),
+            endMs = kept.getLong(KEY_END),
+        )
     }
 }
 
