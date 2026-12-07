@@ -23,6 +23,7 @@ Plain voice recorder for Android (OnePlus 15, ColorOS 17). Kotlin + Compose, mod
 - Saving: `Takes` (raw take, `finishRecording`, journal), `Recovery` (pure crash rules, `settle`), `Trims`, `Recordings` (MediaStore; bookmark = `IS_FAVORITE`).
 - Sound: `AudioInput` (mic, Music mode, WAV switch), `TakeWays` (fallback order), `WavTake`, `Mixdown` (decode, mix, write, `raise`), `Mix` (levels, `MixNote`), `Bleed` (speaker copy), `BackingTrack`.
 - Playback: `Player` + `PlayRules`; `PlaySession` (headphones). App: `RecorderApp` (startup, long jobs), `MainViewModel` (screen state).
+- Google Play: build type `play` (`src/play`: manifest without updater/battery prompt, own words), `Updater.ENABLED`; `store/` (listing, graphics) remade by `tools/store.py` after its pictures change; `PRIVACY.md`.
 - `ui/`: `Controls` (record button), `Library` (list, dialogs), `RecordingCard` + `PlaybackRow`, `Arrival` (new card's drop), `TitleSpace` (list top), `Trim*`, `Menu`, `Motion` (easing, `reduceMotion`).
 
 ## Check and ship
