@@ -5,7 +5,6 @@ import android.content.ClipData
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
-import android.provider.MediaStore
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -73,18 +72,13 @@ class MainActivity : ComponentActivity() {
     private val setupLauncher =
         registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
             backgroundStatus = BackgroundSetup.status(this)
-            if (result[Recordings.readPermission] == true) viewModel.refresh()
-            val earlier = Recordings.readPermission in result || Manifest.permission.ACCESS_MEDIA_LOCATION in result
-            if (earlier && hasPermission(Recordings.readPermission) && !MediaStore.canManageMedia(this)) {
+            if (result[Recordings.readPermission] == true) {
+                viewModel.refresh()
                 BackgroundSetup.openMediaManagement(this)
             }
-            // Media location is asked once only: a phone may refuse it for good, and nothing then needs fixing.
-            val refused = result.filter { (permission, ok) ->
-                !ok &&
-                    permission != Manifest.permission.ACCESS_MEDIA_LOCATION &&
-                    !shouldShowRequestPermissionRationale(permission)
+            if (result.any { (permission, ok) -> !ok && !shouldShowRequestPermissionRationale(permission) }) {
+                BackgroundSetup.openAppInfo(this)
             }
-            if (refused.isNotEmpty()) BackgroundSetup.openAppInfo(this)
         }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -196,7 +190,6 @@ class MainActivity : ComponentActivity() {
             openBackgroundSetup = { showBackgroundSetup = true },
             openMicrophone = { showMicrophone = true },
             checkForUpdates = viewModel::checkForUpdates,
-            shareLog = ::shareLog,
             countdownTick = viewModel::countdownTick,
         )
     }
@@ -211,11 +204,10 @@ class MainActivity : ComponentActivity() {
                     BackgroundActions(
                         microphone = { recordingPermissions().let { if (it.isNotEmpty()) setupLauncher.launch(it) } },
                         earlier = {
-                            val asks = BackgroundSetup.earlierAsks(this)
-                            if (asks.isEmpty()) {
+                            if (hasPermission(Recordings.readPermission)) {
                                 BackgroundSetup.openMediaManagement(this)
                             } else {
-                                setupLauncher.launch(asks)
+                                setupLauncher.launch(arrayOf(Recordings.readPermission))
                             }
                         },
                         notifications = { BackgroundSetup.openNotificationSettings(this) },
@@ -372,12 +364,6 @@ class MainActivity : ComponentActivity() {
             }
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        startActivity(Intent.createChooser(send, null))
-    }
-
-    /** ⋮ > Error log: what the app has logged ([Log]), as text, to whichever app the user picks. */
-    private fun shareLog() {
-        val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, Log.kept())
         startActivity(Intent.createChooser(send, null))
     }
 

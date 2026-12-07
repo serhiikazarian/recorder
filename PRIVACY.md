@@ -45,7 +45,7 @@ no third-party libraries that track you.
   address) under [its own privacy statement](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement).
 - **Settings** of the app stay on the phone and are left out of backups.
 - **Error log.** The app keeps a small file of its own errors on the phone, with no sound in it. It goes
-  nowhere unless you tap ⋮ > Error log and choose where to send it.
+  nowhere.
 - **Permissions:** microphone (recording), notifications (Pause and Stop), background work (recording and
   playback with the screen off), vibration, audio files (to list the recordings in `Recordings/Recorder` again
   after a reinstall or on a new phone), media management (to delete and change those recordings without a

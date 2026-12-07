@@ -1,6 +1,5 @@
 package io.github.serhiikazarian.recorder
 
-import android.os.Build
 import java.io.File
 import java.time.Instant
 
@@ -9,9 +8,9 @@ internal const val MAX_LOG_CHARS = 48_000
 
 /**
  * The app's log. Every warning and error goes to Android's own log, as ever, and into a small file in the app's
- * storage, so that what went wrong on the phone can be shared from ⋮ > Error log: Android's own cannot be read there.
- * Named as Android's, with its calls, so every file logs as it always did. It stays on the phone until shared. Any
- * thread.
+ * storage, which Android's own cannot be read from on the phone. Its menu item (⋮ > Error log, 4.15) is put away for
+ * now (Serj, 4.21); the file keeps what happens meanwhile. Named as Android's, with its calls, so every file logs as
+ * it always did. It never leaves the phone. Any thread.
  */
 internal object Log {
     private var file: File? = null
@@ -30,18 +29,6 @@ internal object Log {
     fun e(tag: String, message: String, error: Throwable? = null) {
         android.util.Log.e(tag, message, error)
         keep("E", tag, message, error)
-    }
-
-    /** What is kept, newest last, under a line that says which app and phone it is from. */
-    @Synchronized
-    fun kept(): String {
-        val phone = "${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE}"
-        val lines = try {
-            file?.takeIf { it.exists() }?.readText().orEmpty()
-        } catch (e: Exception) {
-            "The log could not be read: $e\n"
-        }
-        return "Recorder ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}), $phone\n$lines"
     }
 
     @Synchronized

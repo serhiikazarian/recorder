@@ -97,17 +97,12 @@ object BackgroundSetup {
     /** Whether the recordings folder was there at this install's first start (see [noteFirstStart]). */
     private const val KEY_EARLIER = "earlier"
 
-    /** Media location was asked for once ([earlierAsks]); a phone may refuse it for good, so it is not asked again. */
-    private const val KEY_ASKED_LOCATION = "asked_location"
-
     fun status(context: Context): BackgroundStatus {
         val notifications = context.getSystemService(NotificationManager::class.java)
         val prefs = prefs(context)
         return BackgroundStatus(
             microphone = granted(context, Manifest.permission.RECORD_AUDIO),
-            earlier = granted(context, Recordings.readPermission) &&
-                MediaStore.canManageMedia(context) &&
-                !askLocation(context),
+            earlier = granted(context, Recordings.readPermission) && MediaStore.canManageMedia(context),
             earlierFound = prefs.getBoolean(KEY_EARLIER, false),
             notifications = notifications.areNotificationsEnabled(),
             pill = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) {
@@ -136,23 +131,6 @@ object BackgroundSetup {
         val prefs = prefs(context)
         if (!prefs.contains(KEY_EARLIER)) prefs.edit().putBoolean(KEY_EARLIER, Recordings.folderExists()).apply()
     }
-
-    /**
-     * What the earlier recordings' row still asks Android for: reading them, and media location once, without which
-     * Media management still leaves the prompt for each rename, trim and bookmark (Android's docs).
-     */
-    fun earlierAsks(context: Context): Array<String> {
-        val location = askLocation(context)
-        if (location) prefs(context).edit().putBoolean(KEY_ASKED_LOCATION, true).apply()
-        return listOfNotNull(
-            Recordings.readPermission.takeUnless { granted(context, it) },
-            Manifest.permission.ACCESS_MEDIA_LOCATION.takeIf { location },
-        ).toTypedArray()
-    }
-
-    /** Media location is neither allowed nor asked for yet. */
-    private fun askLocation(context: Context) = !granted(context, Manifest.permission.ACCESS_MEDIA_LOCATION) &&
-        !prefs(context).getBoolean(KEY_ASKED_LOCATION, false)
 
     /** Android's Media management switch: on, changing or deleting earlier recordings needs no prompt each time. */
     fun openMediaManagement(context: Context) = launchFirst(
