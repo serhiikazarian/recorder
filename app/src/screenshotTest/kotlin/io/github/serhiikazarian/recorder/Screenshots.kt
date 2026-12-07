@@ -60,8 +60,9 @@ private val sampleRecordings = listOf(
         5_025_000,
         NOW - 190_000_000,
         wav = true,
+        overdub = true,
     ),
-    Recording(4, Uri.parse("content://x/4"), "2026-11-28 09.05", 48_000, NOW - 380_000_000),
+    Recording(4, Uri.parse("content://x/4"), "2026-11-28 09.05", 48_000, NOW - 380_000_000, overdub = true),
 )
 
 /**

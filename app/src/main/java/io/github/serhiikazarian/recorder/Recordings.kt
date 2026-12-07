@@ -41,6 +41,8 @@ data class Recording(
     val bookmarked: Boolean = false,
     /** An uncompressed .wav rather than an .m4a ([AudioInput.wav]). */
     val wav: Boolean = false,
+    /** Recorded over another recording ([Recorder.overdub]); noted by the app ([Recordings.markOverdub]). */
+    val overdub: Boolean = false,
 )
 
 /**
@@ -56,6 +58,9 @@ object Recordings {
     /** The type Android itself gives a .wav, so MediaStore keeps the name as it is. */
     private const val WAV_MIME = "audio/x-wav"
     private const val PREFS = "recordings"
+
+    /** The ids of the recordings made as overdubs: the file itself cannot say. */
+    private const val KEY_OVERDUBS = "overdubs"
     private val FOLDER = Environment.DIRECTORY_RECORDINGS + "/Recorder/"
 
     /** How much of a raw take is read from storage at a time. */
@@ -92,10 +97,12 @@ object Recordings {
     fun startCopy(context: Context, source: Recording, name: String): Recording? = try {
         val asked = sanitize(name)
         val uri = insertPending(context, asked, source.wav)
+        if (source.overdub) markOverdub(context, uri)
         val length = source.durationMs
         // MediaStore's own word on the name and the time, else what was asked for.
-        val card = savingCard(context, uri, length)
-            ?: Recording(ContentUris.parseId(uri), uri, asked, length, System.currentTimeMillis(), wav = source.wav)
+        val card = savingCard(context, uri, length) ?: Recording(
+            ContentUris.parseId(uri), uri, asked, length, System.currentTimeMillis(), source.wav, source.overdub,
+        )
         card.also(::listSaving)
     } catch (e: RuntimeException) {
         Log.w(TAG, "Could not begin a copy of ${source.uri}", e)
@@ -149,6 +156,7 @@ object Recordings {
             MediaStore.Audio.Media.IS_FAVORITE,
         )
         val excludeId = exclude?.let { runCatching { ContentUris.parseId(it) }.getOrNull() }
+        val overdubs = overdubs(context)
         val result = ArrayList<Recording>()
         context.contentResolver.query(
             collection,
@@ -172,6 +180,7 @@ object Recordings {
                     addedAtMs = c.getLong(3) * 1000,
                     bookmarked = c.getInt(4) != 0,
                     wav = fileName.endsWith(WAV_EXTENSION, ignoreCase = true),
+                    overdub = id.toString() in overdubs,
                 )
             }
         }
@@ -280,8 +289,10 @@ object Recordings {
         context.contentResolver.query(uri, columns, args, null)?.use { c ->
             if (!c.moveToFirst()) return@use null
             val fileName = c.getString(0) ?: ""
+            val id = ContentUris.parseId(uri)
             val wav = fileName.endsWith(WAV_EXTENSION, ignoreCase = true)
-            Recording(ContentUris.parseId(uri), uri, baseName(fileName), lengthMs, c.getLong(1) * 1000, wav = wav)
+            val overdub = id.toString() in overdubs(context)
+            Recording(id, uri, baseName(fileName), lengthMs, c.getLong(1) * 1000, wav, overdub)
         }
     } catch (e: RuntimeException) {
         null
@@ -322,6 +333,16 @@ object Recordings {
         // The file is open, so a length that cannot be read is in the file itself.
         return fd.use { if (probeDuration(it.fileDescriptor) > 0) FileState.PLAYABLE else FileState.BROKEN }
     }
+
+    /** Notes the new recording [uri] as an overdub, for its mark in the list. */
+    @Synchronized
+    fun markOverdub(context: Context, uri: Uri) {
+        val id = ContentUris.parseId(uri).toString()
+        prefs(context).edit().putStringSet(KEY_OVERDUBS, overdubs(context) + id).apply()
+    }
+
+    /** The ids of every recording noted by [markOverdub]. */
+    private fun overdubs(context: Context): Set<String> = prefs(context).getStringSet(KEY_OVERDUBS, null).orEmpty()
 
     internal fun prefs(context: Context) = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 

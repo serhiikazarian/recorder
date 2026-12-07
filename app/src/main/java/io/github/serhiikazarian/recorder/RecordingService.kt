@@ -170,6 +170,7 @@ class RecordingService : Service() {
             // From here on, should the process die before finish(), the next start deals with the file.
             // Without that note on disk, a file cut off now could never be found again: do not record.
             check(Takes.rememberInProgress(this, uri)) { "Could not note the new recording" }
+            if (overdub != null) Recordings.markOverdub(this, uri)
             // Without its note, the voice could not be told from a WAV take: do not record.
             mix?.let { Mixdown.begin(this, uri, it) }
             mix?.takeUnless { it.alone }?.let { note ->

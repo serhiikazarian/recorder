@@ -30,6 +30,7 @@
     <string name="bookmarks_empty">No bookmarks yet.</string>
     <string name="search_empty">Nothing found.</string>
     <string name="wav_mark" translatable="false">wav</string>
+    <string name="overdub_mark" translatable="false">odb</string>
     <string name="bookmarked">Bookmarked</string>
     <string name="action_overdub">Overdub</string>
     <string name="action_trim">Trim</string>

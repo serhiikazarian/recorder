@@ -122,14 +122,14 @@ private const val BOOKMARK_GHOST_MS = 120
 /** How see-through it turns at once, before fading out the rest of the way (1 = opaque). */
 private const val BOOKMARK_GHOST_ALPHA = 0.3f
 
-/** The space between a WAV recording's length and its "wav". */
-private val WavGap = 8.dp
+/** The space before each mark after a recording's length ("wav", "odb"). */
+private val MarkGap = 8.dp
 
-/** How far the "wav" mark's faint glow spreads. */
-private val WavGlow = 6.dp
+/** How far a mark's faint glow spreads. */
+private val MarkGlow = 6.dp
 
-/** How strong the "wav" mark's glow is (1 = its full orange). */
-private const val WAV_GLOW_ALPHA = 0.55f
+/** How strong a mark's glow is (1 = its full colour). */
+private const val MARK_GLOW_ALPHA = 0.55f
 
 /** How wide the soft fade is at the end of a sliding name too long to fit. */
 private val TitleFade = 32.dp
@@ -400,24 +400,26 @@ private fun CardTitle(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f, fill = false).alignByBaseline(),
             )
-            if (recording.wav) WavMark(Modifier.alignByBaseline())
+            val baseline = Modifier.alignByBaseline()
+            if (recording.wav) Mark(R.string.wav_mark, LoudOrange, baseline)
+            if (recording.overdub) Mark(R.string.overdub_mark, MaterialTheme.colorScheme.tertiary, baseline)
         }
     }
 }
 
-/** The small orange "wav" after a WAV recording's length, with a faint glow of its own colour. */
+/** A small word after a recording's length, the orange "wav" or the cyan "odb", with a faint glow of its colour. */
 @Composable
-private fun WavMark(modifier: Modifier) {
-    val glow = with(LocalDensity.current) { WavGlow.toPx() }
+private fun Mark(text: Int, color: Color, modifier: Modifier) {
+    val glow = with(LocalDensity.current) { MarkGlow.toPx() }
     Text(
-        text = stringResource(R.string.wav_mark),
-        color = LoudOrange,
+        text = stringResource(text),
+        color = color,
         style = SmallType.copy(
             fontWeight = FontWeight.Medium,
-            shadow = Shadow(LoudOrange.copy(alpha = WAV_GLOW_ALPHA), Offset.Zero, glow),
+            shadow = Shadow(color.copy(alpha = MARK_GLOW_ALPHA), Offset.Zero, glow),
         ),
         maxLines = 1,
-        modifier = modifier.padding(start = WavGap),
+        modifier = modifier.padding(start = MarkGap),
     )
 }
 
