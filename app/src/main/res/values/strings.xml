@@ -79,9 +79,9 @@
     <string name="error_lost">Recording stopped unexpectedly and couldn’t be saved</string>
     <string name="state_saving">Saving the recording…</string>
     <string name="error_saving">Couldn’t finish saving the recording. Nothing is lost: Recorder will try again the next time it opens.</string>
-    <string name="saved_plain">A recording kept failing to save, so it was saved the plain way. Check that it plays.</string>
+    <string name="saved_plain">The recording was saved the plain way. Check that the file is sound.</string>
     <string name="cut_off">The last recording was cut off. Everything up to that moment is saved.</string>
-    <string name="cut_off_setup">The last recording was cut off, likely by battery saving. Everything up to that moment is saved. Tap “Finish setup” to stop it happening again.</string>
+    <string name="cut_off_setup">The last recording was cut off, possibly by power saving. Tap “Finish setup”.</string>
     <string name="error_rename">Couldn’t rename</string>
     <string name="error_bookmark">Couldn’t change the bookmark</string>
     <string name="error_delete">Couldn’t delete</string>
