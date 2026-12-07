@@ -30,6 +30,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.serhiikazarian.recorder.BackgroundStatus
 import io.github.serhiikazarian.recorder.R
@@ -47,9 +48,9 @@ class BackgroundActions(
     val dismiss: () -> Unit = {},
 )
 
-/** The card at the top of the library while the phone may still cut long recordings short. */
+/** The one-line card at the top of the library while the phone may still cut long recordings short. */
 @Composable
-internal fun BackgroundBanner(status: BackgroundStatus, onClick: () -> Unit, modifier: Modifier = Modifier) {
+internal fun BackgroundBanner(onClick: () -> Unit, modifier: Modifier = Modifier) {
     Row(
         modifier
             .padding(horizontal = 16.dp)
@@ -78,26 +79,21 @@ internal fun BackgroundBanner(status: BackgroundStatus, onClick: () -> Unit, mod
             )
         }
         Spacer(Modifier.width(14.dp))
-        Column(Modifier.weight(1f)) {
-            Text(
-                text = stringResource(R.string.background_banner_title),
-                color = MaterialTheme.colorScheme.onSurface,
-                style = NameType,
-            )
-            Text(
-                text = stringResource(
-                    if (status.allSet) R.string.background_banner_check else R.string.background_banner_fix,
-                ),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                style = NoteType,
-            )
-        }
+        Text(
+            text = stringResource(R.string.background_banner_title),
+            color = MaterialTheme.colorScheme.onSurface,
+            style = NameType,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
         Spacer(Modifier.width(8.dp))
         Text(
             text = stringResource(R.string.background_set_up),
             color = MaterialTheme.colorScheme.onSurface,
             style = BodyType,
             fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
             modifier = Modifier.padding(end = 6.dp),
         )
     }

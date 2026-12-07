@@ -93,8 +93,6 @@
     <string name="shortcut_record_short">Новий запис</string>
     <string name="shortcut_record_long">Почати новий запис</string>
     <string name="background_banner_title">Фонова робота</string>
-    <string name="background_banner_fix">Тривалий запис може обірватися через налаштування телефона</string>
-    <string name="background_banner_check">Перевірте це налаштування батареї</string>
     <string name="background_set_up">Налаштувати</string>
     <string name="background_title">Фонова робота</string>
     <string name="background_intro">Ці налаштування забезпечують роботу при вимкненому екрані</string>

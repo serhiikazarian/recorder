@@ -235,7 +235,7 @@ private fun RecordingList(
         item(key = "header") { FadingHeader(hidden = selecting, space = title.height, actions, filter) }
         if (setup.needsAttention) {
             item(key = "background") {
-                BackgroundBanner(status = setup, onClick = actions.openBackgroundSetup, modifier = listItem())
+                BackgroundBanner(onClick = actions.openBackgroundSetup, modifier = listItem())
             }
         }
         if (filter.on && list.isEmpty()) item(key = "no bookmarks") { NoBookmarks(listItem()) }

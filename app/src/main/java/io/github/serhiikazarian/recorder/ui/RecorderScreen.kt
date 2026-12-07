@@ -16,6 +16,7 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -31,6 +32,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
@@ -39,6 +41,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
@@ -46,6 +49,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.serhiikazarian.recorder.BackgroundStatus
@@ -90,6 +94,12 @@ private const val STATUS_OUT_MS = 120
 
 /** One half of the paused timer's slow breathing. */
 private const val BREATHE_MS = 1_100
+
+/** The recording clock's size; smaller only on a screen too narrow for an hour's digits. */
+private val ClockSize = 92.dp
+
+/** The clock once hours show: its size is set to fit this from the first second, so it never shrinks mid-take. */
+private const val CLOCK_WITH_HOURS = "0:00:00"
 
 /**
  * What the library shows about playback. [positionMs] is read only by the progress bar,
@@ -361,8 +371,6 @@ private fun BigTimer(active: RecState.Active) {
         }
     }
     val clock = formatClock(seconds * 1000)
-    // Sized in dp so a large system font cannot push the timer off the screen.
-    val size = with(LocalDensity.current) { (if (clock.length > 5) 68.dp else 92.dp).toSp() }
     // While paused the digits breathe gently, so a glance tells it is not running.
     val breathe = if (active.paused && !reduceMotion()) {
         val value by rememberInfiniteTransition(label = "breathe").animateFloat(
@@ -375,16 +383,21 @@ private fun BigTimer(active: RecState.Active) {
     } else {
         1f
     }
-    Text(
-        text = clock,
-        modifier = Modifier
-            .padding(horizontal = 24.dp)
-            .graphicsLayer { alpha = breathe },
-        color = MaterialTheme.colorScheme.onSurface,
-        fontSize = size,
-        fontWeight = FontWeight.SemiBold,
-        style = Digits,
-        letterSpacing = (-2).sp,
-        maxLines = 1,
-    )
+    val style = LocalTextStyle.current.merge(Digits).copy(fontWeight = FontWeight.SemiBold, letterSpacing = (-2).sp)
+    BoxWithConstraints(Modifier.padding(horizontal = 24.dp)) {
+        val measurer = rememberTextMeasurer()
+        // Sized in dp so a large system font cannot push the timer off the screen.
+        val full = with(LocalDensity.current) { ClockSize.toSp() }
+        val size = remember(constraints.maxWidth, full, style) {
+            val width = measurer.measure(CLOCK_WITH_HOURS, style.copy(fontSize = full)).size.width
+            full * minOf(1f, constraints.maxWidth.toFloat() / width)
+        }
+        Text(
+            text = clock,
+            modifier = Modifier.graphicsLayer { alpha = breathe },
+            color = MaterialTheme.colorScheme.onSurface,
+            style = style.copy(fontSize = size),
+            maxLines = 1,
+        )
+    }
 }

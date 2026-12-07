@@ -90,8 +90,6 @@
     <string name="shortcut_record_short">New recording</string>
     <string name="shortcut_record_long">Start a new recording</string>
     <string name="background_banner_title">Background work</string>
-    <string name="background_banner_fix">Long recordings may stop because of phone settings</string>
-    <string name="background_banner_check">Check this battery setting</string>
     <string name="background_set_up">Set up</string>
     <string name="background_title">Background work</string>
     <string name="background_intro">These settings keep recording going with the screen off</string>
