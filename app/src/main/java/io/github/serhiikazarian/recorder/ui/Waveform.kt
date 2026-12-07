@@ -168,7 +168,8 @@ private fun DrawScope.drawBars(strip: Strip, newest: Long, glide: Float, echoIn:
         val shown = (1f - EDGE_DIM * out * out) * grown
         val fade = if (known && index < strip.echoed) echoIn else 1f
         if (fade < 1f) {
-            drawLine(color, Offset(x, midY), Offset(x, midY), bar, StrokeCap.Round, shown * DOT_ALPHA * (1f - fade))
+            val dot = Offset(x, midY)
+            drawLine(color, dot, dot, bar, StrokeCap.Round, alpha = shown * DOT_ALPHA * (1f - fade))
         }
         // The colour runs over the round ends too, so the tips carry the hottest one.
         drawLine(
