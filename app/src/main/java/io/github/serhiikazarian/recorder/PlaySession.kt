@@ -12,6 +12,10 @@ import android.os.IBinder
 import android.util.Log
 import androidx.core.app.ServiceCompat
 import androidx.core.content.IntentCompat
+import androidx.core.graphics.drawable.toBitmap
+
+/** The side of the picture the media card shows, in px: enough for its square, small enough to pass around. */
+private const val PICTURE_PX = 256
 
 /** What the headphones' button may do: play and pause. */
 private const val ACTIONS = PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or PlaybackState.ACTION_PLAY_PAUSE
@@ -25,6 +29,14 @@ private const val ACTIONS = PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PA
 internal class PlaySession(context: Context, private val play: () -> Unit, private val pause: () -> Unit) {
     private val context = context.applicationContext
     private var session: MediaSession? = null
+
+    /**
+     * The app's icon, as the media card's picture. Left empty, ColorOS drew a stand-in grey note there, and the card's
+     * top clipped as it grew to its full size (Serj: "wierd clipping in the top part", 4.13).
+     */
+    private val picture by lazy {
+        context.getDrawable(R.mipmap.ic_launcher)?.toBitmap(PICTURE_PX, PICTURE_PX)
+    }
 
     private val callback = object : MediaSession.Callback() {
         override fun onPlay() = play()
@@ -41,6 +53,7 @@ internal class PlaySession(context: Context, private val play: () -> Unit, priva
         session.setMetadata(
             MediaMetadata.Builder()
                 .putString(MediaMetadata.METADATA_KEY_TITLE, recording.name)
+                .putBitmap(MediaMetadata.METADATA_KEY_ART, picture)
                 .build(),
         )
         update(playing = false)
