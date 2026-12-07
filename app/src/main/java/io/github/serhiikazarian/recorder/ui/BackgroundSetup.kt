@@ -152,14 +152,15 @@ private fun SetupRows(status: BackgroundStatus, actions: BackgroundActions) {
         onClick = actions.microphone,
         hint = status.next == SetupStep.MICROPHONE,
     )
-    // Always there: recordings copied over after the first start are found once it is allowed.
-    SetupRow(
-        title = stringResource(R.string.setup_earlier_title),
-        text = stringResource(R.string.setup_earlier_text),
-        done = status.earlier,
-        onClick = actions.earlier,
-        hint = status.next == SetupStep.EARLIER,
-    )
+    if (status.earlier != null) {
+        SetupRow(
+            title = stringResource(R.string.setup_earlier_title),
+            text = stringResource(R.string.setup_earlier_text),
+            done = status.earlier,
+            onClick = actions.earlier,
+            hint = status.next == SetupStep.EARLIER,
+        )
+    }
     SetupRow(
         title = stringResource(R.string.background_activity_title),
         text = status.maker?.let { stringResource(makerWords(it)) },

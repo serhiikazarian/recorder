@@ -150,7 +150,6 @@ private fun Screen(
 /** A phone that still needs setting up: earlier recordings, battery optimization on, Live updates off. */
 private val unsetPhone = BackgroundStatus(
     earlier = false,
-    earlierFound = true,
     notifications = true,
     pill = false,
     unrestrictedBattery = false,

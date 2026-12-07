@@ -24,13 +24,11 @@ import android.provider.Settings
 data class BackgroundStatus(
     /** The microphone allowed. */
     val microphone: Boolean = true,
-    /** Recordings an earlier install made may be read and changed without a prompt each time. */
-    val earlier: Boolean = true,
     /**
-     * The recordings folder was there at this install's first start, so it holds recordings an earlier install made:
-     * [earlier] is then a step the guide points to. Without it the row stays, for recordings copied over later.
+     * Recordings an earlier install made may be read and changed without a prompt each time. Null when this install
+     * found no recordings folder at its first start, so there are none: the guide asks nothing about them.
      */
-    val earlierFound: Boolean = false,
+    val earlier: Boolean? = null,
     /** Notifications on: without them there is no pill and no Pause / Stop in the shade. */
     val notifications: Boolean = true,
     /** Live Updates allowed (the pill). Null below Android 16, where there is no such switch. */
@@ -48,7 +46,7 @@ data class BackgroundStatus(
     val next: SetupStep?
         get() = when {
             !microphone -> SetupStep.MICROPHONE
-            earlierFound && !earlier -> SetupStep.EARLIER
+            earlier == false -> SetupStep.EARLIER
             backgroundRestricted -> SetupStep.ACTIVITY
             !unrestrictedBattery -> SetupStep.BATTERY
             !notifications -> SetupStep.NOTIFICATIONS
@@ -102,8 +100,11 @@ object BackgroundSetup {
         val prefs = prefs(context)
         return BackgroundStatus(
             microphone = granted(context, Manifest.permission.RECORD_AUDIO),
-            earlier = granted(context, Recordings.readPermission) && MediaStore.canManageMedia(context),
-            earlierFound = prefs.getBoolean(KEY_EARLIER, false),
+            earlier = if (prefs.getBoolean(KEY_EARLIER, false)) {
+                granted(context, Recordings.readPermission) && MediaStore.canManageMedia(context)
+            } else {
+                null
+            },
             notifications = notifications.areNotificationsEnabled(),
             pill = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) {
                 notifications.canPostPromotedNotifications()
