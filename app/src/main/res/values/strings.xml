@@ -87,7 +87,7 @@
     <string name="error_overdub">Couldn’t start the overdub</string>
     <string name="overdub_interrupted">Recording paused: the backing track stopped</string>
     <string name="mic_taken">Another app took over the microphone</string>
-    <string name="call_paused">Recording paused for the call. Tap Resume to carry on</string>
+    <string name="call_resuming">Call ended. Recording resumes in 10 s unless you tap Pause or Stop</string>
 
     <string name="notification_channel">Recording</string>
     <string name="playback_channel">Playback</string>
