@@ -18,13 +18,15 @@ import java.io.IOException
 import java.io.RandomAccessFile
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
-import java.nio.ShortBuffer
 import java.nio.channels.FileChannel
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.abs
 
 /** Frames mixed at a time. */
 private const val MIX_FRAMES = 4_096
+
+/** Chunks mixed at once, spread over the phone's cores, then written in order: some 2.7 s of sound. */
+private const val BATCH_CHUNKS = 32
 
 /** The most of a decoded backing that is mixed: what one mapping of a file reaches, some 3 hours of stereo. */
 private const val MAX_BACKING_BYTES = Int.MAX_VALUE.toLong()
@@ -165,9 +167,9 @@ internal object Mixdown {
 
     /**
      * Writes the voice into [target], a WAV or an .m4a as [note] says, in [channels], a chunk at a time as [mix] makes
-     * it (-1..1), in one pass.
+     * it (-1..1), in one pass: [BATCH_CHUNKS] at once mixed on all cores, then written in order.
      */
-    private inline fun pour(
+    private fun pour(
         from: FileChannel,
         layout: WavLayout,
         note: MixNote,
@@ -175,17 +177,26 @@ internal object Mixdown {
         channels: Int,
         mix: (Chunk, FloatArray) -> Unit,
     ) {
-        val out = FloatArray(MIX_FRAMES * channels)
-        val samples = ShortArray(MIX_FRAMES * channels)
         val sink = if (note.wav) WavSink(target, layout, channels) else AacSink(target, layout.sampleRate, channels)
         sink.use {
+            val batch = ArrayList<Chunk>(BATCH_CHUNKS)
             chunks(from, layout, every = 1) { chunk ->
-                mix(chunk, out)
-                for (i in 0 until chunk.frames * channels) samples[i] = mixSample(out[i])
-                it.write(samples, chunk.frames * channels)
+                batch += chunk
+                if (batch.size == BATCH_CHUNKS) it.pourIn(batch, channels, mix)
             }
+            it.pourIn(batch, channels, mix)
             it.finish()
         }
+    }
+
+    /** Writes [batch] as [mix] makes it, mixed on all cores ([onCores]), in order; then empties it. */
+    private fun Sink.pourIn(batch: MutableList<Chunk>, channels: Int, mix: (Chunk, FloatArray) -> Unit) {
+        val mixed = batch.onCores { chunk ->
+            val out = FloatArray(chunk.frames * channels).also { mix(chunk, it) }
+            ShortArray(out.size) { mixSample(out[it]) }
+        }
+        for (samples in mixed) write(samples, samples.size)
+        batch.clear()
     }
 
     /** Each chunk's loudest sample, 0..1: the voice read whole, so not one peak is missed. */
@@ -204,16 +215,13 @@ internal object Mixdown {
     private fun sample(voice: FileChannel, layout: WavLayout): List<Chunk> {
         val count = (layout.frames + MIX_FRAMES - 1) / MIX_FRAMES
         val kept = mutableListOf<Chunk>()
-        chunks(voice, layout, every = ((count + SAMPLED_CHUNKS - 1) / SAMPLED_CHUNKS).toInt()) { chunk ->
-            val samples = ShortArray(chunk.samples.remaining()).also { chunk.samples.get(it) }
-            kept += Chunk(chunk.first, chunk.frames, ShortBuffer.wrap(samples))
-        }
+        chunks(voice, layout, every = ((count + SAMPLED_CHUNKS - 1) / SAMPLED_CHUNKS).toInt()) { kept += it }
         return kept
     }
 
     /** The speaker's copy in each channel of the voice ([fitBleed]), from [chunks] of it. */
     private fun fitBleeds(chunks: List<Chunk>, channels: Int, backing: Backing, clock: BackingClock): List<Bleed?> =
-        List(channels) { c ->
+        (0 until channels).toList().onCores { c ->
             fitBleed(
                 chunks.map { chunk ->
                     val voice = FloatArray(chunk.frames) { chunk.samples.get(it * channels + c) / 32768f }
@@ -222,16 +230,14 @@ internal object Mixdown {
             )
         }
 
-    /** Reads the voice a chunk at a time, every [every]th one only, handing each to [onChunk]. */
+    /** Reads the voice a chunk at a time, every [every]th one only, handing each, its own to keep, to [onChunk]. */
     private inline fun chunks(voice: FileChannel, layout: WavLayout, every: Int, onChunk: (Chunk) -> Unit) {
-        val bytes = ByteBuffer.allocate(MIX_FRAMES * layout.frameBytes).order(ByteOrder.LITTLE_ENDIAN)
         var frame = 0L
         var chunk = 0
         while (frame < layout.frames) {
             val frames = minOf(MIX_FRAMES.toLong(), layout.frames - frame).toInt()
             if (chunk++ % every == 0) {
-                bytes.clear()
-                bytes.limit(frames * layout.frameBytes)
+                val bytes = ByteBuffer.allocate(frames * layout.frameBytes).order(ByteOrder.LITTLE_ENDIAN)
                 while (bytes.hasRemaining()) {
                     check(voice.read(bytes, layout.dataStart + frame * layout.frameBytes + bytes.position()) > 0) {
                         "The voice ended early"

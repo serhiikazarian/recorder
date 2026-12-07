@@ -57,6 +57,12 @@ private const val ARRIVE_BOUNCE_MS = 220
 /** How long its second bounce lasts: quicker than the first, so the rhythm is uneven like a real drop. */
 private const val ARRIVE_REBOUND_MS = 110
 
+/**
+ * How long each bounce lasts while it is still being saved: as high as the first, but slower and calmer (Serj, 3.05:
+ * "make first couple of bounces slower, less frantic").
+ */
+private const val ARRIVE_WAIT_MS = 480
+
 /** How high the first bounce goes, as a share of the drop (0.2 of 34 dp is about 7 dp). */
 private const val ARRIVE_BOUNCE_HEIGHT = 0.2f
 
@@ -178,8 +184,8 @@ internal class DropIn(arriving: Boolean) {
 
     /**
      * Falls faster and faster under the [arrival]'s cover, lands, bounces twice and rocks. A long take or a big
-     * copy still being written out falls all the same and goes on bouncing where it landed until that is done:
-     * the wait is hidden in the bounces, never in a slow fall (Serj, 2.69: "it has to move").
+     * copy still being written out falls all the same and goes on bouncing where it landed, slower, until that is
+     * done: the wait is hidden in the bounces, never in a slow fall (Serj, 2.69: "it has to move").
      */
     suspend fun fall(id: Long, arrival: Arrival) {
         progress.snapTo(0f)
@@ -197,7 +203,7 @@ internal class DropIn(arriving: Boolean) {
             val landing = ARRIVE_TILT_DEG * ARRIVE_ROCK_FIRST
             launch { tilt.animateTo(landing, tween(ARRIVE_FALL_MS, easing = EaseInOutSoft)) }
             progress.animateTo(1f, tween(ARRIVE_FALL_MS, easing = EaseInFall))
-            while (arrival.saving(id)) progress.animateTo(1f, bounce(ARRIVE_BOUNCE_HEIGHT, ARRIVE_BOUNCE_MS))
+            while (arrival.saving(id)) progress.animateTo(1f, bounce(ARRIVE_BOUNCE_HEIGHT, ARRIVE_WAIT_MS))
             launch { tilt.animateTo(0f, rockOut()) }
             progress.animateTo(1f, bounce(ARRIVE_BOUNCE_HEIGHT, ARRIVE_BOUNCE_MS))
             progress.animateTo(1f, bounce(ARRIVE_REBOUND_HEIGHT, ARRIVE_REBOUND_MS))

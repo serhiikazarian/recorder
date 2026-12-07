@@ -181,6 +181,12 @@ class MixTest {
         assertEquals(1f, clock.kept(48_000 - 4_801))
         assertEquals(1f, clock.kept(48_000 + 12_001))
     }
+
+    @Test
+    fun workSpreadOverTheCoresComesBackInItsOrder() {
+        val chunks = List(1_000) { it }
+        assertEquals(chunks.map { it * it }, chunks.onCores { it * it })
+    }
 }
 
 private const val SECOND = 48_000L

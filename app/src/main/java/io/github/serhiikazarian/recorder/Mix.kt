@@ -1,6 +1,7 @@
 package io.github.serhiikazarian.recorder
 
 import java.nio.ShortBuffer
+import java.util.stream.Collectors
 import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.hypot
@@ -210,12 +211,12 @@ internal class Mixer(
     private val bleeds: List<Bleed?> = emptyList(),
 ) {
     val channels = maxOf(voiceChannels, backing?.channels ?: 1)
-    private val voice = FloatArray(voiceChannels)
 
-    /** Mixes [chunk] into [out], interleaved. */
+    /** Mixes [chunk] into [out], interleaved. Keeps nothing, so chunks mix on several cores at once ([onCores]). */
     fun mix(chunk: Chunk, out: FloatArray) {
         val (voiceGain, backingGain) = gains
         val reference = reference(chunk)
+        val voice = FloatArray(voiceChannels)
         for (f in 0 until chunk.frames) {
             val gain = voiceGain * clock.kept(chunk.first + f)
             for (v in 0 until voiceChannels) voice[v] = voiceAt(chunk, reference, f, v) * gain
@@ -249,16 +250,21 @@ internal fun balance(
     return gains(voice, played)
 }
 
+/** [work] done to each of these, spread over the phone's cores; the results in their order, as [map] gives them. */
+internal fun <T, R> List<T>.onCores(work: (T) -> R): List<R> =
+    parallelStream().map { work(it) }.collect(Collectors.toList())
+
 /** At most [most] of these, spread evenly from the first. */
 internal fun <T> List<T>.spread(most: Int): List<T> = filterIndexed { i, _ -> i % ((size + most - 1) / most) == 0 }
 
-/** The average loudness (root mean square) of what this mixer makes of [chunks]; 0 for nothing at all. */
+/**
+ * The average loudness (root mean square) of what this mixer makes of [chunks]; 0 for nothing at all. Mixed on all
+ * cores, added up in order, so it comes out the same to the last bit.
+ */
 private fun Mixer.rms(chunks: List<Chunk>): Float {
     var power = 0.0
     var count = 0L
-    for (chunk in chunks) {
-        val out = FloatArray(chunk.frames * channels)
-        mix(chunk, out)
+    for (out in chunks.onCores { chunk -> FloatArray(chunk.frames * channels).also { mix(chunk, it) } }) {
         for (x in out) power += x * x
         count += out.size
     }
