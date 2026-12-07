@@ -68,6 +68,9 @@ android {
 
         // The app speaks English and Ukrainian; leave out the libraries' other translations.
         resourceConfigurations += listOf("en", "uk")
+
+        // The GitHub updater (Check for updates); off in the Google Play build.
+        buildConfigField("boolean", "SELF_UPDATE", "true")
     }
 
     signingConfigs {
@@ -91,6 +94,14 @@ android {
                 signingConfigs.getByName("debug")
             }
         }
+        // Google Play: the release without the GitHub updater (Play alone may update an app) and without the
+        // direct battery prompt (Play allows it only to a few kinds of app); manifest and words in src/play.
+        // Its bundle: ./gradlew bundlePlay
+        create("play") {
+            initWith(getByName("release"))
+            matchingFallbacks += "release"
+            buildConfigField("boolean", "SELF_UPDATE", "false")
+        }
     }
 
     compileOptions {
@@ -100,6 +111,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     // Size: no Play-store dependency report and no library metadata nobody reads on a phone.

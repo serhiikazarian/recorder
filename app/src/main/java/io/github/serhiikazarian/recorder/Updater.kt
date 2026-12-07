@@ -27,6 +27,9 @@ data class Release(val version: String, val apkUrl: String, val sizeBytes: Long)
  * own installer. The installer accepts it only if it carries the same signature as this app.
  */
 object Updater {
+    /** False in the Google Play build, which Play alone may update: no Check for updates there. */
+    const val ENABLED = BuildConfig.SELF_UPDATE
+
     private const val TAG = "Updater"
     private const val LATEST = "https://api.github.com/repos/serhiikazarian/recorder/releases/latest"
     private const val TIMEOUT_MS = 15_000

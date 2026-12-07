@@ -1,7 +1,8 @@
 # Compiles Recorder and checks it on every push: unit tests, Android lint, code style, function
 # length and pictures of the screens. On main, a version that has no release yet (its versionName in
-# app/build.gradle.kts, with release-notes/<version>.md) is built as a signed APK alongside the checks
-# and published as soon as both pass. To publish by hand: Actions > Check > Run workflow, on main.
+# app/build.gradle.kts, with release-notes/<version>.md) is built as a signed APK and Google Play bundle
+# alongside the checks and published as soon as both pass. To publish by hand: Actions > Check > Run workflow,
+# on main.
 #
 # Signing needs two repository secrets (Settings > Secrets and variables > Actions), see SIGNING.md:
 #   RECORDER_KEYSTORE_BASE64    the permanent keystore, base64-encoded
@@ -146,7 +147,7 @@ jobs:
           echo "name=$name" >> "$GITHUB_OUTPUT"
           echo "Building Recorder $name for release"
 
-  # The signed APK, built while the checks run; it goes out only if they pass.
+  # The signed APK and Play bundle, built while the checks run; they go out only if the checks pass.
   apk:
     needs: version
     if: needs.version.outputs.name != ''
@@ -173,7 +174,7 @@ jobs:
           key: gradle-${{ github.sha }}
           restore-keys: gradle-
 
-      - name: Build the signed APK
+      - name: Build the signed APK and Play bundle
         env:
           RECORDER_KEYSTORE_BASE64: ${{ secrets.RECORDER_KEYSTORE_BASE64 }}
           RECORDER_KEYSTORE_PASSWORD: ${{ secrets.RECORDER_KEYSTORE_PASSWORD }}
@@ -182,7 +183,7 @@ jobs:
             echo "::error::Missing the signing secrets. Add them under Settings > Secrets and variables > Actions (see SIGNING.md)."
             exit 1
           fi
-          ./gradlew assembleRelease -Precorder.requireReleaseKey --no-daemon --stacktrace
+          ./gradlew assembleRelease bundlePlay -Precorder.requireReleaseKey --no-daemon --stacktrace
 
       - name: Check it is signed with the permanent key
         run: |
@@ -194,11 +195,19 @@ jobs:
             exit 1
           fi
           cp "$apk" "Recorder-$VERSION.apk"
+          aab=app/build/outputs/bundle/play/app-play.aab
+          if ! keytool -printcert -jarfile "$aab" | tr -d ':' | grep -qi "SHA256 $EXPECTED_CERT_SHA256"; then
+            echo "::error::The Play bundle is not signed with the permanent Recorder key."
+            exit 1
+          fi
+          cp "$aab" "Recorder-$VERSION-play.aab"
 
       - uses: actions/upload-artifact@v4
         with:
           name: apk
-          path: Recorder-${{ env.VERSION }}.apk
+          path: |
+            Recorder-${{ env.VERSION }}.apk
+            Recorder-${{ env.VERSION }}-play.aab
           retention-days: 1
 
   publish:
@@ -227,7 +236,7 @@ jobs:
           if gh release view "v$VERSION" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo "Recorder $VERSION is already released: nothing to publish."; exit 0
           fi
-          gh release create "v$VERSION" "Recorder-$VERSION.apk" \
+          gh release create "v$VERSION" "Recorder-$VERSION.apk" "Recorder-$VERSION-play.aab" \
             --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" \
             --title "Recorder $VERSION" \

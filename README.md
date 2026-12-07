@@ -59,6 +59,13 @@ the key, the build falls back to the local debug key and prints a warning.
 Ready-to-install APKs are on the [Releases page](https://github.com/serhiikazarian/recorder/releases).
 GitHub Actions builds and publishes them (see "Making a release" in [SIGNING.md](SIGNING.md)).
 
+## Google Play
+
+`./gradlew bundlePlay` builds the Google Play bundle: the same app without Check for updates (Play alone
+updates its apps) and without the direct battery prompt. Every release carries it next to the APK.
+The store listing's words and graphics are in [store/](store/listing.md) (`python3 tools/store.py` remakes
+the graphics from the screen pictures); the privacy policy is [PRIVACY.md](PRIVACY.md).
+
 ## Tests
 
 ```bash

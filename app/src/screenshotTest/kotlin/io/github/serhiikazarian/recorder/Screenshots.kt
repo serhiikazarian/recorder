@@ -4,14 +4,19 @@ import android.content.res.Configuration.UI_MODE_NIGHT_NO
 import android.content.res.Configuration.UI_MODE_NIGHT_YES
 import android.net.Uri
 import android.os.SystemClock
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -21,7 +26,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.android.tools.screenshot.PreviewTest
@@ -40,6 +48,7 @@ import io.github.serhiikazarian.recorder.ui.ShutterButton
 import io.github.serhiikazarian.recorder.ui.TimerDialState
 import io.github.serhiikazarian.recorder.ui.TimerPanel
 import io.github.serhiikazarian.recorder.ui.TipsCard
+import io.github.serhiikazarian.recorder.ui.Waveform
 import io.github.serhiikazarian.recorder.ui.rememberTimerDial
 
 // Renders the real screens without a phone:
@@ -417,3 +426,41 @@ private val sampleMicrophones = MicrophoneUi(
     inputs = listOf(AudioInput.Input("usb", "USB Audio Device")),
     chosen = "usb",
 )
+
+/**
+ * Google Play's icon: the launcher icon's visible middle (72 of its 108 dp), square; Play rounds the corners.
+ * `python3 tools/store.py` turns it and the two below into the store's exact sizes.
+ */
+@PreviewTest
+@Preview(widthDp = 200, heightDp = 200)
+@Composable
+fun StoreIcon() = LauncherIcon(Modifier.fillMaxSize())
+
+/** Google Play's feature graphic, without words, so it suits both languages: the icon and a take's live waveform. */
+@PreviewTest
+@Preview(uiMode = UI_MODE_NIGHT_YES, widthDp = 512, heightDp = 250)
+@Composable
+fun StoreFeature() = RecorderTheme {
+    Row(
+        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(horizontal = 40.dp),
+        Arrangement.spacedBy(24.dp),
+        Alignment.CenterVertically,
+    ) {
+        LauncherIcon(Modifier.size(128.dp).clip(RoundedCornerShape(30.dp)))
+        Waveform(
+            levels = { sampleLevels },
+            scale = LevelScale.SPEECH,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.weight(1f).height(140.dp),
+        )
+        ShutterButton(recording = true, onClick = {})
+    }
+}
+
+/** The adaptive launcher icon's two layers, cut to the part a launcher shows. */
+@Composable
+private fun LauncherIcon(modifier: Modifier) = BoxWithConstraints(modifier.clipToBounds(), Alignment.Center) {
+    val layer = Modifier.requiredSize(maxWidth * 1.5f)
+    Image(painterResource(R.drawable.ic_launcher_background), null, layer)
+    Image(painterResource(R.drawable.ic_launcher_foreground), null, layer)
+}

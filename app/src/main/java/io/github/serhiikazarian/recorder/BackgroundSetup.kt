@@ -1,10 +1,12 @@
 package io.github.serhiikazarian.recorder
 
+import android.Manifest
 import android.app.ActivityManager
 import android.app.NotificationManager
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
@@ -81,13 +83,25 @@ object BackgroundSetup {
         appInfo(context),
     )
 
-    /** The system "Let Recorder always run in the background?" prompt. */
-    fun requestUnrestrictedBattery(context: Context) = launchFirst(
-        context,
-        Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, packageUri(context)),
-        Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS),
-        appInfo(context),
-    )
+    /**
+     * The system "Let Recorder always run in the background?" prompt. The Google Play build leaves out the
+     * permission it needs, so there the list of apps' battery optimization opens instead.
+     */
+    fun requestUnrestrictedBattery(context: Context) {
+        val list = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+        val canPrompt = context.checkSelfPermission(Manifest.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS) ==
+            PackageManager.PERMISSION_GRANTED
+        if (canPrompt) {
+            launchFirst(
+                context,
+                Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, packageUri(context)),
+                list,
+                appInfo(context),
+            )
+        } else {
+            launchFirst(context, list, appInfo(context))
+        }
+    }
 
     /** App info, where ColorOS keeps "Battery usage" > "Allow background activity". */
     fun openAppInfo(context: Context) = launchFirst(context, appInfo(context))
