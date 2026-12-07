@@ -312,6 +312,7 @@ class MainViewModel(private val app: Application) : AndroidViewModel(app) {
     private var updateJob: Job? = null
 
     fun checkForUpdates() {
+        if (!Updater.ENABLED) return
         updateJob?.cancel()
         update = UpdateUi.Checking
         updateJob = viewModelScope.launch {

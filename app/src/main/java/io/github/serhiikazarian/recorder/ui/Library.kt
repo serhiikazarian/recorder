@@ -79,6 +79,7 @@ import io.github.serhiikazarian.recorder.AudioInput
 import io.github.serhiikazarian.recorder.BackgroundStatus
 import io.github.serhiikazarian.recorder.R
 import io.github.serhiikazarian.recorder.Recording
+import io.github.serhiikazarian.recorder.Updater
 import io.github.serhiikazarian.recorder.epochDay
 import java.time.LocalDate
 import java.time.ZoneId
@@ -666,9 +667,11 @@ private fun Header(
                     menuOpen = false
                     filter.bookmarks = !filter.bookmarks
                 }
-                MenuItem(R.string.action_updates, R.drawable.ic_update) {
-                    menuOpen = false
-                    onUpdates()
+                if (Updater.ENABLED) {
+                    MenuItem(R.string.action_updates, R.drawable.ic_update) {
+                        menuOpen = false
+                        onUpdates()
+                    }
                 }
                 // Stays last (Serj).
                 MenuItem(R.string.action_tips, R.drawable.ic_bulb) {
