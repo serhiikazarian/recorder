@@ -7,7 +7,7 @@ Plain voice recorder for Android (OnePlus 15, ColorOS 17). Kotlin + Compose, mod
 - If what he asked reads more than one way (look, sound, behaviour), ask once with options, best first; for looks, draw previews. Other ideas go separately, in one line.
 - He wants a simple workflow, automation and interactive controls wherever possible.
 - Quote his feedback in his own words, never in words he did not use.
-- Report in four lines: `<version> is out: <link>` (or what failed), `Changed:`, `Checked:`, `Try on the phone:` (after ⋮ > Check for updates).
+- Report in four lines: `<version> is out: <link>` (a small fix: `On main, out with the next version`; or what failed), `Changed:`, `Checked:`, `Try on the phone:` (after ⋮ > Check for updates, once released).
 
 ## Code (Serj, standing)
 "I prefer code to be tight and precise. Don't add spaghetti code." Focused, solid, stable:
@@ -28,8 +28,9 @@ Plain voice recorder for Android (OnePlus 15, ColorOS 17). Kotlin + Compose, mod
 ## Check and ship
 - No Android SDK or ktlint here: CI is the only build. Every push runs `check.yml`: function length (under 68 lines, `tools/long-functions.py`), unit tests, lint, debug build, ktlint (`android_studio`: imports in lexicographic order, 120 columns, a blank line around a local `fun`), screen pictures. Check those by eye before pushing.
 - Push straight to `main`: no pull requests, no force-push. Check `git log HEAD..origin/main` first; several threads ship in parallel.
-- Every change Serj should get is a new version: `versionCode` +1, `versionName` +0.01 (unless he names one), `release-notes/<version>.md` shaped like the last, commit subject `<version>: <what changed>`. Docs- or CI-only changes are not versions.
-- After pushing, run `python3 tools/ci.py main` once and wait for it. It prints the verdict, error lines and, when it passes, the release link (Check passing on an unreleased version publishes `v<version>` with its APK, ~3 min). A failed Check publishes nothing: fix it in the next commit, same version. `--take` saves pictures and applies a ktlint fix. Never poll or dump logs; if needed, `grep -m20` the job log. A download refused by a server (429) is transient: re-run failed jobs once.
+- Versions come in batches (Serj, 7 Dec 2026). A small fix goes to `main` without a version: commit subject `<what changed>`, and its lines added under the same headings in `release-notes/next.md` (create it if missing; append, never rewrite another thread's lines).
+- A release only for a big change, a batch of small ones, or when Serj asks: `versionCode` +1, `versionName` +0.01 (unless he names one), `git mv release-notes/next.md release-notes/<version>.md` shaped like the last, commit subject `<version>: <what changed>`. Docs- or CI-only changes are not versions and go in no notes.
+- After every push, run `python3 tools/ci.py main` once and wait for it. It prints the verdict, error lines and, when it passes, the release link (Check passing on an unreleased version publishes `v<version>` with its APK, ~3 min). A failed Check publishes nothing: fix it in the next commit, same version. `--take` saves pictures and applies a ktlint fix. Never poll or dump logs; if needed, `grep -m20` the job log. A download refused by a server (429) is transient: re-run failed jobs once.
 - Pictures: a changed screen fails the check, so a refactor must leave them unchanged. A meant screen change: `[new pictures]` in the commit message, then `ci.py --take`, look at them, commit them.
 - To prove an animation: a temporary Robolectric test prints frames for `ci.py --take`; remove it after.
 - Update this file at the end of a task only if a rule or step changed. Keep it short.
