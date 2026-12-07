@@ -8,6 +8,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.material3.SnackbarHostState
@@ -30,7 +31,9 @@ import io.github.serhiikazarian.recorder.ui.RecorderScreen
 import io.github.serhiikazarian.recorder.ui.RecorderTheme
 import io.github.serhiikazarian.recorder.ui.UpdateActions
 import io.github.serhiikazarian.recorder.ui.UpdateDialog
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
 
@@ -56,6 +59,24 @@ class MainActivity : ComponentActivity() {
                     !shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO) ->
                     showPermissionDialog = true
             }
+        }
+
+    /** Once the list may show recordings an earlier install made, it is read again. */
+    private val readLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            if (granted) viewModel.refresh()
+        }
+
+    /** The change waiting on Android's "allow changing these recordings?" prompt, and its recordings. */
+    private var afterWriteAccess: Pair<List<Recording>, () -> Unit>? = null
+
+    private val writeLauncher =
+        registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
+            val (recordings, change) = afterWriteAccess ?: return@registerForActivityResult
+            afterWriteAccess = null
+            if (result.resultCode != RESULT_OK) return@registerForActivityResult
+            Recordings.allow(recordings)
+            change()
         }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -90,6 +111,16 @@ class MainActivity : ComponentActivity() {
         val player = viewModel.player
         val position = remember(player) { { player.positionMs } }
         val snackbar = remember { SnackbarHostState() }
+        val nothingListed = viewModel.recordings?.isEmpty()
+
+        // After a reinstall or on a new phone the list starts empty though the folder holds recordings: Android
+        // counts them as another app's, so the list may show them only once allowed to read them.
+        LaunchedEffect(nothingListed) {
+            if (nothingListed != true || hasPermission(Recordings.readPermission)) return@LaunchedEffect
+            if (Recorder.state.value !is RecState.Idle) return@LaunchedEffect
+            val folder = withContext(Dispatchers.IO) { Recordings.folderExists() }
+            if (folder) readLauncher.launch(Recordings.readPermission)
+        }
 
         LaunchedEffect(Unit) {
             // Only while visible: otherwise the service falls back to a toast.
@@ -149,11 +180,13 @@ class MainActivity : ComponentActivity() {
             toggleLoop = player::toggleLoop,
             overdub = ::overdub,
             closePlayer = player::close,
-            toggleBookmark = viewModel::toggleBookmark,
-            rename = viewModel::rename,
+            toggleBookmark = { recording -> changing(listOf(recording)) { viewModel.toggleBookmark(recording) } },
+            rename = { recording, name -> changing(listOf(recording)) { viewModel.rename(recording, name) } },
             copy = viewModel::copy,
-            trim = viewModel::trim,
-            delete = viewModel::delete,
+            trim = { recording, startMs, endMs ->
+                changing(listOf(recording)) { viewModel.trim(recording, startMs, endMs) }
+            },
+            delete = { recordings -> changing(recordings) { viewModel.delete(recordings) } },
             share = ::share,
             openBackgroundSetup = { showBackgroundSetup = true },
             openMicrophone = { showMicrophone = true },
@@ -285,6 +318,14 @@ class MainActivity : ComponentActivity() {
         } else {
             Recorder.notify(this, R.string.error_no_mic)
         }
+    }
+
+    /** Runs [change] on [recordings], once Android's prompt has allowed it for any an earlier install made. */
+    private fun changing(recordings: List<Recording>, change: () -> Unit) {
+        val locked = Recordings.locked(recordings)
+        if (locked.isEmpty()) return change()
+        afterWriteAccess = locked to change
+        writeLauncher.launch(IntentSenderRequest.Builder(Recordings.writeRequest(this, locked)).build())
     }
 
     private fun share(recordings: List<Recording>) {

@@ -20,7 +20,8 @@ Effective 7 December 2026. [English below](#english).
   запиту (як-от IP-адресу) згідно з [власною політикою](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement).
 - **Налаштування** застосунку зберігаються лише на телефоні й не копіюються в резервні копії.
 - **Дозволи:** мікрофон (запис), сповіщення (кнопки «Пауза» і «Стоп»), робота у фоні (запис і
-  відтворення з вимкненим екраном), вібрація.
+  відтворення з вимкненим екраном), вібрація, аудіофайли (щоб після перевстановлення чи на новому телефоні
+  знову показати записи з папки `Recordings/Recorder`).
 
 Якщо ця політика зміниться, нова версія з’явиться на цій сторінці з новою датою.
 Питання: [github.com/serhiikazarian/recorder/issues](https://github.com/serhiikazarian/recorder/issues).
@@ -41,7 +42,8 @@ no third-party libraries that track you.
   address) under [its own privacy statement](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement).
 - **Settings** of the app stay on the phone and are left out of backups.
 - **Permissions:** microphone (recording), notifications (Pause and Stop), background work (recording and
-  playback with the screen off), vibration.
+  playback with the screen off), vibration, audio files (to list the recordings in `Recordings/Recorder` again
+  after a reinstall or on a new phone).
 
 If this policy changes, the new version appears on this page with a new date.
 Questions: [github.com/serhiikazarian/recorder/issues](https://github.com/serhiikazarian/recorder/issues).

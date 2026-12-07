@@ -1,18 +1,22 @@
 package io.github.serhiikazarian.recorder
 
+import android.Manifest
 import android.content.ContentUris
 import android.content.ContentValues
 import android.content.Context
+import android.content.IntentSender
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.Environment
 import android.os.ParcelFileDescriptor
 import android.provider.MediaStore
 import android.util.Log
 import androidx.compose.runtime.Immutable
+import java.io.File
 import java.io.FileDescriptor
 import java.io.FileNotFoundException
 import java.io.OutputStream
@@ -23,6 +27,7 @@ import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -43,6 +48,11 @@ data class Recording(
     val wav: Boolean = false,
     /** Recorded over another recording ([Recorder.overdub]); noted by the app ([Recordings.markOverdub]). */
     val overdub: Boolean = false,
+    /**
+     * Made by this install. One made before a reinstall or on another phone Android counts as another app's:
+     * changing it needs the user's yes first ([Recordings.locked]).
+     */
+    val owned: Boolean = true,
 )
 
 /**
@@ -160,6 +170,7 @@ object Recordings {
             MediaStore.Audio.Media.DURATION,
             MediaStore.Audio.Media.DATE_ADDED,
             MediaStore.Audio.Media.IS_FAVORITE,
+            MediaStore.Audio.Media.OWNER_PACKAGE_NAME,
         )
         val excludeId = exclude?.let { runCatching { ContentUris.parseId(it) }.getOrNull() }
         val overdubs = overdubs(context)
@@ -187,11 +198,37 @@ object Recordings {
                     bookmarked = c.getInt(4) != 0,
                     wav = fileName.endsWith(WAV_EXTENSION, ignoreCase = true),
                     overdub = id.toString() in overdubs,
+                    owned = c.getString(5) == context.packageName,
                 )
             }
         }
         return result
     }
+
+    /** Lets the list show the recordings an earlier install made, which Android counts as another app's. */
+    val readPermission: String = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        Manifest.permission.READ_MEDIA_AUDIO
+    } else {
+        Manifest.permission.READ_EXTERNAL_STORAGE
+    }
+
+    /** Whether the folder is there already, so an earlier install may have left recordings in it. Blocking. */
+    @Suppress("DEPRECATION") // the plain path is enough to see whether the folder exists
+    fun folderExists(): Boolean =
+        File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_RECORDINGS), "Recorder").isDirectory
+
+    /** Recordings the user let this run of the app change ([allow]); Android's yes lasts at least as long. */
+    private val allowed = ConcurrentHashMap.newKeySet<Long>()
+
+    /** Those of [recordings] that need the user's yes before they are changed: an earlier install made them. */
+    fun locked(recordings: List<Recording>): List<Recording> = recordings.filter { !it.owned && it.id !in allowed }
+
+    /** Android's prompt to let this app change [recordings]. */
+    fun writeRequest(context: Context, recordings: List<Recording>): IntentSender =
+        MediaStore.createWriteRequest(context.contentResolver, recordings.map { it.uri }).intentSender
+
+    /** The user said yes to changing [recordings]. */
+    fun allow(recordings: List<Recording>) = recordings.forEach { allowed += it.id }
 
     fun rename(context: Context, recording: Recording, newName: String): Boolean {
         val clean = sanitize(newName)
