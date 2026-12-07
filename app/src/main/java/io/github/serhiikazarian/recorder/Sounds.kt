@@ -31,6 +31,9 @@ private const val SCRUB_QUIET_LEVEL = 0.35f
 /** How much louder the scrub plays than the other interface sounds (Serj, 3.08: 30% louder). */
 private const val SCRUB_GAIN = 1.3f
 
+/** The Tips' hidden chord, as rates of the done note: root, major third, fifth. */
+private val CHORD = floatArrayOf(1f, 1.26f, 1.5f)
+
 /**
  * The app's few interface sounds: short, quiet, and kept in memory so they play at once.
  * They follow the phone's system volume and stay silent in silent or vibrate mode, and while
@@ -76,6 +79,9 @@ class Sounds(context: Context) {
 
     /** Played with each number of the 3, 2, 1 countdown; over well before recording starts. */
     fun click() = play(click)
+
+    /** The [i]th note of the Tips' hidden chord, one to a page dot. */
+    fun note(i: Int) = play(done, rate = CHORD[i % CHORD.size])
 
     /**
      * A fake tape scrub while the seek bar is dragged to [fraction] of a recording: a grain of noise,
