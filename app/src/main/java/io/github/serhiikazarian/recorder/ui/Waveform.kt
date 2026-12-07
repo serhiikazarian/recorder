@@ -9,6 +9,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.snapshots.Snapshot
@@ -24,6 +25,7 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.dp
 import io.github.serhiikazarian.recorder.LevelScale
 import io.github.serhiikazarian.recorder.WaveShape
+import io.github.serhiikazarian.recorder.echoPast
 import io.github.serhiikazarian.recorder.heatAt
 import io.github.serhiikazarian.recorder.ripple
 import io.github.serhiikazarian.recorder.waveShape
@@ -72,15 +74,28 @@ private const val WARM_STOPS = 9
  *
  * Only loud sound that holds is coloured: a yellow bar, then orange tips over a yellow heart, then red.
  *
+ * Opened midway through a take, the part of the past it never heard ([recordedMs] of sound in all) is echoed from what
+ * it has heard ([echoPast]), so it never reads as silence.
+ *
  * [levels] is only read while drawing and inside the effect below, never during composition,
  * so new levels redraw this strip without recomposing the screen.
  */
 @Composable
-fun Waveform(levels: () -> FloatArray, scale: LevelScale, color: Color, modifier: Modifier = Modifier) {
+fun Waveform(
+    levels: () -> FloatArray,
+    recordedMs: () -> Long,
+    scale: LevelScale,
+    color: Color,
+    modifier: Modifier = Modifier,
+) {
     // 1 = the strip still sits one bar to the right of where it is heading, 0 = arrived.
     val glide = remember { Animatable(0f) }
+    val recorded by rememberUpdatedState(recordedMs)
+
+    fun shaped(current: FloatArray) = waveShape(echoPast(current, recorded() / LEVEL_STEP_MS), scale)
+
     // Shaped at once, so the first frame already shows the strip; read unobserved, to keep composition out of it.
-    var shape by remember { mutableStateOf(Snapshot.withoutReadObservation { waveShape(levels(), scale) }) }
+    var shape by remember { mutableStateOf(Snapshot.withoutReadObservation { shaped(levels()) }) }
     // How many levels have arrived while in view: the newest bar's count, so each bar keeps its own ripple.
     var newest by remember { mutableLongStateOf(0L) }
     val still = reduceMotion()
@@ -89,7 +104,7 @@ fun Waveform(levels: () -> FloatArray, scale: LevelScale, color: Color, modifier
         snapshotFlow { levels() }.collectLatest { current ->
             val isNewSample = previous != null && previous !== current && current.isNotEmpty()
             previous = current
-            shape = waveShape(current, scale)
+            shape = shaped(current)
             if (isNewSample) newest++
             if (!isNewSample || still) {
                 glide.snapTo(0f)
