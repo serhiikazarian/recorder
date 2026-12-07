@@ -41,7 +41,9 @@ record() {
       [ -n "$(find_control "Stop and save")" ] && return 0
       sleep 1
     done
-    echo "::warning::Try $try: recording did not start"; tell
+    echo "::warning::Try $try: recording did not start"
+    adb exec-out screencap -p >"not-started-$try.png" || true
+    tell
   done
   echo "::error::Recording did not start"; return 1
 }

@@ -172,6 +172,14 @@ jobs:
           disable-animations: true
           script: tools/smoke.sh app/build/outputs/apk/release/app-release.apk
 
+      - name: Keep the screen of a take that did not start
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: phone-${{ matrix.api }}
+          path: not-started-*.png
+          if-no-files-found: ignore
+
   # On main: the version to publish, or nothing when it is already out or has no release note.
   version:
     if: github.ref == 'refs/heads/main'
