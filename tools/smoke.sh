@@ -2,7 +2,7 @@
 # The phone-side check: on an emulator, the release build records, stops and lists its take, and a take cut off by
 # the app being killed comes back at the next start. Run by check.yml's "phone" job, beside the other checks.
 #   tools/smoke.sh path/to/app.apk
-set -euo pipefail
+set -Eeuo pipefail
 apk=$1
 pkg=io.github.serhiikazarian.recorder
 start_action=$pkg.action.START
@@ -16,10 +16,15 @@ takes() {
 
 # Taps the on-screen control whose accessibility label is $1.
 tap() {
-  adb shell uiautomator dump /sdcard/screen.xml >/dev/null
-  bounds=$(adb shell cat /sdcard/screen.xml | tr '>' '\n' | grep -m1 "content-desc=\"$1\"" |
-    sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p')
-  [ -n "$bounds" ] || { echo "::error::No \"$1\" on screen"; return 1; }
+  adb shell uiautomator dump /sdcard/screen.xml >/dev/null || true
+  screen=$(adb shell cat /sdcard/screen.xml || true)
+  bounds=$(echo "$screen" | tr '>' '\n' | grep -m1 "content-desc=\"$1\"" |
+    sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p' || true)
+  if [ -z "$bounds" ]; then
+    echo "::error::No \"$1\" on screen. What is there:"
+    echo "$screen" | grep -o 'content-desc="[^"]*"\|text="[^"]*"' | grep -v '""' || true
+    return 1
+  fi
   read -r l t r b <<<"$bounds"
   adb shell input tap $(((l + r) / 2)) $(((t + b) / 2))
 }
@@ -35,7 +40,10 @@ expect_takes() {
 
 adb install -r "$apk"
 adb shell pm grant $pkg android.permission.RECORD_AUDIO
-adb shell pm grant $pkg android.permission.POST_NOTIFICATIONS
+# Android 13 on; before it, notifications need no asking.
+adb shell pm grant $pkg android.permission.POST_NOTIFICATIONS 2>/dev/null || true
+# On failure, what the app said.
+trap 'echo "--- the app'"'"'s log"; adb logcat -d | grep -iE "recorder|AndroidRuntime" | tail -40' ERR
 
 echo "Record 6 s, then Stop"
 adb shell am start -W -n $pkg/.MainActivity -a $start_action
