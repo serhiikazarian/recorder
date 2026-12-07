@@ -61,7 +61,7 @@ jobs:
           set -o pipefail
           pictures=validateDebugScreenshotTest
           [ "$NEW_PICTURES" = true ] && pictures=updateDebugScreenshotTest
-          ./gradlew testDebugUnitTest lintDebug assembleDebug ktlintCheck $pictures \
+          ./gradlew testDebugUnitTest lintDebug assembleDebug bundlePlay ktlintCheck $pictures \
             --continue --configuration-cache --no-daemon --stacktrace 2>&1 | tee gradle.log
 
       # A style failure comes with its fix, printed into the log for `tools/ci.py --take` (and kept as
