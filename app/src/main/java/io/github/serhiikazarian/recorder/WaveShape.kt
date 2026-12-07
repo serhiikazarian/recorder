@@ -17,6 +17,12 @@ import kotlin.math.sin
 /** How much a bar's height leans on its neighbours each way, 0 not at all: a trace, so dips between syllables show. */
 private const val SMOOTHING = 0.05f
 
+/** How tall soft sound stands at least, as a share of the full bar (Serj: "react more to quiter sounds"). */
+private const val QUIET_REACH = 0.45f
+
+/** How fast that least height falls away towards silence: above 1, so a quiet room stays calm. */
+private const val QUIET_CURVE = 1.4f
+
 /** How deep the ripple cuts into a full bar, 0 not at all (Serj: "you can be a little sneaky with visualisation"). */
 private const val RIPPLE_DEPTH = 0.45f
 
@@ -82,10 +88,14 @@ fun levelOf(amplitude: Int, scale: LevelScale): Float {
 
 /**
  * A bar's height, 0..1, for a [level] on [scale]: even steps of the level grow the bar by even ratios, so near the
- * top each decibel still shows, a quiet room stays calm, and only a full-scale peak reaches the full height.
+ * top each decibel still shows and only a full-scale peak reaches the full height. Below about -6 dB a bar never
+ * drops under [QUIET_REACH] times its level to the [QUIET_CURVE], so soft sound still moves while a quiet room stays
+ * low; loud speech above that, and Music mode, which already stands taller, keep their curve.
  */
-fun barHeight(level: Float, scale: LevelScale = LevelScale.SPEECH): Float =
-    (exp(scale.heightCurve * level) - 1) / (exp(scale.heightCurve) - 1)
+fun barHeight(level: Float, scale: LevelScale = LevelScale.SPEECH): Float = max(
+    (exp(scale.heightCurve * level) - 1) / (exp(scale.heightCurve) - 1),
+    QUIET_REACH * level.pow(QUIET_CURVE),
+)
 
 /**
  * What to draw for each level, oldest first: a bar's height, 0..1, and how hot its colour is, 0 plain, 1 yellow,
