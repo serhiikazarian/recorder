@@ -144,9 +144,10 @@ class RecordingService : Service() {
     }
 
     override fun onDestroy() {
+        // First, so the take below is saved with no notification posted: one posted now would outlive the service.
+        scope.cancel()
         // Normally already idle; this covers the system tearing the service down.
         finish(keep = true)
-        scope.cancel()
         releaseCpu()
         super.onDestroy()
     }
@@ -534,10 +535,10 @@ class RecordingService : Service() {
     /**
      * Has the stopped recording written out and published ([Takes.finishRecording]), and keeps the service,
      * in the foreground and awake, until that is done: left alone in the background the app may be put to sleep
-     * halfway, and the take would wait for the next start. A long take needs a while, so once it has taken
-     * [SAVING_SIGN_MS] the notification says that it is being saved; in the app, its card comes down slowly
-     * meanwhile ([Recordings.saving]). Nothing kept is silent only
-     * for a take stopped as soon as it began: a longer one with no sound in it is a loss, and is said.
+     * halfway, and the take would wait for the next start. Meanwhile the notification says that it is being saved,
+     * from Stop on, so the pill goes at once; in the app, its card comes down slowly ([Recordings.saving]). Nothing
+     * kept is silent only for a take stopped as soon as it began: a longer one with no sound in it is a loss, and is
+     * said.
      */
     private fun save(active: RecState.Active, stopped: Boolean, tell: Boolean) {
         val app = applicationContext
@@ -552,12 +553,8 @@ class RecordingService : Service() {
             }
         }
         scope.launch {
-            val sign = launch {
-                delay(SAVING_SIGN_MS)
-                showSaving()
-            }
+            showSaving()
             done.join()
-            sign.cancel()
             saving--
             letGo()
         }
@@ -893,8 +890,6 @@ class RecordingService : Service() {
         /** A take stopped sooner than this may hold no sound yet, and goes without a word. */
         private const val HARDLY_BEGUN_MS = 2_000L
 
-        /** How long writing a stopped take out may take before the notification says "Saving". */
-        private const val SAVING_SIGN_MS = 1_000L
         private const val LIMIT_CHECK_MS = 1_000L
 
         /** The two buzzes when a call ends with the take paused: wait, buzz, gap, buzz, in ms. */

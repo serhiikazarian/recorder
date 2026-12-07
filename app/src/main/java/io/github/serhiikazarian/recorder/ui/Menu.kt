@@ -46,6 +46,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import io.github.serhiikazarian.recorder.R
 
 /**
@@ -80,6 +82,8 @@ private val LocalMenuTouch = staticCompositionLocalOf<MenuTouch?> { null }
 internal fun AppMenu(expanded: Boolean, onDismissRequest: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     val touch = remember { MenuTouch() }
     val scroll = rememberScrollState()
+    // Leaving the app closes it: left open, it was still open on coming back, from the recording's pill say.
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { if (expanded) onDismissRequest() }
     DropdownMenu(
         expanded = expanded,
         onDismissRequest = onDismissRequest,
