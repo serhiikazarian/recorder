@@ -298,7 +298,7 @@ object Recordings {
             val id = ContentUris.parseId(uri)
             val wav = fileName.endsWith(WAV_EXTENSION, ignoreCase = true)
             val overdub = id.toString() in overdubs(context)
-            Recording(id, uri, baseName(fileName), lengthMs, c.getLong(1) * 1000, wav, overdub)
+            Recording(id, uri, baseName(fileName), lengthMs, c.getLong(1) * 1000, wav = wav, overdub = overdub)
         }
     } catch (e: RuntimeException) {
         null
