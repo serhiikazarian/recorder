@@ -8,6 +8,8 @@ import android.media.MediaFormat
 import android.media.MediaMuxer
 import android.net.Uri
 import android.os.SystemClock
+import android.system.Os
+import android.system.OsConstants
 import android.util.Log
 import java.io.Closeable
 import java.io.File
@@ -19,13 +21,14 @@ import java.io.RandomAccessFile
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.channels.FileChannel
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.abs
 
 /** Frames mixed at a time. */
 private const val MIX_FRAMES = 4_096
 
-/** Chunks mixed at once, spread over the phone's cores, then written in order: some 2.7 s of sound. */
+/** Chunks mixed at once, spread over the phone's cores, while the batch before is written: some 2.7 s of sound. */
 private const val BATCH_CHUNKS = 32
 
 /** The most of a decoded backing that is mixed: what one mapping of a file reaches, some 3 hours of stereo. */
@@ -137,10 +140,7 @@ internal object Mixdown {
             val layout = checkNotNull(readWavLayout(from)) { "No sound in $voice" }.kept(stopped)
             check(layout.frames > 0) { "No sound in $voice" }
             if (note.alone) {
-                val gain = raise(chunkPeaks(from, layout))
-                pour(from, layout, note, target, layout.channels) { chunk, out ->
-                    for (i in 0 until chunk.frames * layout.channels) out[i] = chunk.samples.get(i) / 32768f * gain
-                }
+                pour(from, layout, note, target, layout.channels, raised(raise(chunkPeaks(from, layout))))
             } else {
                 val mixer = mixer(context, uri, note, from, layout)
                 pour(from, layout, note, target, mixer.channels, mixer::mix)
@@ -165,10 +165,12 @@ internal object Mixdown {
         return Mixer(layout.channels, backing, clock, balance(sampled, layout.channels, backing, clock, bleeds), bleeds)
     }
 
-    /**
-     * Writes the voice into [target], a WAV or an .m4a as [note] says, in [channels], a chunk at a time as [mix] makes
-     * it (-1..1), in one pass: [BATCH_CHUNKS] at once mixed on all cores, then written in order.
-     */
+    /** A Music mode take's voice, raised by [gain]: what [pour] writes of it. */
+    private fun raised(gain: Float): (Chunk, FloatArray) -> Unit = { chunk, out ->
+        for (i in out.indices) out[i] = chunk.samples.get(i) / 32768f * gain
+    }
+
+    /** Writes the voice into [target], a WAV or an .m4a as [note] says, in [channels], as [mix] makes it (-1..1). */
     private fun pour(
         from: FileChannel,
         layout: WavLayout,
@@ -177,33 +179,59 @@ internal object Mixdown {
         channels: Int,
         mix: (Chunk, FloatArray) -> Unit,
     ) {
-        val sink = if (note.wav) WavSink(target, layout, channels) else AacSink(target, layout.sampleRate, channels)
-        sink.use {
-            val batch = ArrayList<Chunk>(BATCH_CHUNKS)
-            chunks(from, layout, every = 1) { chunk ->
-                batch += chunk
-                if (batch.size == BATCH_CHUNKS) it.pourIn(batch, channels, mix)
-            }
-            it.pourIn(batch, channels, mix)
+        openSink(note.wav, target, layout, channels).use {
+            it.pourChunks(from, layout, channels, first = 0, mix)
             it.finish()
         }
     }
 
-    /** Writes [batch] as [mix] makes it, mixed on all cores ([onCores]), in order; then empties it. */
-    private fun Sink.pourIn(batch: MutableList<Chunk>, channels: Int, mix: (Chunk, FloatArray) -> Unit) {
-        val mixed = batch.onCores { chunk ->
-            val out = FloatArray(chunk.frames * channels).also { mix(chunk, it) }
-            ShortArray(out.size) { mixSample(out[it]) }
+    private fun openSink(wav: Boolean, target: FileDescriptor, layout: WavLayout, channels: Int): Sink =
+        if (wav) WavSink(target, layout, channels) else AacSink(target, layout.sampleRate, channels)
+
+    /**
+     * Writes the voice's chunks from the [first] on, in [channels], as [mix] makes them: [BATCH_CHUNKS] at once mixed
+     * on all cores while the batch before them is written, so the mixing and the encoder work at the same time.
+     */
+    private fun Sink.pourChunks(
+        from: FileChannel,
+        layout: WavLayout,
+        channels: Int,
+        first: Int,
+        mix: (Chunk, FloatArray) -> Unit,
+    ) {
+        var mixing = CompletableFuture.completedFuture(emptyList<ShortArray>())
+        var batch = ArrayList<Chunk>(BATCH_CHUNKS)
+        chunks(from, layout, every = 1, first) { chunk ->
+            batch += chunk
+            if (batch.size == BATCH_CHUNKS) {
+                val ready = mixing
+                mixing = mixLater(batch, channels, mix)
+                batch = ArrayList(BATCH_CHUNKS)
+                writeAll(ready.join())
+            }
         }
-        for (samples in mixed) write(samples, samples.size)
-        batch.clear()
+        writeAll(mixing.join())
+        writeAll(mixLater(batch, channels, mix).join())
     }
 
-    /** Each chunk's loudest sample, 0..1: the voice read whole, so not one peak is missed. */
-    private fun chunkPeaks(from: FileChannel, layout: WavLayout): FloatArray {
-        val peaks = FloatArray(((layout.frames + MIX_FRAMES - 1) / MIX_FRAMES).toInt())
+    /** [batch] as [mix] makes it, mixed on all cores ([onCores]) in the background. */
+    private fun mixLater(batch: List<Chunk>, channels: Int, mix: (Chunk, FloatArray) -> Unit) =
+        CompletableFuture.supplyAsync {
+            batch.onCores { chunk ->
+                val out = FloatArray(chunk.frames * channels).also { mix(chunk, it) }
+                ShortArray(out.size) { mixSample(out[it]) }
+            }
+        }
+
+    private fun Sink.writeAll(mixed: List<ShortArray>) {
+        for (samples in mixed) write(samples, samples.size)
+    }
+
+    /** Each chunk's loudest sample from the [first] on, 0..1: the voice read whole, so not one peak is missed. */
+    private fun chunkPeaks(from: FileChannel, layout: WavLayout, first: Int = 0): FloatArray {
+        val peaks = FloatArray(((layout.frames + MIX_FRAMES - 1) / MIX_FRAMES).toInt() - first)
         var at = 0
-        chunks(from, layout, every = 1) { chunk ->
+        chunks(from, layout, every = 1, first) { chunk ->
             var peak = 0
             while (chunk.samples.hasRemaining()) peak = maxOf(peak, abs(chunk.samples.get().toInt()))
             peaks[at++] = peak / 32768f
@@ -230,10 +258,19 @@ internal object Mixdown {
             )
         }
 
-    /** Reads the voice a chunk at a time, every [every]th one only, handing each, its own to keep, to [onChunk]. */
-    private inline fun chunks(voice: FileChannel, layout: WavLayout, every: Int, onChunk: (Chunk) -> Unit) {
-        var frame = 0L
-        var chunk = 0
+    /**
+     * Reads the voice a chunk at a time from the [first] on, every [every]th one only, handing each, its own to keep,
+     * to [onChunk].
+     */
+    private inline fun chunks(
+        voice: FileChannel,
+        layout: WavLayout,
+        every: Int,
+        first: Int = 0,
+        onChunk: (Chunk) -> Unit,
+    ) {
+        var frame = first.toLong() * MIX_FRAMES
+        var chunk = first
         while (frame < layout.frames) {
             val frames = minOf(MIX_FRAMES.toLong(), layout.frames - frame).toInt()
             if (chunk++ % every == 0) {
@@ -278,6 +315,78 @@ internal object Mixdown {
             .order(ByteOrder.LITTLE_ENDIAN)
             .asShortBuffer()
         Backing(samples, layout.channels, layout.sampleRate, bytes / layout.frameBytes, loop)
+    }
+
+    /**
+     * A Music mode take written while it records ([SaveAhead]) into [target], a WAV or an .m4a as [wav] says, raised by
+     * the gain its loudness so far asks ([raise]). Begun again whenever that gain moves further than [levelsAgree]
+     * allows; at Stop, kept only if the gain the whole take asks agrees with it, else the take is written whole
+     * ([write]). One thread at a time.
+     */
+    internal class RaiseAhead(
+        private val from: FileChannel,
+        private val target: FileDescriptor,
+        private val wav: Boolean,
+    ) : Closeable {
+        private var peaks = FloatArray(0)
+        private var gain = 0f
+        private var sink: Sink? = null
+        private var poured = 0
+
+        /** Bytes of the voice in the file so far. */
+        @Volatile var consumed = 0L
+            private set
+
+        /** Writes the voice's chunks that lie whole within its first [frames], which Stop keeps whatever comes. */
+        fun catchUp(layout: WavLayout, frames: Long) {
+            val whole = layout.copy(dataBytes = frames / MIX_FRAMES * MIX_FRAMES * layout.frameBytes)
+            peaks += chunkPeaks(from, whole, first = peaks.size)
+            if (peaks.isEmpty()) return
+            val asked = raise(peaks)
+            if (sink == null || !levelsAgree(gain, asked)) begin(whole, asked)
+            pourTo(whole)
+        }
+
+        /** Writes the rest of the stopped take [layout]; how long it is in ms, or null when its level moved too far. */
+        fun finish(layout: WavLayout): Long? {
+            peaks += chunkPeaks(from, layout, first = peaks.size)
+            val sink = sink ?: return null
+            if (!levelsAgree(gain, raise(peaks))) return null
+            pourTo(layout)
+            sink.finish()
+            if (wav) {
+                val header = wavHeader(layout.sampleRate, layout.channels, layout.dataBytes)
+                FileOutputStream(target).channel.write(ByteBuffer.wrap(header), 0)
+            }
+            return layout.durationMs
+        }
+
+        /** Starts the file over, raised by [gain]. */
+        private fun begin(layout: WavLayout, gain: Float) {
+            close()
+            Os.ftruncate(target, 0)
+            Os.lseek(target, 0, OsConstants.SEEK_SET)
+            sink = openSink(wav, target, layout, layout.channels)
+            this.gain = gain
+            poured = 0
+            consumed = 0
+        }
+
+        private fun pourTo(layout: WavLayout) {
+            val sink = sink ?: return
+            sink.pourChunks(from, layout, layout.channels, first = poured, raised(gain))
+            poured = ((layout.frames + MIX_FRAMES - 1) / MIX_FRAMES).toInt()
+            consumed = poured.toLong() * MIX_FRAMES * layout.frameBytes
+        }
+
+        override fun close() {
+            try {
+                sink?.close()
+            } catch (e: Exception) {
+                Log.w(TAG, "Could not close the file written ahead", e)
+            }
+            sink = null
+        }
     }
 
     /** Where the mix goes, 16-bit samples at a time. */

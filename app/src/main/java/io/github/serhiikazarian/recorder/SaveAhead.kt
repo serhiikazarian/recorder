@@ -25,8 +25,9 @@ private const val AHEAD_STEP_MS = 2_000L
  * Writes a take's file from its raw take while it still records, so Stop has only the last seconds left to write
  * (Serj, 4.0, of a 1.5-hour take: "This is very long for saving"). The raw take stays the recording: what is
  * written ahead is a head start only. Should anything here fail, or the process die, the file is written whole from
- * the raw take, as before ([Takes.finishRecording], [settle]). Not for a take with a mix ([MixNote]), nor one
- * recorded straight into its file.
+ * the raw take, as before ([Takes.finishRecording], [settle]). A Music mode take is written ahead raised as far as its
+ * loudness so far asks ([Mixdown.RaiseAhead]). Not for an overdub, whose mix needs the whole take, nor a take recorded
+ * straight into its file.
  */
 internal object SaveAhead {
     private const val TAG = "SaveAhead"
@@ -37,9 +38,14 @@ internal object SaveAhead {
         try {
             val wav = Takes.wavFile(context, uri)
             val raw = Takes.rawFile(context, uri)
-            if (!wav.exists() && !raw.exists()) return
+            val mix = Mixdown.read(context, uri)
+            if ((!wav.exists() && !raw.exists()) || mix?.alone == false) return
             val fd = context.contentResolver.openFileDescriptor(uri, "rwt") ?: return
-            val writer = if (wav.exists()) WavWriter(wav, fd.fileDescriptor) else AacWriter(raw, fd.fileDescriptor)
+            val writer = when {
+                mix != null -> MusicWriter(wav, fd.fileDescriptor, mix.wav)
+                wav.exists() -> WavWriter(wav, fd.fileDescriptor)
+                else -> AacWriter(raw, fd.fileDescriptor)
+            }
             takes[uri] = Ahead(fd, writer)
         } catch (e: Exception) {
             Log.w(TAG, "Not writing $uri ahead", e)
@@ -241,5 +247,29 @@ internal object SaveAhead {
 
         // Not the output: its descriptor is the caller's, which closes it.
         override fun close() = from.close()
+    }
+
+    /** A Music mode take from its WAV raw take: raised, into a WAV or an .m4a as [wav] says ([Mixdown.RaiseAhead]). */
+    private class MusicWriter(voice: File, target: FileDescriptor, wav: Boolean) : Writer {
+        private val from = FileInputStream(voice).channel
+        private val raising = Mixdown.RaiseAhead(from, target, wav)
+
+        override val consumed get() = raising.consumed
+
+        override fun catchUp() {
+            val layout = readWavLayout(from) ?: return
+            raising.catchUp(layout, aheadOfStop(layout.frames, layout.sampleRate.toDouble()))
+        }
+
+        override fun finish(stopped: Boolean): Long {
+            val layout = checkNotNull(readWavLayout(from)) { "No sound in the raw take" }.kept(stopped)
+            check(layout.frames > 0) { "No sound in the raw take" }
+            return checkNotNull(raising.finish(layout)) { "Its level moved too far: written whole" }
+        }
+
+        override fun close() {
+            raising.close()
+            from.close()
+        }
     }
 }

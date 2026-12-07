@@ -197,9 +197,9 @@ object Takes {
             }
             return try {
                 when {
-                    mix != null -> writeFromMix(context, uri, wav, mix, target, stopped)
                     // Most of it was written while it recorded; should that not work out, it is written whole.
                     target == uri && SaveAhead.finish(uri, stopped, ::checkLength) -> Unit
+                    mix != null -> writeFromMix(context, uri, wav, mix, target, stopped)
                     wav.exists() -> writeFromWav(context, wav, target, stopped)
                     else -> writeFromRaw(context, raw, target, stopped)
                 }

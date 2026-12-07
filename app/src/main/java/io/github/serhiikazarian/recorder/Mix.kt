@@ -5,6 +5,7 @@ import java.util.stream.Collectors
 import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.hypot
+import kotlin.math.log10
 import kotlin.math.pow
 import kotlin.math.round
 import kotlin.math.roundToInt
@@ -65,6 +66,9 @@ private const val IGNORED_CHUNKS = 2
 /** ...and 1 in this many in a long take, never more than half of a short one. */
 private const val IGNORED_SHARE = 1_000
 
+/** How far a Music mode take written ahead may be from the level its whole asks, in dB (Serj, after 4.01). */
+private const val LEVEL_SLACK_DB = 0.5f
+
 /** The gain that brings [level] to [to], never more than [MAX_GAIN]. */
 internal fun gainTo(level: Float, to: Float): Float = if (level * MAX_GAIN <= to) MAX_GAIN else to / level
 
@@ -87,6 +91,12 @@ internal fun raise(chunkPeaks: FloatArray): Float {
     val ignored = maxOf(IGNORED_CHUNKS, loudest.size / IGNORED_SHARE).coerceAtMost(loudest.size / 2)
     return gainTo(loudest.getOrElse(ignored) { 0f }, MUSIC_PEAK).coerceAtLeast(1f)
 }
+
+/**
+ * Whether a Music mode take raised by [used], written ahead while it recorded ([SaveAhead]), is close enough to the
+ * [asked] gain ([raise]) of its whole to keep: within [LEVEL_SLACK_DB].
+ */
+internal fun levelsAgree(used: Float, asked: Float): Boolean = abs(20 * log10(used / asked)) <= LEVEL_SLACK_DB
 
 /** [x] as it is up to [KNEE], then bent smoothly towards full scale, never past it. */
 internal fun softClip(x: Float): Float {

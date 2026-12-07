@@ -7,6 +7,7 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -186,6 +187,16 @@ class MixTest {
     fun workSpreadOverTheCoresComesBackInItsOrder() {
         val chunks = List(1_000) { it }
         assertEquals(chunks.map { it * it }, chunks.onCores { it * it })
+    }
+
+    @Test
+    fun aMusicTakeWrittenAheadIsKeptOnlyWithinHalfADecibel() {
+        assertTrue(levelsAgree(2f, 2f))
+        // 0.4 dB either way is kept; 0.6 dB is written again whole.
+        assertTrue(levelsAgree(2f * 1.047f, 2f))
+        assertTrue(levelsAgree(2f, 2f * 1.047f))
+        assertFalse(levelsAgree(2f * 1.072f, 2f))
+        assertFalse(levelsAgree(1f, 2f))
     }
 }
 
