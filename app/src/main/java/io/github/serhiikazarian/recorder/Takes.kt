@@ -1,11 +1,11 @@
 package io.github.serhiikazarian.recorder
 
+import android.content.ContentUris
 import android.content.Context
 import android.media.MediaCodec
 import android.media.MediaFormat
 import android.media.MediaMuxer
 import android.net.Uri
-import android.util.Log
 import java.io.File
 import java.io.FileDescriptor
 import java.io.FileInputStream
@@ -58,6 +58,12 @@ object Takes {
 
     /** How long between those tries. */
     private const val FINISH_RETRY_MS = 2_000L
+
+    /** After this many starts that could not build a take's file, it is written the plain way ([fileOps]). */
+    private const val PLAIN_AFTER_STARTS = 3
+
+    /** How many starts have failed to finish a file so far: this, then its uri. */
+    private const val KEY_TRIES = "tries "
 
     /**
      * What is owed to each recording file should the process die (see [Step]): one entry per file, so
@@ -147,31 +153,54 @@ object Takes {
 
     /**
      * Every file still owed something from an earlier run. Only meaningful in a fresh process, read
-     * before it starts recording.
+     * before it starts recording. A raw take no entry points to (the journal was lost) is noted here as cut off
+     * mid-recording, so its sound is found and finished like any other.
      */
-    internal fun unfinished(context: Context): Map<Uri, Step> = journal(context).all().mapKeys { Uri.parse(it.key) }
+    internal fun unfinished(context: Context): Map<Uri, Step> {
+        val journal = journal(context)
+        val noted = journal.all().keys.mapTo(HashSet()) { Uri.parse(it).lastPathSegment }
+        takesDir(context).listFiles().orEmpty()
+            .filter { it.name.endsWith(RAW_EXTENSION) || it.name.endsWith(Recordings.WAV_EXTENSION) }
+            .mapNotNull { it.name.substringBeforeLast('.').takeIf { id -> id !in noted }?.toLongOrNull() }
+            .forEach { journal.set(ContentUris.withAppendedId(Recordings.collection, it).toString(), Step.RECORDING) }
+        return journal.all().mapKeys { Uri.parse(it.key) }
+    }
 
     /**
      * Finishes what [step] says is owed to [uri], left by a process that died (see [settle]). A take cut off
      * mid-recording is written out from its raw take, up to its last whole frame, and published. Anything that
      * cannot be told for certain right now (storage still mounting after a reboot) stays noted for the next
-     * start. Blocking: call off the main thread.
+     * start. One that [PLAIN_AFTER_STARTS] starts could not finish is no longer tried the same way for ever, unseen:
+     * its file is written the plain way, and the user is told. Blocking: call off the main thread.
      */
     internal fun settleUnfinished(context: Context, uri: Uri, step: Step) {
-        if (settle(step, fileOps(context, uri, step))) {
+        val prefs = Recordings.prefs(context)
+        val tries = prefs.getInt(KEY_TRIES + uri, 0)
+        val file = fileOps(context, uri, step, plain = tries >= PLAIN_AFTER_STARTS)
+        if (settle(step, file)) {
             journal(context).clear(uri.toString())
+            prefs.edit().remove(KEY_TRIES + uri).apply()
+            if (file.plainly) Recorder.warn(context, R.string.saved_plain)
         } else {
-            Log.w(TAG, "Left $uri (${step.name}) for the next start")
+            prefs.edit().putInt(KEY_TRIES + uri, tries + 1).apply()
+            Log.w(TAG, "Left $uri (${step.name}) for the next start, after ${tries + 1}")
         }
     }
 
-    private fun fileOps(context: Context, uri: Uri, step: Step) = object : FileOps {
+    /**
+     * The real steps of [settle] for the recording [uri]. With [plain], its file is written straight from the raw
+     * take, unchecked: a WAV raw take as a WAV of its own, unmixed and unraised, whatever the take was to be.
+     */
+    private fun fileOps(context: Context, uri: Uri, step: Step, plain: Boolean = false) = object : FileOps {
         val raw = rawFile(context, uri)
         val stopped = step == Step.PUBLISH
         val wav = wavFile(context, uri)
 
         /** Where the recording ends up: [uri], or a new file should Android have removed that one meanwhile. */
         var target = uri
+
+        /** The file was written the [plain] way. */
+        var plainly = false
 
         override fun raw() = if (wav.exists()) wavState(wav) else rawState(raw)
 
@@ -180,32 +209,34 @@ object Takes {
             // Already a saved recording, perhaps trimmed since: never written over.
             if (pending == false) return true
             val mix = try {
-                Mixdown.read(context, uri)
+                if (plain) null else Mixdown.read(context, uri)
             } catch (e: IOException) {
                 return false
             }
-            if (pending == null) {
-                if (Recordings.exists(context, target) != false) return false
-                // Android removes an unfinished file after a week. The take gets a new one, named by when it ended.
-                val endedAt = (if (wav.exists()) wav else raw).lastModified()
-                target = try {
-                    Recordings.insertPending(context, Recordings.takeName(endedAt), mix?.wav ?: wav.exists())
-                        .also { Recordings.carryOverdub(context, uri, it) }
-                } catch (e: RuntimeException) {
-                    return false
-                }
+            // The plain way's WAV may not be what the take's own file was named for: it gets one of its own.
+            if (pending == null || (plain && wav.exists())) {
+                if (pending == null && Recordings.exists(context, target) != false) return false
+                val from = if (wav.exists()) wav else raw
+                target = newFile(context, uri, from, wav = mix?.wav ?: wav.exists()) ?: return false
             }
             return try {
                 when {
+                    plain && wav.exists() -> writeFromWav(context, wav, target, stopped = stopped, verify = false)
+                    plain -> writeFromRaw(context, raw, target, stopped = stopped, verify = false)
                     // Most of it was written while it recorded; should that not work out, it is written whole.
                     target == uri && SaveAhead.finish(uri, stopped, ::checkLength) -> Unit
                     mix != null -> writeFromMix(context, uri, wav, mix, target, stopped)
                     wav.exists() -> writeFromWav(context, wav, target, stopped)
                     else -> writeFromRaw(context, raw, target, stopped)
                 }
+                plainly = plain
+                // The file it was first meant for, if still there, is no longer needed.
+                if (target != uri) Recordings.delete(context, uri)
                 true
             } catch (e: Exception) {
                 Log.w(TAG, "Could not write $target from its raw take", e)
+                // Not left behind: the next try makes its own.
+                if (target != uri) Recordings.delete(context, target)
                 false
             }
         }
@@ -221,6 +252,17 @@ object Takes {
         override fun publish() = Recordings.publish(context, target)
 
         override fun delete() = Recordings.delete(context, uri)
+    }
+
+    /**
+     * A new file for the take begun as [uri], a [wav] or an .m4a: Android removes an unfinished file after a week.
+     * Named by when its raw take [from] ended. Null if it cannot be made right now.
+     */
+    private fun newFile(context: Context, uri: Uri, from: File, wav: Boolean): Uri? = try {
+        Recordings.insertPending(context, Recordings.takeName(from.lastModified()), wav)
+            .also { Recordings.carryOverdub(context, uri, it) }
+    } catch (e: RuntimeException) {
+        null
     }
 
     /**
@@ -277,10 +319,10 @@ object Takes {
 
     /**
      * Writes the recording [target] out from the WAV raw take [wav]: its sound copied as it is, under a header that
-     * says how long it is. Then makes sure the result plays as long as that, as [writeFromRaw] does. Throws when it
-     * could not; the raw take is untouched either way. Blocking.
+     * says how long it is. Then, unless [verify] is off, makes sure the result plays as long as that, as [writeFromRaw]
+     * does. Throws when it could not; the raw take is untouched either way. Blocking.
      */
-    private fun writeFromWav(context: Context, wav: File, target: Uri, stopped: Boolean) {
+    private fun writeFromWav(context: Context, wav: File, target: Uri, stopped: Boolean, verify: Boolean = true) {
         val fd = context.contentResolver.openFileDescriptor(target, "rwt") ?: error("Cannot open $target for writing")
         fd.use {
             val layout = FileInputStream(wav).channel.use { from ->
@@ -292,7 +334,7 @@ object Takes {
                 Recordings.copyRange(from, found.dataStart, found.dataBytes, out)
                 found
             }
-            checkLength(it.fileDescriptor, layout.durationMs)
+            if (verify) checkLength(it.fileDescriptor, layout.durationMs)
         }
     }
 
@@ -316,15 +358,15 @@ object Takes {
 
     /**
      * Writes the recording [target] out from the raw take [raw]: its whole frames ([copyFrames]), copied as they are,
-     * never re-encoded, into an .m4a with its index. Then makes sure the result is as long as the frames add up to,
-     * so a raw take is never given up for a file that does not play. Throws when it could not; the raw take is
-     * untouched either way. Blocking.
+     * never re-encoded, into an .m4a with its index. Then, unless [verify] is off, makes sure the result is as long as
+     * the frames add up to, so a raw take is never given up for a file that does not play. Throws when it could not;
+     * the raw take is untouched either way. Blocking.
      */
-    private fun writeFromRaw(context: Context, raw: File, target: Uri, stopped: Boolean) {
+    private fun writeFromRaw(context: Context, raw: File, target: Uri, stopped: Boolean, verify: Boolean = true) {
         val fd = context.contentResolver.openFileDescriptor(target, "rwt") ?: error("Cannot open $target for writing")
         fd.use {
             val (format, frames) = copyFrames(raw, it.fileDescriptor, stopped)
-            checkLength(it.fileDescriptor, format.timeUs(frames) / 1000)
+            if (verify) checkLength(it.fileDescriptor, format.timeUs(frames) / 1000)
         }
     }
 

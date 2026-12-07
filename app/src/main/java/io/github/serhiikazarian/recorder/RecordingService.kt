@@ -30,7 +30,6 @@ import android.os.StatFs
 import android.os.SystemClock
 import android.os.VibrationEffect
 import android.os.VibratorManager
-import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.ColorUtils
@@ -132,7 +131,7 @@ class RecordingService : Service() {
             val now = configs.any { it.isClientSilenced }
             val active = state.value as? RecState.Active
             if (now && !silenced && active?.paused == false && !inCall(audio().mode)) {
-                Recorder.notify(this@RecordingService, R.string.mic_taken)
+                Recorder.warn(this@RecordingService, R.string.mic_taken)
             }
             silenced = now
         }
@@ -236,6 +235,13 @@ class RecordingService : Service() {
             settleForeground()
             RecorderWidget.updateAll(this)
             Recorder.notify(this, R.string.error_no_mic)
+            return false
+        }
+        if (inCall(audio().mode)) {
+            // Android gives a take silence for as long as a call lasts: said, rather than recorded. A take still
+            // being saved keeps the service in the foreground, and its notification.
+            if (saving == 0) settleForeground()
+            Recorder.notify(this, R.string.error_in_call)
             return false
         }
         try {
@@ -565,9 +571,9 @@ class RecordingService : Service() {
         holdCpu()
         val done = Takes.finishRecording(this, active.uri, active.elapsedMs(), stopped) { saved ->
             when (saved) {
-                Saved.LATER -> Recorder.notify(app, R.string.error_saving)
-                Saved.YES -> if (tell) Recorder.notify(app, R.string.error_interrupted)
-                Saved.NOTHING -> if (tell || lasted) Recorder.notify(app, R.string.error_lost)
+                Saved.LATER -> Recorder.warn(app, R.string.error_saving)
+                Saved.YES -> if (tell) Recorder.warn(app, R.string.error_interrupted)
+                Saved.NOTHING -> if (tell || lasted) Recorder.warn(app, R.string.error_lost)
             }
         }
         scope.launch {
@@ -758,7 +764,7 @@ class RecordingService : Service() {
             val taken = Takes.rawFile(this, active.uri).length() + Takes.wavFile(this, active.uri).length() -
                 SaveAhead.written(active.uri)
             if (free < MIN_FREE_BYTES + taken) {
-                Recorder.notify(this, R.string.error_storage)
+                Recorder.warn(this, R.string.error_storage)
                 finish(keep = true)
                 break
             }
@@ -771,7 +777,7 @@ class RecordingService : Service() {
             val active = state.value as? RecState.Active ?: break
             val left = timeLeft(active.limitMs, active.elapsedMs())
             if (left == 0L) {
-                if (!active.timed) Recorder.notify(this, R.string.stopped_at_cap)
+                if (!active.timed) Recorder.warn(this, R.string.stopped_at_cap)
                 finish(keep = true)
                 break
             }

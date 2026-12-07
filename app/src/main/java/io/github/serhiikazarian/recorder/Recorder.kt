@@ -1,5 +1,6 @@
 package io.github.serhiikazarian.recorder
 
+import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
@@ -8,6 +9,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.widget.Toast
+import androidx.core.app.NotificationCompat
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -73,6 +75,9 @@ object Recorder {
     const val EXTRA_BACKING_URI = "io.github.serhiikazarian.recorder.extra.BACKING_URI"
     const val EXTRA_BACKING_LOOP = "io.github.serhiikazarian.recorder.extra.BACKING_LOOP"
     const val EXTRA_LIMIT_MS = "io.github.serhiikazarian.recorder.extra.LIMIT_MS"
+
+    /** The channel of [warn]'s notifications: heard and shown over other apps, unlike the recording's own. */
+    const val PROBLEM_CHANNEL_ID = "problems"
 
     /** Read-only here: only [RecordingService] changes it. */
     val state: StateFlow<RecState> = RecordingService.state
@@ -141,6 +146,29 @@ object Recorder {
         val show = Runnable { Toast.makeText(app, message, Toast.LENGTH_LONG).show() }
         // A toast needs a thread with a message loop; the main one always has it.
         if (Looper.myLooper() == Looper.getMainLooper()) show.run() else mainHandler.post(show)
+    }
+
+    /**
+     * As [notify], for a take that ended or went silent by itself. Out of the app a toast is gone in seconds, unseen
+     * with the phone in a pocket: there it is a notification that stays until tapped, one for each kind of message.
+     * With notifications off, a toast as before.
+     */
+    fun warn(context: Context, message: Int) {
+        val app = context.applicationContext
+        val manager = app.getSystemService(NotificationManager::class.java)
+        if (mutableMessages.subscriptionCount.value > 0 || !manager.areNotificationsEnabled()) {
+            return notify(app, message)
+        }
+        Log.w("Recorder", "Told while out of view: ${app.resources.getResourceEntryName(message)}")
+        val text = app.getString(message)
+        val notification = NotificationCompat.Builder(app, PROBLEM_CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_wave)
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setContentIntent(openApp(app))
+            .setAutoCancel(true)
+            .build()
+        manager.notify(message, notification)
     }
 
     private val mainHandler by lazy { Handler(Looper.getMainLooper()) }

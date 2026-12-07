@@ -19,6 +19,8 @@ Effective 7 December 2026. [English below](#english).
   GitHub лише тоді, коли ви натискаєте ⋮ > «Шукати оновлення»; GitHub при цьому бачить звичайні дані
   запиту (як-от IP-адресу) згідно з [власною політикою](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement).
 - **Налаштування** застосунку зберігаються лише на телефоні й не копіюються в резервні копії.
+- **Журнал помилок.** Застосунок записує власні помилки в невеликий файл на телефоні, без жодного звуку. Він
+  нікуди не потрапляє, доки ви самі не натиснете ⋮ > Журнал помилок і не оберете, куди його надіслати.
 - **Дозволи:** мікрофон (запис), сповіщення (кнопки «Пауза» і «Стоп»), робота у фоні (запис і
   відтворення з вимкненим екраном), вібрація, аудіофайли (щоб після перевстановлення чи на новому телефоні
   знову показати записи з папки `Recordings/Recorder`), керування медіафайлами (щоб видаляти й змінювати ці
@@ -42,6 +44,8 @@ no third-party libraries that track you.
   GitHub only when you tap ⋮ > Check for updates; GitHub then sees ordinary request data (such as your IP
   address) under [its own privacy statement](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement).
 - **Settings** of the app stay on the phone and are left out of backups.
+- **Error log.** The app keeps a small file of its own errors on the phone, with no sound in it. It goes
+  nowhere unless you tap ⋮ > Error log and choose where to send it.
 - **Permissions:** microphone (recording), notifications (Pause and Stop), background work (recording and
   playback with the screen off), vibration, audio files (to list the recordings in `Recordings/Recorder` again
   after a reinstall or on a new phone), media management (to delete and change those recordings without a

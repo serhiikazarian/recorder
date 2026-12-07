@@ -9,7 +9,6 @@ import android.media.AudioTimestamp
 import android.os.Handler
 import android.os.Looper
 import android.os.Process
-import android.util.Log
 import java.io.File
 import java.io.FileOutputStream
 import java.util.concurrent.atomic.AtomicInteger

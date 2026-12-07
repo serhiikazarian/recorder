@@ -6,7 +6,6 @@ import android.media.MediaMuxer
 import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.os.Process
-import android.util.Log
 import java.io.Closeable
 import java.io.File
 import java.io.FileDescriptor

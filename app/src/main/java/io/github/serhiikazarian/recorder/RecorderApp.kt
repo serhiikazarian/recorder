@@ -3,7 +3,6 @@ package io.github.serhiikazarian.recorder
 import android.app.Application
 import android.app.NotificationChannel
 import android.app.NotificationManager
-import android.util.Log
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -30,13 +29,15 @@ class RecorderApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        Log.keepIn(filesDir)
         sounds = Sounds(this)
         saveRecordingOnCrash()
         val channels = listOf(
-            RecordingService.CHANNEL_ID to R.string.notification_channel,
-            PlaySession.CHANNEL_ID to R.string.playback_channel,
-        ).map { (id, name) ->
-            NotificationChannel(id, getString(name), NotificationManager.IMPORTANCE_LOW).apply { setShowBadge(false) }
+            Triple(RecordingService.CHANNEL_ID, R.string.notification_channel, NotificationManager.IMPORTANCE_LOW),
+            Triple(PlaySession.CHANNEL_ID, R.string.playback_channel, NotificationManager.IMPORTANCE_LOW),
+            Triple(Recorder.PROBLEM_CHANNEL_ID, R.string.problem_channel, NotificationManager.IMPORTANCE_HIGH),
+        ).map { (id, name, importance) ->
+            NotificationChannel(id, getString(name), importance).apply { setShowBadge(false) }
         }
         getSystemService(NotificationManager::class.java).createNotificationChannels(channels)
 
@@ -79,6 +80,7 @@ class RecorderApp : Application() {
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
             try {
                 RecordingService.saveOnCrash()
+                Log.e("Recorder", "The app stopped on an error", error)
             } finally {
                 onward?.uncaughtException(thread, error)
             }

@@ -370,6 +370,7 @@ private fun FadingHeader(hidden: Boolean, space: Dp, actions: RecorderActions, f
         onSetup = actions.openBackgroundSetup,
         onMicrophone = actions.openMicrophone,
         onUpdates = actions.checkForUpdates,
+        onLog = actions.shareLog,
         filter = filter,
         modifier = Modifier.padding(top = space).graphicsLayer { alpha = headerAlpha },
     )
@@ -629,6 +630,7 @@ private fun Header(
     onSetup: () -> Unit,
     onMicrophone: () -> Unit,
     onUpdates: () -> Unit,
+    onLog: () -> Unit,
     filter: ListFilter,
     modifier: Modifier = Modifier,
 ) {
@@ -672,6 +674,10 @@ private fun Header(
                         menuOpen = false
                         onUpdates()
                     }
+                }
+                MenuItem(R.string.action_log, R.drawable.ic_share) {
+                    menuOpen = false
+                    onLog()
                 }
                 // Stays last (Serj).
                 MenuItem(R.string.action_tips, R.drawable.ic_bulb) {

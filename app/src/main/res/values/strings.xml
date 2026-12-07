@@ -23,6 +23,7 @@
     <string name="action_search">Search</string>
     <string name="action_close_search">Close search</string>
     <string name="action_bookmarked_only">Bookmarks only</string>
+    <string name="action_log">Error log</string>
     <string name="action_tips">Tips</string>
     <string name="tip_countdown">Hold ● to start the countdown</string>
     <string name="tip_timer">Swipe up from ● to set how long to record</string>
@@ -71,12 +72,14 @@
     <string name="mic_permission_text">To record, allow microphone access</string>
 
     <string name="error_start">Couldn’t start recording</string>
+    <string name="error_in_call">Android doesn’t let apps record during a call</string>
     <string name="error_no_mic">Microphone access needed. Tap the record button again to allow it.</string>
     <string name="error_storage">Recording stopped: storage is almost full</string>
     <string name="error_interrupted">Recording stopped unexpectedly. What was captured has been saved.</string>
     <string name="error_lost">Recording stopped unexpectedly and couldn’t be saved</string>
     <string name="state_saving">Saving the recording…</string>
     <string name="error_saving">Couldn’t finish saving the recording. Nothing is lost: Recorder will try again the next time it opens.</string>
+    <string name="saved_plain">A recording kept failing to save, so it was saved the plain way. Check that it plays.</string>
     <string name="error_rename">Couldn’t rename</string>
     <string name="error_bookmark">Couldn’t change the bookmark</string>
     <string name="error_delete">Couldn’t delete</string>
@@ -91,6 +94,7 @@
 
     <string name="notification_channel">Recording</string>
     <string name="playback_channel">Playback</string>
+    <string name="problem_channel">Recording problems</string>
     <string name="widget_description">Start and stop a recording from the home screen</string>
     <string name="shortcut_record_short">New recording</string>
     <string name="shortcut_record_long">Start a new recording</string>

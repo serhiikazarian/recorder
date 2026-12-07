@@ -14,7 +14,6 @@ import android.os.Bundle
 import android.os.Environment
 import android.os.ParcelFileDescriptor
 import android.provider.MediaStore
-import android.util.Log
 import androidx.compose.runtime.Immutable
 import java.io.File
 import java.io.FileDescriptor

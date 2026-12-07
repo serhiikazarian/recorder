@@ -23,6 +23,7 @@
     <string name="action_search">Пошук</string>
     <string name="action_close_search">Закрити пошук</string>
     <string name="action_bookmarked_only">Лише закладки</string>
+    <string name="action_log">Журнал помилок</string>
     <string name="action_tips">Підказки</string>
     <string name="tip_countdown">Утримуйте ● аби запустити таймер</string>
     <string name="tip_timer">Проведіть угору від ● аби призначити тривалість запису</string>
@@ -74,12 +75,14 @@
     <string name="mic_permission_text">Щоб записати, дозвольте доступ до мікрофона</string>
 
     <string name="error_start">Не вдалося почати запис</string>
+    <string name="error_in_call">Під час дзвінка Android не дає записувати</string>
     <string name="error_no_mic">Потрібен доступ до мікрофона. Натисніть кнопку запису ще раз, щоби дозволити.</string>
     <string name="error_storage">Запис зупинено: пам’ять майже заповнена</string>
     <string name="error_interrupted">Запис несподівано зупинився. Записане збережено.</string>
     <string name="error_lost">Запис несподівано зупинився, і його не вдалося зберегти</string>
     <string name="state_saving">Зберігаю запис…</string>
     <string name="error_saving">Не вдалося завершити збереження запису. Нічого не втрачено: диктофон завершить спробу під час наступного запуску.</string>
+    <string name="saved_plain">Запис ніяк не вдавалося зберегти, тож його збережено спрощено. Перевірте, чи він відтворюється.</string>
     <string name="error_rename">Не вдалося перейменувати</string>
     <string name="error_bookmark">Не вдалося змінити закладку</string>
     <string name="error_delete">Не вдалося видалити</string>
@@ -94,6 +97,7 @@
 
     <string name="notification_channel">Запис</string>
     <string name="playback_channel">Відтворення</string>
+    <string name="problem_channel">Проблеми із записом</string>
     <string name="widget_description">Починайте й зупиняйте запис просто з головного екрана</string>
     <string name="shortcut_record_short">Новий запис</string>
     <string name="shortcut_record_long">Почати новий запис</string>

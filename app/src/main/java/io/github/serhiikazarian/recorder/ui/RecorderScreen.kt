@@ -170,6 +170,8 @@ class RecorderActions(
     /** ⋮ > Microphone: which microphone records. */
     val openMicrophone: () -> Unit,
     val checkForUpdates: () -> Unit,
+    /** ⋮ > Error log: hands what the app has logged to another app, as text. */
+    val shareLog: () -> Unit,
     /** Each number of the 3, 2, 1 countdown, as it appears. */
     val countdownTick: () -> Unit,
 )

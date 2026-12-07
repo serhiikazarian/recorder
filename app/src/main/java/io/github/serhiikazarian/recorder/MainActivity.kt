@@ -196,6 +196,7 @@ class MainActivity : ComponentActivity() {
             openBackgroundSetup = { showBackgroundSetup = true },
             openMicrophone = { showMicrophone = true },
             checkForUpdates = viewModel::checkForUpdates,
+            shareLog = ::shareLog,
             countdownTick = viewModel::countdownTick,
         )
     }
@@ -373,6 +374,12 @@ class MainActivity : ComponentActivity() {
             }
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
+        startActivity(Intent.createChooser(send, null))
+    }
+
+    /** ⋮ > Error log: what the app has logged ([Log]), as text, to whichever app the user picks. */
+    private fun shareLog() {
+        val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, Log.kept())
         startActivity(Intent.createChooser(send, null))
     }
 

@@ -117,6 +117,7 @@ private val noActions = RecorderActions(
     openBackgroundSetup = {},
     openMicrophone = {},
     checkForUpdates = {},
+    shareLog = {},
     countdownTick = {},
 )
 
@@ -334,6 +335,7 @@ fun MenuMusicOn() {
                     MenuItem(R.string.action_search, R.drawable.ic_search) {}
                     MenuItem(R.string.action_bookmarked_only, R.drawable.ic_bookmark_menu, checked = false) {}
                     MenuItem(R.string.action_updates, R.drawable.ic_update) {}
+                    MenuItem(R.string.action_log, R.drawable.ic_share) {}
                     MenuItem(R.string.action_tips, R.drawable.ic_bulb) {}
                 }
             }

@@ -12,7 +12,6 @@ import android.os.Build
 import android.os.PowerManager
 import android.provider.MediaStore
 import android.provider.Settings
-import android.util.Log
 
 /**
  * Everything the app needs allowed, asked for in one place at the first start: the microphone, the recordings an

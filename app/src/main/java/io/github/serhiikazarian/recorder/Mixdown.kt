@@ -10,7 +10,6 @@ import android.net.Uri
 import android.os.SystemClock
 import android.system.Os
 import android.system.OsConstants
-import android.util.Log
 import java.io.Closeable
 import java.io.File
 import java.io.FileDescriptor

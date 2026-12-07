@@ -1,7 +1,6 @@
 package io.github.serhiikazarian.recorder
 
 import android.content.Context
-import android.util.Log
 import android.util.LruCache
 import java.io.File
 import java.io.IOException
