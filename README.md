@@ -40,7 +40,7 @@ and stay on the phone if the app is uninstalled.
 
 The app lists the recordings in that folder. After a reinstall or on a new phone, it asks once to read
 the folder's audio, so the earlier recordings are listed again; Android then asks once more before
-the app changes one of them (rename, bookmark, trim, delete).
+the app changes or deletes one of them.
 
 ## Build
 

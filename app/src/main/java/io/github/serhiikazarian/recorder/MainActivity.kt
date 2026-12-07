@@ -2,7 +2,9 @@ package io.github.serhiikazarian.recorder
 
 import android.Manifest
 import android.content.ClipData
+import android.content.Context
 import android.content.Intent
+import android.content.IntentSender
 import android.content.pm.PackageManager
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -67,16 +69,14 @@ class MainActivity : ComponentActivity() {
             if (granted) viewModel.refresh()
         }
 
-    /** The change waiting on Android's "allow changing these recordings?" prompt, and its recordings. */
-    private var afterWriteAccess: Pair<List<Recording>, () -> Unit>? = null
+    /** What waits on Android's prompt to change or delete recordings an earlier install made. */
+    private var afterPrompt: (() -> Unit)? = null
 
-    private val writeLauncher =
+    private val promptLauncher =
         registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
-            val (recordings, change) = afterWriteAccess ?: return@registerForActivityResult
-            afterWriteAccess = null
-            if (result.resultCode != RESULT_OK) return@registerForActivityResult
-            Recordings.allow(recordings)
-            change()
+            val then = afterPrompt
+            afterPrompt = null
+            if (result.resultCode == RESULT_OK) then?.invoke()
         }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -186,7 +186,10 @@ class MainActivity : ComponentActivity() {
             trim = { recording, startMs, endMs ->
                 changing(listOf(recording)) { viewModel.trim(recording, startMs, endMs) }
             },
-            delete = { recordings -> changing(recordings) { viewModel.delete(recordings) } },
+            // Android itself deletes those an earlier install made: the app's own delete can leave their files.
+            delete = { recordings ->
+                asking(recordings.filterNot { it.owned }, Recordings::deleteRequest) { viewModel.delete(recordings) }
+            },
             share = ::share,
             openBackgroundSetup = { showBackgroundSetup = true },
             openMicrophone = { showMicrophone = true },
@@ -323,9 +326,21 @@ class MainActivity : ComponentActivity() {
     /** Runs [change] on [recordings], once Android's prompt has allowed it for any an earlier install made. */
     private fun changing(recordings: List<Recording>, change: () -> Unit) {
         val locked = Recordings.locked(recordings)
-        if (locked.isEmpty()) return change()
-        afterWriteAccess = locked to change
-        writeLauncher.launch(IntentSenderRequest.Builder(Recordings.writeRequest(this, locked)).build())
+        asking(locked, Recordings::writeRequest) {
+            Recordings.allow(locked)
+            change()
+        }
+    }
+
+    /** Runs [then] at once when [recordings] is empty, else after the user says yes to Android's [prompt] for them. */
+    private fun asking(
+        recordings: List<Recording>,
+        prompt: (Context, List<Recording>) -> IntentSender,
+        then: () -> Unit,
+    ) {
+        if (recordings.isEmpty()) return then()
+        afterPrompt = then
+        promptLauncher.launch(IntentSenderRequest.Builder(prompt(this, recordings)).build())
     }
 
     private fun share(recordings: List<Recording>) {

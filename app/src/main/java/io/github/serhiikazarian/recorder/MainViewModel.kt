@@ -288,7 +288,8 @@ class MainViewModel(private val app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             // Each file is tried even if an earlier one fails; one message covers them all.
             val failed = withContext(Dispatchers.IO) {
-                recordings.count { !Recordings.delete(app, it.uri) }
+                // One Android's own prompt has deleted already counts as deleted.
+                recordings.count { !Recordings.delete(app, it.uri) && Recordings.exists(app, it.uri) != false }
             }
             if (failed > 0) Recorder.notify(app, R.string.error_delete)
             deletes.end(ids)

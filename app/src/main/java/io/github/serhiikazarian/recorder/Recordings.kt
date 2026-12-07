@@ -227,6 +227,10 @@ object Recordings {
     fun writeRequest(context: Context, recordings: List<Recording>): IntentSender =
         MediaStore.createWriteRequest(context.contentResolver, recordings.map { it.uri }).intentSender
 
+    /** Android's prompt to delete [recordings]: it deletes them itself once the user says yes. */
+    fun deleteRequest(context: Context, recordings: List<Recording>): IntentSender =
+        MediaStore.createDeleteRequest(context.contentResolver, recordings.map { it.uri }).intentSender
+
     /** The user said yes to changing [recordings]. */
     fun allow(recordings: List<Recording>) = recordings.forEach { allowed += it.id }
 
