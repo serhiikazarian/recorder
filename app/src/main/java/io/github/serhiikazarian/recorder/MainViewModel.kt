@@ -418,13 +418,7 @@ class MainViewModel(private val app: Application, private val kept: SavedStateHa
 }
 
 /** A change to recordings, kept as data while it waits on Android's prompt ([MainViewModel.await]). */
-class Change(
-    val what: What,
-    val ids: List<Long>,
-    val name: String = "",
-    val startMs: Long = 0,
-    val endMs: Long = 0,
-) {
+class Change(val what: What, val ids: List<Long>, val name: String = "", val startMs: Long = 0, val endMs: Long = 0) {
     enum class What { BOOKMARK, RENAME, TRIM, DELETE }
 
     fun toBundle() = Bundle().apply {
