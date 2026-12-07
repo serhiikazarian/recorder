@@ -93,6 +93,7 @@
     <string name="busy_trimming">Зачекайте</string>
     <string name="error_copy">Не вдалося скопіювати</string>
     <string name="error_play">Не вдалося відтворити цей запис</string>
+    <string name="error_play_refused">Під час дзвінка відтворення недоступне</string>
     <string name="error_overdub">Не вдалося почати овердаб</string>
     <string name="overdub_interrupted">Запис на паузі: фонова доріжка зупинилася</string>
     <string name="mic_taken">Інший застосунок перехопив мікрофон</string>
@@ -113,6 +114,10 @@
     <string name="background_battery_title">Без обмежень батареї</string>
     <string name="background_battery_text">Коли телефон запитає, виберіть «Дозволити».</string>
     <string name="background_activity_title">Дозволити роботу у фоні</string>
+    <string name="background_samsung">Samsung: Акумулятор > Без обмежень, і приберіть Диктофон зі сплячих застосунків.</string>
+    <string name="background_xiaomi">Xiaomi: Контроль активності > Без обмежень, і увімкніть Автозапуск.</string>
+    <string name="background_huawei">Huawei: Запуск застосунків > Вручну, усі три перемикачі увімкнено.</string>
+    <string name="background_other_maker">Якщо телефон має власну економію батареї, дозвольте Диктофон і там.</string>
     <string name="background_notifications_title">Сповіщення</string>
     <string name="background_notifications_text">Для кнопок «Пауза» і «Стоп», коли ви в інших застосунках.</string>
     <string name="background_pill_title">Оновлення наживо</string>

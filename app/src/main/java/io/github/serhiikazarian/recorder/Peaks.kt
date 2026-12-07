@@ -5,6 +5,7 @@ import android.media.MediaCodec
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.net.Uri
+import android.os.SystemClock
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.ShortBuffer
@@ -21,6 +22,9 @@ private const val FRAME_BUDGET = 1_000
 
 /** How long to wait for the decoder when there is nothing to hand it. */
 internal const val DECODE_WAIT_US = 5_000L
+
+/** How long the decoder may go without taking or giving anything before the file is given up as undecodable. */
+internal const val DECODER_STALL_MS = 10_000L
 
 /**
  * A rough picture of a recording's loudness: [count] equal slices, each given its loudest sample,
@@ -63,7 +67,8 @@ private suspend fun decodeAudioPeaks(context: Context, uri: Uri, count: Int): Fl
 /**
  * Decodes the sound of [uri] into 16-bit samples. [stride] reads the track's format and says how far to step through
  * its frames: 1 decodes every one, 3 every third ([frameStride]). [onSound] hears each piece: its time, its samples and
- * the decoder's format, which says their rate and channels; false stops there. Throws if the file cannot be decoded.
+ * the decoder's format, which says their rate and channels; false stops there. Throws if the file cannot be decoded,
+ * also when the decoder goes [DECODER_STALL_MS] without answering, so a file it stalls on never holds its thread.
  */
 internal inline fun decodeAudio(
     context: Context,
@@ -83,6 +88,7 @@ internal inline fun decodeAudio(
         codec.start()
         val info = MediaCodec.BufferInfo()
         var inputDone = false
+        var answeredAt = SystemClock.elapsedRealtime()
         while (true) {
             // Hands the decoder every frame it has room for, without waiting. Feeding one frame and
             // then waiting for its sound made every frame cost a round trip, seconds in all.
@@ -105,6 +111,8 @@ internal inline fun decodeAudio(
             }
             // Waits only when there was nothing to hand over: the decoder is busy and answers shortly.
             val index = codec.dequeueOutputBuffer(info, if (fed) 0 else DECODE_WAIT_US)
+            if (fed || index >= 0) answeredAt = SystemClock.elapsedRealtime()
+            check(SystemClock.elapsedRealtime() - answeredAt < DECODER_STALL_MS) { "The decoder stalled on $uri" }
             if (index < 0) continue
             val output = codec.getOutputBuffer(index)!!
             val samples = output.order(ByteOrder.nativeOrder()).asShortBuffer()

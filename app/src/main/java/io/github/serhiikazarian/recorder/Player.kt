@@ -49,6 +49,10 @@ class Player(context: Context) {
     /** Where a looped trim preview starts again on reaching [stopAtMs]: the start handle. */
     private var loopFromMs = 0L
     private val handler = Handler(Looper.getMainLooper())
+
+    /** The screen is out of view: a recording left paused is then let go after [IDLE_CLOSE_MS] ([watchIdle]). */
+    private var away = false
+    private val closeIdle = Runnable { if (!playing) close() }
     private val stopCheck = Runnable { scheduleStop() }
 
     /** The step of the dip under a speed change ([PlayRules.dipVolume]). */
@@ -183,6 +187,22 @@ class Player(context: Context) {
         handler.removeCallbacks(stopCheck)
         focus.release()
         session.update(playing = false)
+        watchIdle()
+    }
+
+    /** The screen came into view, or went out of it ([shown]). */
+    fun inView(shown: Boolean) {
+        away = !shown
+        watchIdle()
+    }
+
+    /**
+     * A recording left paused out of view is let go after a while, with its notification and the service it keeps,
+     * rather than staying for days. In view it stays open as long as it is shown.
+     */
+    private fun watchIdle() {
+        handler.removeCallbacks(closeIdle)
+        if (away && !playing && currentId != null) handler.postDelayed(closeIdle, IDLE_CLOSE_MS)
     }
 
     /** Lets go of the recording, played to its end or put away: the row folds, and the speed is normal again. */
@@ -199,7 +219,11 @@ class Player(context: Context) {
     private fun play() {
         val player = media ?: return
         if (!prepared) return
-        if (!focus.take()) return
+        if (!focus.take()) {
+            // A call holds the sound: said, rather than an open card that plays nothing.
+            Recorder.notify(context, R.string.error_play_refused)
+            return
+        }
         try {
             player.start()
         } catch (e: IllegalStateException) {
@@ -209,6 +233,7 @@ class Player(context: Context) {
         playing = true
         applySpeed()
         session.update(playing = true)
+        watchIdle()
     }
 
     /** Only while playing: setting a speed on a paused MediaPlayer starts it. */
@@ -318,6 +343,7 @@ class Player(context: Context) {
         seeking = false
         handler.removeCallbacks(stopCheck)
         handler.removeCallbacks(dipNext)
+        handler.removeCallbacks(closeIdle)
         focus.release()
     }
 }
@@ -329,3 +355,6 @@ class Player(context: Context) {
 private val files = Executors.newSingleThreadExecutor { task -> Thread(task, "player").apply { isDaemon = true } }
 
 private const val TAG = "Player"
+
+/** How long a recording left paused out of view stays open ([Player.inView]). */
+private const val IDLE_CLOSE_MS = 10 * 60 * 1000L

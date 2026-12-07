@@ -95,6 +95,8 @@ object Recordings {
     fun startCopy(context: Context, source: Recording, name: String): Recording? = try {
         val asked = sanitize(name)
         val uri = insertPending(context, asked, source.wav)
+        // A copy cut off by the process dying is removed at the next start, not left hidden for a week.
+        Takes.noteDiscard(context, uri)
         if (source.overdub) markOverdub(context, uri)
         val length = source.durationMs
         // MediaStore's own word on the name and the time, else what was asked for.
@@ -119,6 +121,8 @@ object Recordings {
      */
     fun finishCopy(context: Context, source: Recording, copy: Uri): Boolean = try {
         copyWhole(context, source.uri, copy)
+        // Before it is published: a finished copy is never taken for one cut off.
+        check(Takes.keep(context, copy)) { "Could not note $copy as kept" }
         check(publish(context, copy)) { "MediaStore did not finish $copy" }
         true
     } catch (e: Exception) {

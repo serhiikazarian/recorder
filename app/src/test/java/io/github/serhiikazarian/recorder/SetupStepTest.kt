@@ -31,4 +31,16 @@ class SetupStepTest {
         // No earlier recordings found and no Live updates switch on this phone: nothing to point to.
         assertNull(BackgroundStatus(earlier = false, pill = null).next)
     }
+
+    @Test
+    fun namesTheMakersWhoseOwnBatterySaverTheAppCannotRead() {
+        assertEquals(Maker.SAMSUNG, Maker.of("samsung"))
+        assertEquals(Maker.XIAOMI, Maker.of("Xiaomi"))
+        assertEquals(Maker.XIAOMI, Maker.of("POCO"))
+        assertEquals(Maker.HUAWEI, Maker.of("HONOR"))
+        assertEquals(Maker.OTHER, Maker.of("vivo"))
+        // Serj's OnePlus and stock Android: the guide's own rows cover them.
+        assertNull(Maker.of("OnePlus"))
+        assertNull(Maker.of("Google"))
+    }
 }

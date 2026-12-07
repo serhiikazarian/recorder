@@ -41,6 +41,8 @@ data class BackgroundStatus(
     val backgroundRestricted: Boolean = false,
     /** The user went through the guide and pressed Done. */
     val confirmed: Boolean = true,
+    /** The phone's maker, when its own battery saver needs a word in the guide ([Maker.of]). */
+    val maker: Maker? = null,
 ) {
     /** The first setting, in the guide's order, still off: the one it points to. Null when none is known to be. */
     val next: SetupStep?
@@ -61,6 +63,31 @@ data class BackgroundStatus(
 
 /** The guide's settings, in the order it lists them. */
 enum class SetupStep { MICROPHONE, EARLIER, ACTIVITY, BATTERY, NOTIFICATIONS, PILL }
+
+/**
+ * Phone makers whose own battery saver can end a take while the guide shows all set: the app cannot read their
+ * switches, so the guide says where they are.
+ */
+enum class Maker {
+    SAMSUNG,
+    XIAOMI,
+    HUAWEI,
+
+    /** Any other maker: a general word. */
+    OTHER,
+    ;
+
+    companion object {
+        /** The maker by Android's [manufacturer]; null for stock Android and ColorOS, which the guide covers. */
+        fun of(manufacturer: String): Maker? = when (manufacturer.lowercase()) {
+            "samsung" -> SAMSUNG
+            "xiaomi", "redmi", "poco" -> XIAOMI
+            "huawei", "honor" -> HUAWEI
+            "google", "oneplus", "oppo", "realme" -> null
+            else -> OTHER
+        }
+    }
+}
 
 object BackgroundSetup {
     private const val TAG = "BackgroundSetup"
@@ -93,6 +120,7 @@ object BackgroundSetup {
             backgroundRestricted = context.getSystemService(ActivityManager::class.java)
                 .isBackgroundRestricted,
             confirmed = prefs.getBoolean(KEY_CONFIRMED, false),
+            maker = Maker.of(Build.MANUFACTURER),
         )
     }
 

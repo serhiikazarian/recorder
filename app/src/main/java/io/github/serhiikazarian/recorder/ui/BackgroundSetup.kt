@@ -37,6 +37,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.github.serhiikazarian.recorder.BackgroundStatus
+import io.github.serhiikazarian.recorder.Maker
 import io.github.serhiikazarian.recorder.R
 import io.github.serhiikazarian.recorder.SetupStep
 import kotlinx.coroutines.delay
@@ -161,6 +162,7 @@ private fun SetupRows(status: BackgroundStatus, actions: BackgroundActions) {
     )
     SetupRow(
         title = stringResource(R.string.background_activity_title),
+        text = status.maker?.let { stringResource(makerWords(it)) },
         // ColorOS does not report its own switch, only Android's "restricted" mode.
         done = if (status.backgroundRestricted) false else null,
         onClick = actions.appInfo,
@@ -189,6 +191,14 @@ private fun SetupRows(status: BackgroundStatus, actions: BackgroundActions) {
             hint = status.next == SetupStep.PILL,
         )
     }
+}
+
+/** Where [maker]'s own battery saver keeps its switches. */
+private fun makerWords(maker: Maker) = when (maker) {
+    Maker.SAMSUNG -> R.string.background_samsung
+    Maker.XIAOMI -> R.string.background_xiaomi
+    Maker.HUAWEI -> R.string.background_huawei
+    Maker.OTHER -> R.string.background_other_maker
 }
 
 /**

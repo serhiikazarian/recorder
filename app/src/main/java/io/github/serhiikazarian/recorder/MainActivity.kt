@@ -301,9 +301,15 @@ class MainActivity : ComponentActivity() {
         viewModel.installStarted(Updater.install(this, apk))
     }
 
-    /** The launcher shortcut and the widget (when permission is missing) arrive with ACTION_START. */
+    /**
+     * The launcher shortcut and the widget (when permission is missing) arrive with ACTION_START. Used once: a screen
+     * rebuilt from Recents, which brings the same intent back, does not record again.
+     */
     private fun handleIntent(intent: Intent?) {
-        if (intent?.action == Recorder.ACTION_START && Recorder.state.value is RecState.Idle) record()
+        if (intent?.action != Recorder.ACTION_START) return
+        intent.action = null
+        val fromRecents = intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
+        if (!fromRecents && Recorder.state.value is RecState.Idle) record()
     }
 
     /** Starts recording, asking for what it needs first; with [limitMs], a timed recording. */

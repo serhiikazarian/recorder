@@ -98,6 +98,7 @@ class MainViewModel(private val app: Application, private val kept: SavedStateHa
     /** The screen is in view: the list is read afresh, since changes were not followed while it was not. */
     fun cameIntoView() {
         inView = true
+        player.inView(shown = true)
         // At a fresh start the first read is already under way (see init): a second one beside it would only
         // keep the list waiting.
         if (saved != null) refresh()
@@ -105,6 +106,7 @@ class MainViewModel(private val app: Application, private val kept: SavedStateHa
 
     fun wentOutOfView() {
         inView = false
+        player.inView(shown = false)
     }
 
     /** Puts the list on screen: a bookmark still being written shows as asked, not as the file still has it. */

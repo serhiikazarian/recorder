@@ -151,6 +151,9 @@ object Takes {
         if (!journal(context).set(uri.toString(), Step.DELETE)) Log.w(TAG, "Could not note $uri as discarded")
     }
 
+    /** The file [uri], noted by [noteDiscard], is to stay after all: a copy written whole, about to be published. */
+    fun keep(context: Context, uri: Uri) = journal(context).clear(uri.toString())
+
     /**
      * Every file still owed something from an earlier run. Only meaningful in a fresh process, read
      * before it starts recording. A raw take no entry points to (the journal was lost) is noted here as cut off
