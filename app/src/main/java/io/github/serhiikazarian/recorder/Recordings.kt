@@ -101,7 +101,13 @@ object Recordings {
         val length = source.durationMs
         // MediaStore's own word on the name and the time, else what was asked for.
         val card = savingCard(context, uri, length) ?: Recording(
-            ContentUris.parseId(uri), uri, asked, length, System.currentTimeMillis(), source.wav, source.overdub,
+            id = ContentUris.parseId(uri),
+            uri = uri,
+            name = asked,
+            durationMs = length,
+            addedAtMs = System.currentTimeMillis(),
+            wav = source.wav,
+            overdub = source.overdub,
         )
         card.also(::listSaving)
     } catch (e: RuntimeException) {
