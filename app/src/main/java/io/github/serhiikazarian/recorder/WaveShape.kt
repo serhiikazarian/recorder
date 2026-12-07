@@ -42,8 +42,8 @@ private const val NEAR_BARS = 8
 private const val ECHO_BARS = 120
 
 /**
- * How many of the first levels heard the echo is made of, about 0.7 s: once they have come, the echo never changes
- * again; before that, while the app is still opening, it settles.
+ * How many of the first levels heard the echo is made of, about 0.7 s. There is no echo until they have come, and
+ * after it never changes: built from fewer, it reshuffled with each new level and read as the strip catching up (Serj).
  */
 private const val ECHO_SOURCE = 12
 
@@ -127,14 +127,14 @@ fun waveShape(levels: FloatArray, scale: LevelScale = LevelScale.SPEECH): WaveSh
  * [levels] (oldest first) with the take's past before them filled in, up to [recorded] levels in all. The app opened
  * midway through a take (from the pill, say) heard nothing of what came before, and dots there read as silence. So
  * the first levels heard ([ECHO_SOURCE]) are mirrored back from the oldest one, over and over: the strip runs on as
- * the sound did, and once they have come an echoed bar keeps its level, gliding left with the rest (Serj: "You can
- * create an illusion if necessary").
+ * the sound did, and an echoed bar keeps its level, gliding left with the rest (Serj: "You can create an illusion if
+ * necessary"). Until those levels have come, nothing is echoed.
  */
 fun echoPast(levels: FloatArray, recorded: Long): FloatArray {
     val known = levels.size
     val missing = (minOf(recorded, ECHO_BARS.toLong()) - known).toInt()
-    if (known == 0 || missing <= 0) return levels
-    val source = minOf(known, ECHO_SOURCE)
+    if (known < ECHO_SOURCE || missing <= 0) return levels
+    val source = ECHO_SOURCE
     return FloatArray(missing + known) { i ->
         if (i >= missing) return@FloatArray levels[i - missing]
         // How far back from the oldest level heard, 0 the nearest; there and back through the source.

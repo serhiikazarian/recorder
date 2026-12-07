@@ -33,6 +33,7 @@ import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
 
 /** How often the recording service adds a new level (RecordingService.LEVEL_INTERVAL_MS). */
 private const val LEVEL_STEP_MS = 60
@@ -64,6 +65,9 @@ private const val DOT_ALPHA = 0.35f
 /** How many colours a hot bar's gradient is built from, tip to tip; odd, so one sits at the heart. */
 private const val WARM_STOPS = 9
 
+/** How long the echoed past takes to fade in over its dots, the once it comes (Serj: calm, not jerky). */
+private const val ECHO_FADE_MS = 900
+
 /**
  * Input level over the last few seconds, newest a little in from the right edge: each new level brightens in there
  * and glides one bar to the left over the 60 ms until the next, so the past runs off to the left
@@ -75,7 +79,7 @@ private const val WARM_STOPS = 9
  * Only loud sound that holds is coloured: a yellow bar, then orange tips over a yellow heart, then red.
  *
  * Opened midway through a take, the part of the past it never heard ([recordedMs] of sound in all) is echoed from what
- * it has heard ([echoPast]), so it never reads as silence.
+ * it has heard ([echoPast]), so it never reads as silence: dots at first, then the echo fades in over them, once.
  *
  * [levels] is only read while drawing and inside the effect below, never during composition,
  * so new levels redraw this strip without recomposing the screen.
@@ -92,10 +96,15 @@ fun Waveform(
     val glide = remember { Animatable(0f) }
     val recorded by rememberUpdatedState(recordedMs)
 
-    fun shaped(current: FloatArray) = waveShape(echoPast(current, recorded() / LEVEL_STEP_MS), scale)
+    fun shaped(current: FloatArray): Strip {
+        val past = echoPast(current, recorded() / LEVEL_STEP_MS)
+        return Strip(waveShape(past, scale), echoed = past.size - current.size)
+    }
 
     // Shaped at once, so the first frame already shows the strip; read unobserved, to keep composition out of it.
-    var shape by remember { mutableStateOf(Snapshot.withoutReadObservation { shaped(levels()) }) }
+    var strip by remember { mutableStateOf(Snapshot.withoutReadObservation { shaped(levels()) }) }
+    // 1 = the echoed past fully drawn. An echo there from the first frame is simply there.
+    val echoIn = remember { Animatable(1f) }
     // How many levels have arrived while in view: the newest bar's count, so each bar keeps its own ripple.
     var newest by remember { mutableLongStateOf(0L) }
     val still = reduceMotion()
@@ -104,7 +113,7 @@ fun Waveform(
         snapshotFlow { levels() }.collectLatest { current ->
             val isNewSample = previous != null && previous !== current && current.isNotEmpty()
             previous = current
-            shape = shaped(current)
+            strip = shaped(current)
             if (isNewSample) newest++
             if (!isNewSample || still) {
                 glide.snapTo(0f)
@@ -115,14 +124,25 @@ fun Waveform(
         }
     }
 
-    Canvas(modifier.clipToBounds()) { drawBars(shape, newest, glide.value, color) }
+    LaunchedEffect(still) {
+        if (still || strip.echoed > 0) return@LaunchedEffect
+        echoIn.snapTo(0f)
+        snapshotFlow { strip.echoed > 0 }.first { it }
+        echoIn.animateTo(1f, tween(ECHO_FADE_MS, easing = EaseOutSoft))
+    }
+
+    Canvas(modifier.clipToBounds()) { drawBars(strip, newest, glide.value, echoIn.value, color) }
 }
+
+/** The strip's shape, its first [echoed] bars the echoed past ([echoPast]). */
+private class Strip(val shape: WaveShape, val echoed: Int)
 
 /**
  * The strip's bars and dots, [newest] the count of the newest level; [glide] is 1 while they still sit one bar right
- * of where they are heading.
+ * of where they are heading; [echoIn] how far the echoed bars have faded in over their dots.
  */
-private fun DrawScope.drawBars(shape: WaveShape, newest: Long, glide: Float, color: Color) {
+private fun DrawScope.drawBars(strip: Strip, newest: Long, glide: Float, echoIn: Float, color: Color) {
+    val shape = strip.shape
     val bar = BarWidth.toPx()
     val step = bar + BarGap.toPx()
     val left = EndInset.toPx()
@@ -145,6 +165,11 @@ private fun DrawScope.drawBars(shape: WaveShape, newest: Long, glide: Float, col
         val grown = smoothstep((toEnd / step + 1) / END_BARS)
         val half = max(0.001f, height * (size.height - bar)) / 2
         val out = (1f - 2f * toEnd / span).coerceIn(0f, 1f)
+        val shown = (1f - EDGE_DIM * out * out) * grown
+        val fade = if (known && index < strip.echoed) echoIn else 1f
+        if (fade < 1f) {
+            drawLine(color, Offset(x, midY), Offset(x, midY), bar, StrokeCap.Round, shown * DOT_ALPHA * (1f - fade))
+        }
         // The colour runs over the round ends too, so the tips carry the hottest one.
         drawLine(
             brush = paint(color, heat, midY - half - bar / 2, midY + half + bar / 2),
@@ -152,7 +177,7 @@ private fun DrawScope.drawBars(shape: WaveShape, newest: Long, glide: Float, col
             end = Offset(x, midY + half),
             strokeWidth = bar,
             cap = StrokeCap.Round,
-            alpha = (1f - EDGE_DIM * out * out) * grown * if (known) 1f else DOT_ALPHA,
+            alpha = shown * fade * if (known) 1f else DOT_ALPHA,
         )
     }
 }
