@@ -34,8 +34,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.github.serhiikazarian.recorder.BackgroundStatus
@@ -67,14 +65,13 @@ class BackgroundActions(
 )
 
 /**
- * The card at the top of the library while something is still to be allowed: only its icon, the whole card pulsing
- * ([hintPulse]) to be tapped. TalkBack reads it as "Finish setup".
+ * The card at the top of the library while something is still to be allowed: its icon and one word, the whole card
+ * pulsing ([hintPulse]) to be tapped.
  */
 @Composable
 internal fun BackgroundBanner(onClick: () -> Unit, modifier: Modifier = Modifier) {
     val pulse = hintPulse(on = true)
-    val label = stringResource(R.string.background_banner_title)
-    Box(
+    Row(
         modifier
             .padding(horizontal = 16.dp)
             .graphicsLayer {
@@ -83,9 +80,9 @@ internal fun BackgroundBanner(onClick: () -> Unit, modifier: Modifier = Modifier
             }
             .clip(RoundedCornerShape(28.dp))
             .background(MaterialTheme.colorScheme.surfaceContainer)
-            .clickable(onClickLabel = label, onClick = onClick)
-            .semantics { contentDescription = label }
-            .padding(14.dp),
+            .clickable(onClick = onClick)
+            .padding(start = 14.dp, top = 14.dp, bottom = 14.dp, end = 24.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
             Modifier
@@ -104,6 +101,13 @@ internal fun BackgroundBanner(onClick: () -> Unit, modifier: Modifier = Modifier
                 modifier = Modifier.size(26.dp),
             )
         }
+        Spacer(Modifier.width(14.dp))
+        Text(
+            text = stringResource(R.string.background_banner_title),
+            color = MaterialTheme.colorScheme.onSurface,
+            style = NameType,
+            maxLines = 1,
+        )
     }
 }
 
