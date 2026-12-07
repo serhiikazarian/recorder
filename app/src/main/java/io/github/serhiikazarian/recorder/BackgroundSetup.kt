@@ -41,16 +41,25 @@ data class BackgroundStatus(
     /** The user went through the guide and pressed Done. */
     val confirmed: Boolean = true,
 ) {
-    val allSet: Boolean
-        get() = microphone &&
-            earlier != false &&
-            notifications &&
-            pill != false &&
-            unrestrictedBattery &&
-            !backgroundRestricted
+    /** The first setting, in the guide's order, still off: the one it points to. Null when none is known to be. */
+    val next: SetupStep?
+        get() = when {
+            !microphone -> SetupStep.MICROPHONE
+            earlier == false -> SetupStep.EARLIER
+            backgroundRestricted -> SetupStep.ACTIVITY
+            !unrestrictedBattery -> SetupStep.BATTERY
+            !notifications -> SetupStep.NOTIFICATIONS
+            pill == false -> SetupStep.PILL
+            else -> null
+        }
+
+    val allSet: Boolean get() = next == null
 
     val needsAttention: Boolean get() = !allSet || !confirmed
 }
+
+/** The guide's settings, in the order it lists them. */
+enum class SetupStep { MICROPHONE, EARLIER, ACTIVITY, BATTERY, NOTIFICATIONS, PILL }
 
 object BackgroundSetup {
     private const val TAG = "BackgroundSetup"
