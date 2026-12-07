@@ -264,7 +264,7 @@ jobs:
           retention-days: 1
 
   publish:
-    needs: [version, check, apk]
+    needs: [version, check, apk, phone]
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 5
