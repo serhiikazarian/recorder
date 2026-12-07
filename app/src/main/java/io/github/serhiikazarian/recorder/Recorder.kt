@@ -143,6 +143,7 @@ object Recorder {
             return
         }
         val app = context.applicationContext
+        Log.w("Recorder", "Told while out of view: ${app.resources.getResourceEntryName(message)}")
         val show = Runnable { Toast.makeText(app, message, Toast.LENGTH_LONG).show() }
         // A toast needs a thread with a message loop; the main one always has it.
         if (Looper.myLooper() == Looper.getMainLooper()) show.run() else mainHandler.post(show)
