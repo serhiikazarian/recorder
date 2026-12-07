@@ -189,6 +189,8 @@ class RecordingService : Service() {
             // On the clean path the start is silent: a buzz would be heard at the top of the take.
             if (!clean) vibrate()
             startTake(wav, uri, music)
+            // Its file is written while it records, so Stop has little left to write; a mix is made only on Stop.
+            if (mix == null) SaveAhead.start(this, uri)
             silenced = false
             pausedForCall = false
             watched = (recorder ?: wav?.monitor)?.also { it.registerAudioRecordingCallback(mainExecutor, silenceWatch) }
@@ -726,7 +728,8 @@ class RecordingService : Service() {
 
     /**
      * Stops and saves before the disk fills up, rather than losing the file to a write error: while there is
-     * still room to write the file out from its raw take, which needs as much again as the take has grown to.
+     * still room to write the file out from its raw take, which needs as much again as the take has grown to, less what
+     * is in the file already ([SaveAhead]).
      */
     private suspend fun watchStorage() {
         while (true) {
@@ -737,7 +740,8 @@ class RecordingService : Service() {
             } catch (e: RuntimeException) {
                 Long.MAX_VALUE
             }
-            val taken = Takes.rawFile(this, active.uri).length() + Takes.wavFile(this, active.uri).length()
+            val taken = Takes.rawFile(this, active.uri).length() + Takes.wavFile(this, active.uri).length() -
+                SaveAhead.written(active.uri)
             if (free < MIN_FREE_BYTES + taken) {
                 Recorder.notify(this, R.string.error_storage)
                 finish(keep = true)

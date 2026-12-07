@@ -11,7 +11,7 @@ import java.io.InputStream
  */
 
 /** A frame's header without a checksum; with one, two more bytes follow. */
-private const val HEADER_BYTES = 7
+internal const val ADTS_HEADER_BYTES = 7
 
 /** The checksum some encoders add after the header; skipped. */
 private const val CHECKSUM_BYTES = 2
@@ -50,16 +50,16 @@ data class AdtsFormat(
 /** One header: the frame's [format], how many bytes of sound follow it, and how many bytes come between. */
 internal class AdtsHeader(val format: AdtsFormat, val soundBytes: Int, val checksumBytes: Int)
 
-/** Reads the [HEADER_BYTES] in [bytes] as a header; null when they are not one. */
+/** Reads the [ADTS_HEADER_BYTES] in [bytes] as a header; null when they are not one. */
 internal fun adtsHeader(bytes: ByteArray): AdtsHeader? {
-    val b = IntArray(HEADER_BYTES) { bytes[it].toInt() and 0xFF }
+    val b = IntArray(ADTS_HEADER_BYTES) { bytes[it].toInt() and 0xFF }
     // Twelve set bits mark a frame's start; the layer bits after them are always zero.
     if (b[0] != 0xFF || b[1] and 0xF6 != 0xF0) return null
     val checksum = if (b[1] and 1 == 0) CHECKSUM_BYTES else 0
     val rateIndex = (b[2] shr 2) and 0x0F
     val channels = ((b[2] and 1) shl 2) or (b[3] shr 6)
     val frameBytes = ((b[3] and 3) shl 11) or (b[4] shl 3) or (b[5] shr 5)
-    val soundBytes = frameBytes - HEADER_BYTES - checksum
+    val soundBytes = frameBytes - ADTS_HEADER_BYTES - checksum
     if (rateIndex >= RATES.size || channels == 0 || soundBytes <= 0) return null
     return AdtsHeader(AdtsFormat(profile = b[2] shr 6, rateIndex, channels), soundBytes, checksum)
 }
@@ -75,12 +75,12 @@ internal fun readAdts(
     buffer: ByteArray,
     onFrame: (format: AdtsFormat, bytes: Int) -> Unit,
 ): Pair<AdtsFormat, Long>? {
-    val head = ByteArray(HEADER_BYTES)
+    val head = ByteArray(ADTS_HEADER_BYTES)
     var format: AdtsFormat? = null
     var frames = 0L
     try {
         while (true) {
-            input.readFully(head, HEADER_BYTES)
+            input.readFully(head, ADTS_HEADER_BYTES)
             val header = adtsHeader(head) ?: break
             if (format != null && header.format != format) break
             input.readFully(buffer, header.checksumBytes)
@@ -97,9 +97,9 @@ internal fun readAdts(
 
 /** Whether a raw take holds at least one whole frame of sound. */
 internal fun hasAdtsFrame(input: InputStream): Boolean {
-    val head = ByteArray(HEADER_BYTES)
+    val head = ByteArray(ADTS_HEADER_BYTES)
     return try {
-        input.readFully(head, HEADER_BYTES)
+        input.readFully(head, ADTS_HEADER_BYTES)
         val header = adtsHeader(head) ?: return false
         input.readFully(ByteArray(ADTS_MAX_FRAME), header.checksumBytes + header.soundBytes)
         true

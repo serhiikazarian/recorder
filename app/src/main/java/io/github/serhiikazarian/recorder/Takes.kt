@@ -135,6 +135,7 @@ object Takes {
         noteDiscard(context, uri)
         val app = context.applicationContext
         appScope.launch {
+            SaveAhead.drop(uri)
             if (settle(Step.DELETE, fileOps(app, uri, Step.DELETE))) journal.clear(uri.toString())
         }
     }
@@ -197,6 +198,8 @@ object Takes {
             return try {
                 when {
                     mix != null -> writeFromMix(context, uri, wav, mix, target, stopped)
+                    // Most of it was written while it recorded; should that not work out, it is written whole.
+                    target == uri && SaveAhead.finish(uri, stopped, ::checkLength) -> Unit
                     wav.exists() -> writeFromWav(context, wav, target, stopped)
                     else -> writeFromRaw(context, raw, target, stopped)
                 }
@@ -363,10 +366,10 @@ object Takes {
     /** Reads every whole frame of the raw take [raw] into [buffer], handing each to [onFrame] ([readAdts]). */
     private fun readFrames(raw: File, buffer: ByteArray, onFrame: (AdtsFormat, Int) -> Unit = { _, _ -> }) =
         raw.inputStream().buffered(Recordings.RAW_READ_BYTES).use { readAdts(it, buffer, onFrame) }
-
-    /** What an .m4a's writer needs to know about a raw take's sound. */
-    private fun AdtsFormat.mediaFormat(): MediaFormat =
-        MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, sampleRate, channels).apply {
-            setByteBuffer("csd-0", ByteBuffer.wrap(config()))
-        }
 }
+
+/** What an .m4a's writer needs to know about a raw take's sound. */
+internal fun AdtsFormat.mediaFormat(): MediaFormat =
+    MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, sampleRate, channels).apply {
+        setByteBuffer("csd-0", ByteBuffer.wrap(config()))
+    }

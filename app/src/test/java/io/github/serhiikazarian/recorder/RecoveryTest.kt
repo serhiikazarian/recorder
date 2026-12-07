@@ -69,6 +69,21 @@ class RecoveryTest {
     }
 
     @Test
+    fun writingAheadNeverWritesWhatStopLeavesOut() {
+        // AAC frames and WAV frames: whenever Stop comes later, it keeps at least what was written ahead.
+        for ((perSecond, step) in listOf(48_000.0 / 1_024 to 1L, 48_000.0 to 997L)) {
+            for (now in 0L..(perSecond * 3).toLong() step step) {
+                for (later in now..now + (perSecond * 3).toLong() step step) {
+                    assertTrue("$now then $later", aheadOfStop(now, perSecond) <= keptOnStop(later, perSecond))
+                }
+            }
+        }
+        // All but the cut is written ahead: of a minute of AAC frames, 9 wait for Stop.
+        assertEquals(2_812L - 9, aheadOfStop(2_812, 48_000.0 / 1_024))
+        assertEquals(0L, aheadOfStop(5, 48_000.0 / 1_024))
+    }
+
+    @Test
     fun aNewRecordingNeverPushesOutAnUnfinishedOne() {
         val disk = Disk()
         assertTrue(disk.journal.set("a", Step.PUBLISH))

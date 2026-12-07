@@ -149,9 +149,18 @@ private fun settleWithoutRaw(step: Step, file: FileOps): Boolean = when (file.lo
  * [STOP_CUT_MS], unless that would leave no more than it cuts.
  */
 internal fun keptOnStop(frames: Long, perSecond: Double): Long {
-    val cut = (STOP_CUT_MS * perSecond / 1000).roundToLong()
+    val cut = stopCut(perSecond)
     return if (frames > 2 * cut) frames - cut else frames
 }
+
+/**
+ * Of a take still recording, [frames] long so far at [perSecond] frames a second, how many may be written into its
+ * file ahead of Stop ([SaveAhead]): never one that [keptOnStop] could leave out, however long the take goes on.
+ */
+internal fun aheadOfStop(frames: Long, perSecond: Double): Long = (frames - stopCut(perSecond)).coerceAtLeast(0)
+
+/** How many frames [STOP_CUT_MS] is, at [perSecond] frames a second. */
+private fun stopCut(perSecond: Double): Long = (STOP_CUT_MS * perSecond / 1000).roundToLong()
 
 /** Deletes, then believes it only if the file is confirmed gone. */
 internal fun deleteConfirmed(file: FileOps): Boolean = file.delete() || file.exists() == false
