@@ -123,10 +123,42 @@ jobs:
             ~/.gradle/wrapper
           key: gradle-${{ github.sha }}
 
+  # Whether this push touches recording, saving or the build: only then is the slow phone check worth its six
+  # minutes (Serj: checks within 2-3 minutes unless essential). A run started by hand always has it.
+  recording:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      changed: ${{ steps.diff.outputs.changed }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Did recording change?
+        id: diff
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          paths='^(app/src/main/java/io/github/serhiikazarian/recorder/(RecordingService|Recorder|RecorderApp|Takes|Recovery|WavTake|AudioInput|TakeWays|SaveAhead|Adts|Wav|CallPause|TimedRecording|AudioFocus|MainActivity|Recordings|Log)\.kt|app/src/main/AndroidManifest\.xml|app/proguard-rules\.pro|build\.gradle\.kts|settings\.gradle\.kts|gradle/|tools/smoke\.sh|\.github/workflows/)'
+          if [ -z "$BEFORE" ] || ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            changed=true
+          elif git diff --name-only "$BEFORE" HEAD | grep -qE "$paths"; then
+            changed=true
+          # The app's build file, for more than a new version number.
+          elif git diff -U0 "$BEFORE" HEAD -- app/build.gradle.kts | grep -E '^[-+] ' | grep -qvE 'version(Code|Name) ='; then
+            changed=true
+          else
+            changed=false
+          fi
+          echo "changed=$changed" | tee -a "$GITHUB_OUTPUT"
+
   # The phone side, which the checks above never run: on an emulator with Android 12 and 16, the minified release
   # build records, stops and lists its take, and brings back a take cut off by the app being killed
-  # (tools/smoke.sh). Beside the other checks; a release waits for it too.
+  # (tools/smoke.sh). Beside the other checks, when recording changed; a release waits for it then.
   phone:
+    needs: recording
+    if: needs.recording.outputs.changed == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
@@ -271,9 +303,12 @@ jobs:
             Recorder-${{ env.VERSION }}-play.aab
           retention-days: 1
 
+  # Waits for the phone check only when it ran.
   publish:
     needs: [version, check, apk, phone]
-    if: github.ref == 'refs/heads/main'
+    if: >-
+      !cancelled() && github.ref == 'refs/heads/main' && needs.check.result == 'success'
+      && needs.apk.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.phone.result)
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
