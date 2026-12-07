@@ -161,7 +161,7 @@ class RecordingService : Service() {
             wavTake = wav
             val mix = when {
                 wav == null || !mixed -> null
-                overdub != null -> MixNote(overdub.uri.toString(), overdub.loop, wavFile)
+                overdub != null -> MixNote(overdub.uri.toString(), loop = overdub.loop, wav = wavFile)
                 else -> MixNote.music(wavFile)
             }
             val clean = music || mix != null

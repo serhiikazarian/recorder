@@ -189,6 +189,7 @@ object Takes {
                 val endedAt = (if (wav.exists()) wav else raw).lastModified()
                 target = try {
                     Recordings.insertPending(context, Recordings.takeName(endedAt), mix?.wav ?: wav.exists())
+                        .also { Recordings.carryOverdub(context, uri, it) }
                 } catch (e: RuntimeException) {
                     return false
                 }

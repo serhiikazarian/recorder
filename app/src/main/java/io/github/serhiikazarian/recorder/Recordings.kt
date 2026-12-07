@@ -347,6 +347,11 @@ object Recordings {
         prefs(context).edit().putStringSet(KEY_OVERDUBS, overdubs(context) + id).apply()
     }
 
+    /** Notes [to], a new file for the take begun as [from], as an overdub when [from] was one. */
+    fun carryOverdub(context: Context, from: Uri, to: Uri) {
+        if (ContentUris.parseId(from).toString() in overdubs(context)) markOverdub(context, to)
+    }
+
     /** The ids of every recording noted by [markOverdub]. */
     private fun overdubs(context: Context): Set<String> = prefs(context).getStringSet(KEY_OVERDUBS, null).orEmpty()
 

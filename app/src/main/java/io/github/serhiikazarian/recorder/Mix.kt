@@ -291,7 +291,7 @@ internal data class MixNote(
 
     companion object {
         /** A Music mode take's note, into a [wav] or an .m4a: no backing ([alone]). */
-        fun music(wav: Boolean) = MixNote("", loop = false, wav)
+        fun music(wav: Boolean) = MixNote("", loop = false, wav = wav)
 
         fun anchorLine(anchor: Anchor) = "${anchor.from} ${anchor.frame} ${anchor.backingUs}\n"
 

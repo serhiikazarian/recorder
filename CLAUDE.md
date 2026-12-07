@@ -37,6 +37,7 @@ Plain voice recorder for Android (OnePlus 15, ColorOS 17). Kotlin + Compose, mod
 
 ## Rules that bite (each one broke before)
 - **Never lose a recording.** Raw take first (`Takes`), file built from it after Stop or next start (`Recovery.settle`); journal entry before every risky step; raw take deleted last. Trim: spare + `TrimNote` first, recording locked (`usable()`). `IS_PENDING` only on new files.
+- **Flags by name.** Yes/no values side by side (`Recording`'s bookmarked/wav/overdub, `MixNote`'s loop/wav) always passed by name: swapped, they compile (3.07).
 - **Threads.** Record start/stop on main; every other wait off it, masked by motion.
 - **Hidden app:** nothing loops; outside the app nothing animates.
 - **Seek thumb** on its own clock (`SeekGlide`), never the raw position.
