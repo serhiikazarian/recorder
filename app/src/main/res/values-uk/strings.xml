@@ -78,6 +78,7 @@
     <string name="error_in_call">Під час дзвінка Android не дає записувати</string>
     <string name="error_no_mic">Потрібен доступ до мікрофона. Натисніть кнопку запису ще раз, щоби дозволити.</string>
     <string name="error_storage">Запис зупинено: пам’ять майже заповнена</string>
+    <string name="error_no_room">Пам’ять майже заповнена, запис не почато</string>
     <string name="error_interrupted">Запис несподівано зупинився. Записане збережено.</string>
     <string name="error_lost">Запис несподівано зупинився, і його не вдалося зберегти</string>
     <string name="state_saving">Зберігаю запис…</string>
@@ -141,8 +142,9 @@
     <string name="mic_wired">Дротовий мікрофон</string>
     <string name="mic_usb">USB-мікрофон</string>
     <string name="music_mode">Музичний режим</string>
-    <string name="mic_none">Під’єднайте дротовий або USB-мікрофон.</string>
+    <string name="mic_none">Під’єднайте дротовий або USB-мікрофон. Bluetooth не використовується.</string>
     <string name="mic_unplugged">Зовнішній мікрофон не під’єднано, запис триває на звичайний</string>
+    <string name="mic_switched">Зовнішній мікрофон від’єднано, запис триває на звичайний</string>
     <string name="mic_no_wav">Цей телефон не може записувати WAV.</string>
     <string name="mic_next_recording">Зміни подіють з нового запису</string>
     <string name="action_speed">Швидкість %1$s</string>
@@ -157,4 +159,5 @@
     <string name="timer_start">Записати</string>
     <string name="recording_stops_at">Зупиниться через %1$s</string>
     <string name="stopped_at_cap">Запис сягнув 5 годин і був збережений</string>
+    <string name="stopped_paused">Запис стояв на паузі 12 годин і був збережений</string>
 </resources>

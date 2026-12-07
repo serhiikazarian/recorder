@@ -75,6 +75,7 @@
     <string name="error_in_call">Android doesn’t let apps record during a call</string>
     <string name="error_no_mic">Microphone access needed. Tap the record button again to allow it.</string>
     <string name="error_storage">Recording stopped: storage is almost full</string>
+    <string name="error_no_room">Storage is almost full, so recording didn’t start</string>
     <string name="error_interrupted">Recording stopped unexpectedly. What was captured has been saved.</string>
     <string name="error_lost">Recording stopped unexpectedly and couldn’t be saved</string>
     <string name="state_saving">Saving the recording…</string>
@@ -138,8 +139,9 @@
     <string name="mic_wired">Wired microphone</string>
     <string name="mic_usb">USB microphone</string>
     <string name="music_mode">Music mode</string>
-    <string name="mic_none">Plug in a wired or USB microphone.</string>
+    <string name="mic_none">Plug in a wired or USB microphone. Bluetooth ones aren’t used.</string>
     <string name="mic_unplugged">External microphone not plugged in, recording with the usual one</string>
+    <string name="mic_switched">External microphone unplugged, recording goes on with the usual one</string>
     <string name="mic_no_wav">This phone can’t record WAV.</string>
     <string name="mic_next_recording">Changes apply from the next recording</string>
     <string name="action_speed">Speed %1$s</string>
@@ -154,4 +156,5 @@
     <string name="timer_start">Record</string>
     <string name="recording_stops_at">Stops after %1$s</string>
     <string name="stopped_at_cap">Recording reached 5 hours and was saved</string>
+    <string name="stopped_paused">Recording was paused for 12 hours and was saved</string>
 </resources>

@@ -55,9 +55,9 @@ class WavTake private constructor(private val record: AudioRecord, private val c
     /**
      * Starts writing into [file], from this moment: the microphone already listens ([open]), and what it heard while
      * the file was being made is let go, so an overdub's backing stays in step. [onError], on the main thread, hears
-     * that the microphone or the storage failed.
+     * that the microphone or the storage failed; [onRerouted], that the take goes on from the phone's own microphone.
      */
-    fun start(file: File, onError: () -> Unit) {
+    fun start(file: File, onError: () -> Unit, onRerouted: () -> Unit) {
         val out = FileOutputStream(file)
         try {
             out.write(wavHeader(rate, channels, 0))
@@ -74,12 +74,15 @@ class WavTake private constructor(private val record: AudioRecord, private val c
             runStart -= read / (channels * 2)
         }
         running = true
-        pump = thread(name = "wav-take") { pump(out, onError) }
+        pump = thread(name = "wav-take") { pump(out, onError, onRerouted) }
     }
 
     fun pause() {
-        paused = true
-        record.stop()
+        // Under the lock, so the pump's switch to the phone's microphone never starts it again behind a pause.
+        lock.withLock {
+            paused = true
+            record.stop()
+        }
     }
 
     fun resume() {
@@ -129,10 +132,14 @@ class WavTake private constructor(private val record: AudioRecord, private val c
         record.release()
     }
 
-    /** Reads the microphone and writes what it hears, unbuffered, so a kill loses at most one chunk. */
-    private fun pump(out: FileOutputStream, onError: () -> Unit) {
+    /**
+     * Reads the microphone and writes what it hears, unbuffered, so a kill loses at most one chunk. The first time the
+     * microphone fails (an external one pulled out), the take goes on from the phone's own.
+     */
+    private fun pump(out: FileOutputStream, onError: () -> Unit, onRerouted: () -> Unit) {
         Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO)
         val buffer = ByteArray(rate * CHUNK_MS / 1000 * channels * 2)
+        var rerouted = false
         try {
             out.use {
                 while (running) {
@@ -146,7 +153,10 @@ class WavTake private constructor(private val record: AudioRecord, private val c
                         written += read / (channels * 2)
                         peak.accumulateAndGet(peakOf(buffer, read)) { a, b -> maxOf(a, b) }
                     } else if (read < 0 && running && !paused) {
-                        error("The microphone failed: $read")
+                        if (rerouted || !toPhone()) error("The microphone failed: $read")
+                        Log.w(TAG, "The microphone failed ($read): going on with the phone's own")
+                        rerouted = true
+                        Handler(Looper.getMainLooper()).post(onRerouted)
                     }
                 }
             }
@@ -154,6 +164,21 @@ class WavTake private constructor(private val record: AudioRecord, private val c
             Log.e(TAG, "WAV take stopped", e)
             if (running) Handler(Looper.getMainLooper()).post { onError() }
         }
+    }
+
+    /** Lets go of the chosen microphone and starts the phone's own; false when it will not. Pump thread. */
+    private fun toPhone(): Boolean = try {
+        lock.withLock {
+            record.setPreferredDevice(null)
+            record.stop()
+            if (!paused) record.startRecording()
+            // A new run of the microphone, counted from here, as after a pause ([heard]).
+            runStart = written
+            paused || record.recordingState == AudioRecord.RECORDSTATE_RECORDING
+        }
+    } catch (e: Exception) {
+        Log.w(TAG, "The phone's own microphone would not start", e)
+        false
     }
 
     companion object {

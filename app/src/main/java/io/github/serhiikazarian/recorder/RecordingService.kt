@@ -109,11 +109,14 @@ class RecordingService : Service() {
     /** A call, by phone or over the internet, takes the microphone: the take pauses (see [pauseForCall]). */
     private val callWatch = AudioManager.OnModeChangedListener { mode -> pauseForCall(mode) }
 
-    /** The take was paused by a call ([pauseForCall]) and not resumed since: its end is told. */
-    private var pausedForCall = false
+    /** The call rules of the take ([pauseForCall]). */
+    private val calls = CallPause()
 
-    /** The wait before a take paused by a call resumes by itself ([callEnded]); Pause or Stop meanwhile keeps it. */
+    /** The timer of the wait before a take paused by a call resumes by itself ([callEnded]). */
     private var resuming: Job? = null
+
+    /** When the take was last paused, on the [SystemClock.elapsedRealtime] clock ([watchLimit]). */
+    private var pausedAt = 0L
 
     /** Whether Android has given the microphone to another app and this take hears silence (see [silenceWatch]). */
     private var silenced = false
@@ -142,7 +145,7 @@ class RecordingService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         lastStartId = startId
         when (intent?.action) {
-            Recorder.ACTION_START -> start(intent.overdub(), intent.limitMs())
+            Recorder.ACTION_START -> startTimed(intent)
             Recorder.ACTION_STOP -> finish(keep = true)
             Recorder.ACTION_DISCARD -> finish(keep = false)
             Recorder.ACTION_PAUSE -> pause()
@@ -202,7 +205,7 @@ class RecordingService : Service() {
             // Its file is written while it records, so Stop has little left to write; an overdub's mix only on Stop.
             SaveAhead.start(this, uri)
             silenced = false
-            pausedForCall = false
+            calls.resumed()
             watched = (recorder ?: wav?.monitor)?.also { it.registerAudioRecordingCallback(mainExecutor, silenceWatch) }
             check(backing?.play() != false) { "Android would not give the backing track the sound" }
             anchorBacking(uri)
@@ -227,7 +230,18 @@ class RecordingService : Service() {
         watch()
     }
 
-    /** Puts the service in the foreground for the microphone; false, with the user told, when it may not. */
+    /** [start], timed: its file work is on the main thread on purpose, and a slow one shows in the error log. */
+    private fun startTimed(intent: Intent) {
+        val began = SystemClock.elapsedRealtime()
+        start(intent.overdub(), intent.limitMs())
+        val took = SystemClock.elapsedRealtime() - began
+        if (took > SLOW_START_MS) Log.w(TAG, "Record took $took ms")
+    }
+
+    /**
+     * Puts the service in the foreground for the microphone; false, with the user told, when it may not, or when a
+     * take could not be saved for want of room.
+     */
     private fun goForeground(): Boolean {
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             // Microphone access was taken away after the widget was drawn. The widget's
@@ -242,6 +256,12 @@ class RecordingService : Service() {
             // being saved keeps the service in the foreground, and its notification.
             if (saving == 0) settleForeground()
             Recorder.notify(this, R.string.error_in_call)
+            return false
+        }
+        if (freeBytes() < MIN_FREE_BYTES) {
+            // The take would stop at the first storage check ([watchStorage]): said before it begins.
+            if (saving == 0) settleForeground()
+            Recorder.notify(this, R.string.error_no_room)
             return false
         }
         try {
@@ -316,7 +336,11 @@ class RecordingService : Service() {
     private fun startTake(wav: WavTake?, uri: Uri, music: Boolean) {
         if (wav == null) return startRecorder(uri, music)
         // An error that arrives late never stops a take of its own.
-        wav.start(Takes.wavFile(this, uri)) { if (wavTake === wav) stopUnexpectedly() }
+        wav.start(
+            Takes.wavFile(this, uri),
+            onError = { if (wavTake === wav) stopUnexpectedly() },
+            onRerouted = { if (wavTake === wav) Recorder.notify(this, R.string.mic_switched) },
+        )
     }
 
     /**
@@ -388,7 +412,10 @@ class RecordingService : Service() {
     private fun pause() {
         val active = state.value as? RecState.Active ?: return
         // Pause during the wait after a call: the take stays paused.
-        if (cancelResume()) return publish()
+        if (calls.pausePressed()) {
+            stopWaiting()
+            return publish()
+        }
         if (active.paused) return
         try {
             recorder?.pause()
@@ -400,6 +427,7 @@ class RecordingService : Service() {
         }
         backing?.pause()
         anchoring?.cancel()
+        pausedAt = SystemClock.elapsedRealtime()
         mutableState.value = active.copy(accumulatedMs = active.elapsedMs(), resumedAt = null)
         // Nothing is being captured, so the phone may sleep until Resume.
         releaseCpu()
@@ -422,8 +450,8 @@ class RecordingService : Service() {
             Log.w(TAG, "resume failed", e)
             return stopUnexpectedly()
         }
-        pausedForCall = false
-        cancelResume()
+        calls.resumed()
+        stopWaiting()
         holdCpu()
         anchorBacking(active.uri)
         mutableState.value = active.copy(resumedAt = SystemClock.elapsedRealtime())
@@ -437,18 +465,14 @@ class RecordingService : Service() {
      */
     private fun pauseForCall(mode: Int) {
         val active = state.value as? RecState.Active ?: return
-        if (inCall(mode)) {
-            // A new call during the wait after the last one: it waits for this one's end.
-            if (cancelResume()) {
-                pausedForCall = true
+        when (calls.modeChanged(inCall(mode), active.paused)) {
+            CallPause.Step.PAUSE -> pause()
+            CallPause.Step.WAIT -> callEnded()
+            CallPause.Step.STOP_WAITING -> {
+                stopWaiting()
                 publish()
             }
-            if (active.paused) return
-            pause()
-            pausedForCall = true
-        } else if (pausedForCall) {
-            pausedForCall = false
-            if (active.paused) callEnded()
+            CallPause.Step.NONE -> Unit
         }
     }
 
@@ -469,13 +493,12 @@ class RecordingService : Service() {
         publish()
     }
 
-    /** Calls off the wait after a call ([callEnded]); false when none was under way. */
-    private fun cancelResume(): Boolean {
-        val wait = resuming ?: return false
+    /** Stops the timer of the wait after a call ([callEnded]), if it runs. */
+    private fun stopWaiting() {
+        val wait = resuming ?: return
         wait.cancel()
         resuming = null
         releaseCpu()
-        return true
     }
 
     /** Whether the phone's sound [mode] is a call under way, by phone or over the internet; ringing is not. */
@@ -526,7 +549,7 @@ class RecordingService : Service() {
         jobs?.cancel()
         jobs = null
         anchoring?.cancel()
-        cancelResume()
+        stopWaiting()
         releaseBacking()
         // A discard is noted before the file is closed, so a process that dies from here on still
         // removes it on the next start instead of bringing it back.
@@ -715,7 +738,7 @@ class RecordingService : Service() {
         // Only when something changes (start, pause, resume), never on a timer: ColorOS draws
         // the pill on its own and ignores per-frame changes anyway.
         // Pause is offered while a take paused by a call waits to resume ([callEnded]).
-        val notification = buildNotification(paused = active.paused && resuming == null)
+        val notification = buildNotification(paused = active.paused && !calls.waiting)
         getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification)
         RecorderWidget.updateAll(this)
     }
@@ -756,11 +779,7 @@ class RecordingService : Service() {
         while (true) {
             delay(STORAGE_CHECK_MS)
             val active = state.value as? RecState.Active ?: break
-            val free = try {
-                StatFs(Environment.getExternalStorageDirectory().path).availableBytes
-            } catch (e: RuntimeException) {
-                Long.MAX_VALUE
-            }
+            val free = freeBytes()
             val taken = Takes.rawFile(this, active.uri).length() + Takes.wavFile(this, active.uri).length() -
                 SaveAhead.written(active.uri)
             if (free < MIN_FREE_BYTES + taken) {
@@ -771,10 +790,25 @@ class RecordingService : Service() {
         }
     }
 
-    /** Stops and saves at the chosen time of a timed recording, or at the 5-hour cap. Paused time does not count. */
+    /** Free room in shared storage, where the recordings go; unknown counts as plenty. */
+    private fun freeBytes(): Long = try {
+        StatFs(Environment.getExternalStorageDirectory().path).availableBytes
+    } catch (e: RuntimeException) {
+        Long.MAX_VALUE
+    }
+
+    /**
+     * Stops and saves at the chosen time of a timed recording, or at the 5-hour cap. Paused time does not count; a
+     * pause left for [MAX_PAUSE_MS] ends the take, so a forgotten one does not hold the service for days.
+     */
     private suspend fun watchLimit() {
         while (true) {
             val active = state.value as? RecState.Active ?: break
+            if (active.paused && SystemClock.elapsedRealtime() - pausedAt >= MAX_PAUSE_MS) {
+                Recorder.warn(this, R.string.stopped_paused)
+                finish(keep = true)
+                break
+            }
             val left = timeLeft(active.limitMs, active.elapsedMs())
             if (left == 0L) {
                 if (!active.timed) Recorder.warn(this, R.string.stopped_at_cap)
@@ -915,6 +949,12 @@ class RecordingService : Service() {
         private const val HARDLY_BEGUN_MS = 2_000L
 
         private const val LIMIT_CHECK_MS = 1_000L
+
+        /** A take paused this long is saved and ended ([watchLimit]). */
+        private const val MAX_PAUSE_MS = 12 * 60 * 60 * 1000L
+
+        /** A Record tap whose file work takes longer than this is noted in the error log. */
+        private const val SLOW_START_MS = 300L
 
         /** The two buzzes when a call ends with the take paused: wait, buzz, gap, buzz, in ms. */
         private val CALL_ENDED_BUZZ_MS = longArrayOf(0, 200, 150, 200)
