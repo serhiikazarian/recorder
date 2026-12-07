@@ -103,7 +103,7 @@
     <string name="shortcut_record_long">Start a new recording</string>
     <string name="background_banner_title">Finish setup</string>
     <string name="background_title">Setup</string>
-    <string name="background_intro">Recorder won’t ask for these again</string>
+    <string name="background_intro">Set up once</string>
     <string name="setup_microphone_title">Microphone</string>
     <string name="setup_earlier_title">File access</string>
     <string name="setup_earlier_text">Lets the app manage recordings properly</string>
