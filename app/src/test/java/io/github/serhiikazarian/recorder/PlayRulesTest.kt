@@ -94,4 +94,26 @@ class PlayRulesTest {
         val check = PlayRules.atWindowEnd(positionMs = 8_999, endMs = 9_000, fromMs = 2_000, looped = false, speed = 2f)
         assertEquals(1L, check.waitMs)
     }
+
+    /** 3.04: leaving 1× rebuilt the phone's sound path with a click (Serj: "short clipping"). */
+    @Test
+    fun onlyLeavingNormalSpeedDips() {
+        assertTrue(PlayRules.rebuildsOnSpeed(1f, 1.3f))
+        assertFalse(PlayRules.rebuildsOnSpeed(1.3f, 1.5f))
+        assertFalse(PlayRules.rebuildsOnSpeed(2f, 1f))
+    }
+
+    @Test
+    fun theDipSetsTheSpeedInTheQuietAndComesBackToFull() {
+        val steps = generateSequence(0) { it + 1 }.takeWhile { PlayRules.dipVolume(it) != null }.toList()
+        val volumes = steps.map { PlayRules.dipVolume(it)!! }
+        assertTrue("starts at full", volumes.first() == 1f)
+        assertEquals("one speed change per dip", 1, steps.count(PlayRules::speedsAt))
+        val at = steps.single(PlayRules::speedsAt)
+        assertTrue("quiet when the speed is set and the step before", volumes[at - 1] == 0f && volumes[at] == 0f)
+        assertTrue("never louder than full", volumes.all { it in 0f..1f })
+        assertTrue("short", steps.size * DIP_STEP_MS < 500)
+        assertTrue("ends close to full", volumes.last() > 0.8f)
+        assertTrue("then full", PlayRules.dipVolume(steps.size) == null)
+    }
 }

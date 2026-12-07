@@ -1,5 +1,17 @@
 package io.github.serhiikazarian.recorder
 
+/** The dip under a speed change ([PlayRules.dipVolume]): out, so the old sound never stops on a click. */
+private const val DIP_OUT_MS = 60L
+
+/** Quiet while the phone rebuilds its sound path at the new speed: the gap goes unheard. */
+private const val DIP_QUIET_MS = 150L
+
+/** Back in, gently. */
+private const val DIP_IN_MS = 150L
+
+/** Between the dip's volume steps. */
+internal const val DIP_STEP_MS = 15L
+
 /**
  * What [Player] does at the edges of a play: the loop, the trim preview's end handle, the end of the recording.
  * Pure, so the tests can hold it to what earlier versions got wrong (2.27, 2.31).
@@ -28,6 +40,32 @@ internal object PlayRules {
      * Trim before its first preview, is [next]'s.
      */
     fun speedOnTurn(speed: Float, held: Long?, next: Long?): Float = if (held == null && next != null) speed else 1f
+
+    /**
+     * Whether a change of speed [from] one [to] another rebuilds the phone's sound path: a long recording plays on
+     * a low-power path that only knows 1×, and leaving 1× moves it, a short gap with a click (Serj on 3.04: "when I
+     * change speed from 1.0 to 1.3 there's short clipping"). Playback dips under it ([dipVolume]).
+     */
+    fun rebuildsOnSpeed(from: Float, to: Float): Boolean = from == 1f && to != 1f
+
+    /**
+     * The volume at [step] of the dip, [DIP_STEP_MS] apart: out, quiet, back in, on a curve the ear hears as even;
+     * null once it is over. The new speed is set in the quiet ([speedsAt]).
+     */
+    fun dipVolume(step: Int): Float? {
+        val ms = step * DIP_STEP_MS
+        val back = ms - DIP_OUT_MS - DIP_QUIET_MS
+        val level = when {
+            ms < DIP_OUT_MS -> 1f - ms.toFloat() / DIP_OUT_MS
+            back < 0 -> 0f
+            back < DIP_IN_MS -> back.toFloat() / DIP_IN_MS
+            else -> return null
+        }
+        return level * level
+    }
+
+    /** Whether the dip sets the new speed at [step]: one step after it falls quiet, so the quiet has landed. */
+    fun speedsAt(step: Int): Boolean = step == (DIP_OUT_MS / DIP_STEP_MS).toInt() + 1
 
     /** Where a seek to [ms] lands: within the recording once it is open; before that only its length is unsure. */
     fun seekTarget(ms: Long, prepared: Boolean, durationMs: Long): Long =

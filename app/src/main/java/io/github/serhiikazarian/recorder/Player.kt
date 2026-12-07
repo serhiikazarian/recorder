@@ -52,6 +52,10 @@ class Player(context: Context) {
     private val handler = Handler(Looper.getMainLooper())
     private val stopCheck = Runnable { scheduleStop() }
 
+    /** The step of the dip under a speed change ([PlayRules.dipVolume]). */
+    private var dipStep = 0
+    private val dipNext = Runnable { dip() }
+
     /** True while the seek bar is dragged; see [hold]. */
     private var held = false
 
@@ -124,9 +128,25 @@ class Player(context: Context) {
 
     /** Steps to the next speed in [SPEEDS]; heard at once if playing, else from the next play. */
     fun cycleSpeed() {
+        val from = speed
         speed = nextSpeed(speed)
-        applySpeed()
+        if (playing && PlayRules.rebuildsOnSpeed(from, speed)) {
+            dipStep = 0
+            handler.removeCallbacks(dipNext)
+            dip()
+        } else {
+            applySpeed()
+        }
         tell()
+    }
+
+    /** One step of the dip under a speed change, which sets the speed once playback is quiet. */
+    private fun dip() {
+        val player = media ?: return
+        val volume = PlayRules.dipVolume(dipStep)
+        player.setVolume(volume ?: 1f, volume ?: 1f)
+        if (PlayRules.speedsAt(dipStep++)) applySpeed()
+        if (volume != null) handler.postDelayed(dipNext, DIP_STEP_MS)
     }
 
     /**
@@ -302,6 +322,7 @@ class Player(context: Context) {
         held = false
         seeking = false
         handler.removeCallbacks(stopCheck)
+        handler.removeCallbacks(dipNext)
         focus.release()
     }
 }
