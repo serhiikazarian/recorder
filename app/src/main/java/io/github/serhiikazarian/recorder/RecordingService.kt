@@ -372,8 +372,9 @@ class RecordingService : Service() {
             recorder?.pause()
             wavTake?.pause()
         } catch (e: RuntimeException) {
+            // A recorder that refuses is broken: the take is saved and ended, never left with a Pause doing nothing.
             Log.w(TAG, "pause failed", e)
-            return
+            return stopUnexpectedly()
         }
         backing?.pause()
         anchoring?.cancel()
@@ -395,9 +396,9 @@ class RecordingService : Service() {
             recorder?.resume()
             wavTake?.resume()
         } catch (e: RuntimeException) {
+            // As for Pause: saved and ended, never left with a Resume that does nothing.
             Log.w(TAG, "resume failed", e)
-            backing?.pause()
-            return
+            return stopUnexpectedly()
         }
         pausedForCall = false
         cancelResume()
