@@ -96,7 +96,7 @@
     <string name="error_overdub">Не вдалося почати овердаб</string>
     <string name="overdub_interrupted">Запис на паузі: фонова доріжка зупинилася</string>
     <string name="mic_taken">Інший застосунок перехопив мікрофон</string>
-    <string name="call_resuming">Запис відновиться за 10 с.</string>
+    <string name="call_ended_paused">Дзвінок завершено. Запис на паузі: Продовжити чи Стоп</string>
 
     <string name="notification_channel">Запис</string>
     <string name="playback_channel">Відтворення</string>

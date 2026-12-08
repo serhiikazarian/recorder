@@ -112,9 +112,6 @@ class RecordingService : Service() {
     /** The call rules of the take ([pauseForCall]). */
     private val calls = CallPause()
 
-    /** The timer of the wait before a take paused by a call resumes by itself ([callEnded]). */
-    private var resuming: Job? = null
-
     /** When the take was last paused, on the [SystemClock.elapsedRealtime] clock ([watchLimit]). */
     private var pausedAt = 0L
 
@@ -414,11 +411,6 @@ class RecordingService : Service() {
 
     private fun pause() {
         val active = state.value as? RecState.Active ?: return
-        // Pause during the wait after a call: the take stays paused.
-        if (calls.pausePressed()) {
-            stopWaiting()
-            return publish()
-        }
         if (active.paused) return
         try {
             recorder?.pause()
@@ -454,7 +446,6 @@ class RecordingService : Service() {
             return stopUnexpectedly()
         }
         calls.resumed()
-        stopWaiting()
         holdCpu()
         anchorBacking(active.uri)
         mutableState.value = active.copy(resumedAt = SystemClock.elapsedRealtime())
@@ -463,45 +454,25 @@ class RecordingService : Service() {
 
     /**
      * The phone's sound [mode] changed. Once a call is under way (answered or made, by phone or over the internet)
-     * the take pauses; once the call ends it resumes by itself after a short wait ([callEnded]). A ringing phone
-     * alone does not pause it: the call may go unanswered.
+     * the take pauses; once the call ends it stays paused and the user is told ([callEnded]). A ringing phone alone
+     * does not pause it: the call may go unanswered.
      */
     private fun pauseForCall(mode: Int) {
         val active = state.value as? RecState.Active ?: return
         when (calls.modeChanged(inCall(mode), active.paused)) {
             CallPause.Step.PAUSE -> pause()
-            CallPause.Step.WAIT -> callEnded()
-            CallPause.Step.STOP_WAITING -> {
-                stopWaiting()
-                publish()
-            }
+            CallPause.Step.ENDED -> callEnded()
             CallPause.Step.NONE -> Unit
         }
     }
 
     /**
-     * The call that paused the take has ended: the phone buzzes twice and says the take resumes in
-     * [CALL_RESUME_MS]; the notification offers Pause, to keep it paused, and Stop meanwhile. The CPU is
-     * kept awake for the wait, so it ends on time with the screen off.
+     * The call that paused the take has ended: the phone buzzes twice and a notification that stays says the take
+     * waits, paused, for Resume or Stop. It never resumes by itself: in a pocket it would record on unseen.
      */
     private fun callEnded() {
         vibrate(VibrationEffect.createWaveform(CALL_ENDED_BUZZ_MS, -1))
-        Recorder.notify(this, R.string.call_resuming)
-        holdCpu()
-        resuming = scope.launch {
-            delay(CALL_RESUME_MS)
-            resuming = null
-            resume()
-        }
-        publish()
-    }
-
-    /** Stops the timer of the wait after a call ([callEnded]), if it runs. */
-    private fun stopWaiting() {
-        val wait = resuming ?: return
-        wait.cancel()
-        resuming = null
-        releaseCpu()
+        Recorder.warn(this, R.string.call_ended_paused)
     }
 
     /**
@@ -565,7 +536,6 @@ class RecordingService : Service() {
         jobs?.cancel()
         jobs = null
         anchoring?.cancel()
-        stopWaiting()
         releaseBacking()
         // A discard is noted before the file is closed, so a process that dies from here on still
         // removes it on the next start instead of bringing it back.
@@ -755,8 +725,7 @@ class RecordingService : Service() {
         val active = state.value as? RecState.Active ?: return
         // Only when something changes (start, pause, resume), never on a timer: ColorOS draws
         // the pill on its own and ignores per-frame changes anyway.
-        // Pause is offered while a take paused by a call waits to resume ([callEnded]).
-        val notification = buildNotification(paused = active.paused && !calls.waiting)
+        val notification = buildNotification(paused = active.paused)
         getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification)
         RecorderWidget.updateAll(this)
     }
@@ -885,7 +854,13 @@ class RecordingService : Service() {
         // No second line (no file name, no time): on the lock screen it was clutter, and a
         // line that came and went with Pause made the capsule grow and shrink.
         if (paused) {
-            builder.addAction(0, getString(R.string.action_resume), action(1, Recorder.ACTION_RESUME))
+            // On the lock screen Resume asks to unlock first, so a touch in a pocket cannot start the microphone.
+            val resume = NotificationCompat.Action.Builder(
+                0,
+                getString(R.string.action_resume),
+                action(1, Recorder.ACTION_RESUME),
+            ).setAuthenticationRequired(true).build()
+            builder.addAction(resume)
         } else {
             builder.addAction(0, getString(R.string.action_pause), action(2, Recorder.ACTION_PAUSE))
         }
@@ -990,9 +965,6 @@ class RecordingService : Service() {
 
         /** The two buzzes when a call ends with the take paused: wait, buzz, gap, buzz, in ms. */
         private val CALL_ENDED_BUZZ_MS = longArrayOf(0, 200, 150, 200)
-
-        /** How long after a call a take it paused waits before resuming by itself. */
-        private const val CALL_RESUME_MS = 10_000L
 
         /** How long after each start the clocks are first asked for the mix ([anchorBacking]), settled by then... */
         private const val ANCHOR_WAIT_MS = 500L
