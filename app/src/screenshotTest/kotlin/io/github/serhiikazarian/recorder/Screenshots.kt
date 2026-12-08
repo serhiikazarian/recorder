@@ -18,10 +18,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
@@ -40,7 +42,10 @@ import io.github.serhiikazarian.recorder.ui.MenuItem
 import io.github.serhiikazarian.recorder.ui.MicrophoneActions
 import io.github.serhiikazarian.recorder.ui.MicrophoneDialog
 import io.github.serhiikazarian.recorder.ui.MicrophoneUi
+import io.github.serhiikazarian.recorder.ui.NameType
 import io.github.serhiikazarian.recorder.ui.PlaybackUi
+import io.github.serhiikazarian.recorder.ui.RecordRed
+import io.github.serhiikazarian.recorder.ui.RecordRedLight
 import io.github.serhiikazarian.recorder.ui.RecorderActions
 import io.github.serhiikazarian.recorder.ui.RecorderScreen
 import io.github.serhiikazarian.recorder.ui.RecorderTheme
@@ -292,6 +297,47 @@ private fun TimerPicture(dial: TimerDialState) {
         Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.32f)), Alignment.BottomCenter) {
             TimerPanel(dial, {})
         }
+    }
+}
+
+/** Temporary: soft Record pills with more contrast, dark. */
+@PreviewTest
+@Preview(locale = "uk", uiMode = UI_MODE_NIGHT_YES, widthDp = 412, heightDp = 460)
+@Composable
+fun ZPillsDark() = Pills()
+
+/** Temporary: the same, light. */
+@PreviewTest
+@Preview(locale = "uk", uiMode = UI_MODE_NIGHT_NO, widthDp = 412, heightDp = 460)
+@Composable
+fun ZPillsLight() = Pills()
+
+@Composable
+private fun Pills() = RecorderTheme {
+    Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
+        Column(
+            Modifier.fillMaxSize().padding(16.dp),
+            verticalArrangement = Arrangement.SpaceEvenly,
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Pill("A (4.36)", RecordRed.copy(alpha = 0.16f), RecordRed)
+            Pill("D", RecordRed.copy(alpha = 0.28f), RecordRedLight)
+            Pill("E", RecordRed.copy(alpha = 0.40f), Color.White)
+            Pill("F", RecordRed.copy(alpha = 0.55f), Color.White)
+        }
+    }
+}
+
+@Composable
+private fun Pill(label: String, fill: Color, text: Color) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(label, Modifier.width(110.dp), color = Color.Gray)
+        Text(
+            "Записати",
+            Modifier.clip(CircleShape).background(fill).padding(horizontal = 28.dp, vertical = 10.dp),
+            color = text,
+            style = NameType,
+        )
     }
 }
 
