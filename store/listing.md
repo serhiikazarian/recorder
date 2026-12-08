@@ -19,7 +19,7 @@ Privacy policy URL: https://github.com/serhiikazarian/recorder/blob/main/PRIVACY
 • У застосунку: великий таймер і живий графік звуку, пауза й скасування.
 • Довге натискання на кнопку: запис після відліку 3, 2, 1. Запис за таймером зупиниться сам.
 • Запис триває з вимкненим екраном і закритим застосунком; у сповіщенні є «Пауза» і «Стоп».
-• Після дзвінка запис продовжується.
+• Дзвінок ставить запис на паузу; після дзвінка запис чекає, доки ви натиснете «Продовжити».
 • Режим «Музика» для репетицій і концертів; запис у WAV; зовнішній USB-мікрофон.
 
 ЗАПИСИ
@@ -48,7 +48,7 @@ RECORDING
 • In the app: a large timer and a live waveform, with pause and discard.
 • Long-press the button to record after a 3, 2, 1 countdown. A timed recording stops by itself.
 • Recording carries on with the screen off or the app closed, with Pause and Stop in the notification.
-• A take carries on after a phone call.
+• A phone call pauses the take; after the call, it waits for you to tap Resume.
 • Music mode for rehearsals and gigs; WAV recording; USB microphones.
 
 YOUR RECORDINGS
