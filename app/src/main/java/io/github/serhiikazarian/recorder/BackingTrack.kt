@@ -123,9 +123,10 @@ class BackingTrack(context: Context, uri: Uri, loop: Boolean, private val onInte
         /**
          * The loudest the speaker plays it, in dB of the phone's music volume. Louder, the microphone hears so much of
          * it, squashed by the speaker, that a late copy is left in the take, heard as a chorus (Serj: "loud playback
-         * from speakers bleeding too much into new record"). Headphones are not held back.
+         * from speakers bleeding too much into new record"), and a quiet instrument is buried under it (Serj: "it gets
+         * absolutely buried"). Headphones are not held back.
          */
-        const val CEILING_DB = -10f
+        const val CEILING_DB = -20f
 
         /** Where the sound goes, once one is plugged in or connected, rather than to the speaker. */
         val HEADPHONES = setOf(
