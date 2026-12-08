@@ -3,6 +3,7 @@ package io.github.serhiikazarian.recorder
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** The waveform history the recording service keeps for the screen. */
@@ -35,5 +36,28 @@ class LevelsTest {
         assertNotSame(old, next)
         assertArrayEquals(floatArrayOf(0.1f, 0.2f), old, 0f)
         assertArrayEquals(floatArrayOf(0.2f, 0.3f), next, 0f)
+    }
+
+    @Test
+    fun aLevelReadSlowerGlidesInFromTheLastOne() {
+        val next = appendLegato(floatArrayOf(0.2f), 0.6f, steps = 4, max = 240)
+        assertEquals(5, next.size)
+        assertEquals(0.6f, next.last(), 1e-6f)
+        // Rising all the way, gently at both ends.
+        assertTrue(next.toList().zipWithNext().all { (a, b) -> b > a })
+        assertTrue(next[1] - next[0] < next[2] - next[1])
+    }
+
+    @Test
+    fun theFirstLevelReadSlowerIsHeldFlat() {
+        assertArrayEquals(FloatArray(4) { 0.5f }, appendLegato(FloatArray(0), 0.5f, steps = 4, max = 240), 0f)
+    }
+
+    @Test
+    fun theCrescendoRisesFromTheOldestIntoTheNewest() {
+        val shaped = crescendo(FloatArray(60) { 1f }, bars = 40, floor = 0.15f)
+        assertEquals(0.15f, shaped.first(), 1e-6f)
+        assertEquals(1f, shaped.last(), 1e-6f)
+        assertTrue(shaped.toList().zipWithNext().all { (a, b) -> b >= a })
     }
 }

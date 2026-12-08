@@ -38,12 +38,6 @@ private const val DIP_DEPTH = 3f
 /** How many bars each way count as nearby for that loudest bar (about half a second). */
 private const val NEAR_BARS = 8
 
-/**
- * How many of the first levels heard the echo is made of, about 0.7 s. There is no echo until they have come, and
- * after it never changes: built from fewer, it reshuffled with each new level and read as the strip catching up (Serj).
- */
-private const val ECHO_SOURCE = 12
-
 /** How steeply loudness grows with the level. */
 private const val LOUD_CURVE = 1.5f
 
@@ -118,20 +112,6 @@ fun waveShape(levels: FloatArray, scale: LevelScale = LevelScale.SPEECH): WaveSh
     val heights = FloatArray(levels.size) { barHeight(levels[it], scale) }
     soften(heights, SMOOTHING, SMOOTHING)
     return WaveShape(heights, heats(levels))
-}
-
-/**
- * [levels] (oldest first) with the take's past before them filled in, up to [recorded] levels in all. The app opened
- * midway through a take (from the pill, say) heard nothing of what came before, and dots there read as silence. So
- * the first levels heard ([ECHO_SOURCE]) are mirrored back from the oldest one, once: a short tail the strip runs on
- * from, gliding left with the rest, dots beyond it (Serj: "You can create an illusion if necessary"; repeated further
- * back, it came in as "two separate chunks"). Until those levels have come, nothing is echoed.
- */
-fun echoPast(levels: FloatArray, recorded: Long): FloatArray {
-    val known = levels.size
-    val missing = minOf(recorded - known, ECHO_SOURCE.toLong()).toInt()
-    if (known < ECHO_SOURCE || missing <= 0) return levels
-    return FloatArray(missing + known) { i -> if (i >= missing) levels[i - missing] else levels[missing - 1 - i] }
 }
 
 /**

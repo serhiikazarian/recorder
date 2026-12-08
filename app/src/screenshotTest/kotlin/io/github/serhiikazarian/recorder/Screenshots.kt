@@ -450,7 +450,6 @@ fun StoreFeature() = RecorderTheme {
         LauncherIcon(Modifier.size(128.dp).clip(RoundedCornerShape(30.dp)))
         Waveform(
             levels = { sampleLevels },
-            recordedMs = { 0L },
             scale = LevelScale.SPEECH,
             color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.weight(1f).height(140.dp),

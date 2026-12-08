@@ -311,7 +311,6 @@ private fun RecordingPane(active: RecState.Active, levels: () -> FloatArray) {
         )
         Waveform(
             levels = levels,
-            recordedMs = { active.elapsedMs() },
             scale = active.scale,
             color = waveColor,
             modifier = Modifier

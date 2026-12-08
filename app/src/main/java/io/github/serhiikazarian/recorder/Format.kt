@@ -77,3 +77,29 @@ fun appendLevel(old: FloatArray, level: Float, max: Int): FloatArray {
     next[keep] = level
     return next
 }
+
+/**
+ * [old] with [steps] levels added that glide from its last level to [level]: one level read [steps] times slower,
+ * drawn as a legato line (Serj), each step [appendLevel]'s.
+ */
+fun appendLegato(old: FloatArray, level: Float, steps: Int, max: Int): FloatArray {
+    val from = old.lastOrNull() ?: level
+    var next = old
+    for (step in 1..steps) {
+        val t = step.toFloat() / steps
+        next = appendLevel(next, from + (level - from) * t * t * (3 - 2 * t), max)
+    }
+    return next
+}
+
+/**
+ * [levels] rising from [floor] of their height at the oldest to their full height over the newest [bars]: the strip
+ * the screen opens on mid-take, one crescendo from the left into the live part (Serj).
+ */
+fun crescendo(levels: FloatArray, bars: Int, floor: Float): FloatArray {
+    val last = levels.size - 1
+    return FloatArray(levels.size) { i ->
+        val t = (1f - (last - i).toFloat() / bars).coerceIn(0f, 1f)
+        levels[i] * (floor + (1 - floor) * t * t * (3 - 2 * t))
+    }
+}

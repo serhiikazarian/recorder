@@ -165,35 +165,4 @@ class WaveShapeTest {
         assertEquals(3f, heatAt(FULL_HEAT, 0f), 0f) // red all through
         assertTrue(heatAt(2f, 0.5f) < 1.25f) // the colour keeps to the tips
     }
-
-    @Test
-    fun theUnheardPastIsMirroredFromTheOldestLevel() {
-        val heard = FloatArray(12) { it / 12f }
-        val shown = echoPast(heard, recorded = 30)
-        // Oldest first: the heard levels mirrored once, then the heard ones themselves; dots before.
-        val expected = heard.reversed() + heard.toList()
-        assertEquals(expected, shown.toList())
-    }
-
-    @Test
-    fun nothingIsEchoedUntilItsSourceHasCome() {
-        val heard = floatArrayOf(0.1f, 0.2f, 0.3f)
-        assertTrue(echoPast(heard, recorded = 100) === heard)
-    }
-
-    @Test
-    fun onceItsSourceHasComeTheEchoNeverChanges() {
-        val heard = FloatArray(12) { it / 12f }
-        val before = echoPast(heard, recorded = 100)
-        val after = echoPast(heard + 0.9f, recorded = 101)
-        // One more bar on the right; everything before it the same.
-        assertEquals(before.toList(), after.toList().dropLast(1))
-    }
-
-    @Test
-    fun aTakeHeardFromItsStartIsLeftAsItIs() {
-        val heard = floatArrayOf(0.5f, 0.6f)
-        assertTrue(echoPast(heard, recorded = 2) === heard)
-        assertEquals(0, echoPast(FloatArray(0), recorded = 50).size)
-    }
 }

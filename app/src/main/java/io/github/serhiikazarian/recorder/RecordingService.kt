@@ -743,23 +743,30 @@ class RecordingService : Service() {
         RecorderWidget.updateAll(this)
     }
 
-    /** Feeds the on-screen waveform, and only while a screen is actually showing it. */
+    /**
+     * Feeds the on-screen waveform. While no screen shows it, levels are read [AWAY_STEPS] times slower and kept as a
+     * legato line rising into the present ([crescendo]), so a screen opened mid-take finds it ready (Serj: "not at
+     * the moment of the switch"); the live levels then run on from it.
+     */
     private suspend fun sampleLevels() {
+        var heard = levels.value
         mutableLevels.subscriptionCount
             .map { it > 0 }
             .distinctUntilChanged()
             .collectLatest { watched ->
-                if (!watched) return@collectLatest
-                readAmplitude() // resets the peak accumulated while nobody watched
+                val steps = if (watched) 1 else AWAY_STEPS
+                readAmplitude() // resets the peak accumulated before
                 while (true) {
-                    delay(LEVEL_INTERVAL_MS)
+                    delay(LEVEL_INTERVAL_MS * steps)
                     val active = state.value as? RecState.Active ?: break
                     if (active.paused) continue
-                    mutableLevels.value = appendLevel(
-                        levels.value,
-                        levelOf(readAmplitude(), active.scale),
-                        MAX_LEVELS,
-                    )
+                    val level = levelOf(readAmplitude(), active.scale)
+                    heard = appendLegato(heard, level, steps, MAX_LEVELS)
+                    mutableLevels.value = if (watched) {
+                        appendLevel(levels.value, level, MAX_LEVELS)
+                    } else {
+                        crescendo(heard, CRESCENDO_BARS, CRESCENDO_FLOOR)
+                    }
                 }
             }
     }
@@ -937,6 +944,13 @@ class RecordingService : Service() {
         private const val SAMPLE_RATE = 48_000
         private const val LEVEL_INTERVAL_MS = 60L
         private const val MAX_LEVELS = 240
+
+        /** While no screen shows the waveform: how many times slower levels are read, each drawn as that many. */
+        private const val AWAY_STEPS = 4
+
+        /** The crescendo a screen opens on mid-take: over how many of the newest bars it rises, from what height. */
+        private const val CRESCENDO_BARS = 40
+        private const val CRESCENDO_FLOOR = 0.15f
         private const val STORAGE_CHECK_MS = 15_000L
 
         /** Android's word that a volume changed: hidden, yet sent at once (the settings it keeps follow 0.5 s late). */
