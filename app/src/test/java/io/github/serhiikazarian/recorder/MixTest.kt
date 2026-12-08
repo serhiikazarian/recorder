@@ -202,16 +202,13 @@ class MixTest {
     }
 
     @Test
-    fun theBackingIsMixedWhereTheSpeakersCopySaysItWasHeard() {
-        // Heard 100 frames late: under the voice's frame 200, the backing's 100.
-        val backing = Backing(ShortBuffer.wrap(ShortArray(1_000) { it.toShort() }), 1, 48_000, 1_000, loop = false)
-        val clock = BackingClock(emptyList(), 48_000, 48_000)
-        val out = FloatArray(1)
-        val chunk = Chunk(200, 1, ShortBuffer.wrap(shortArrayOf(0)))
-        Mixer(1, backing, clock, 0f to 1f, listOf(Bleed(-100, floatArrayOf(0.5f)))).mix(chunk, out)
-        assertEquals(100 / 32768f, out[0], 1e-7f)
-        Mixer(1, backing, clock, 0f to 1f).mix(chunk, out)
-        assertEquals(200 / 32768f, out[0], 1e-7f)
+    fun eachRunsBackingMovesToWhereItWasHeard() {
+        // A pause ended at frame 1,000; the speaker's copy came 100 frames late before it, 30 after.
+        val clock = BackingClock(listOf(Anchor(1_000, 1_000, 0)), 48_000, 48_000)
+        assertEquals(listOf(0L, 1_000L), clock.runs)
+        val heard = clock.heard(listOf(-100, -30))
+        assertEquals(clock.at(400), heard.at(500), 0.0)
+        assertEquals(clock.at(1_470), heard.at(1_500), 0.0)
     }
 
     @Test

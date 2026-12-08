@@ -178,11 +178,24 @@ internal class BackingClock(
     anchors: List<Anchor>,
     val voiceRate: Int,
     private val backingRate: Int,
-    volumes: List<Volume> = emptyList(),
+    private val told: List<Volume> = emptyList(),
 ) {
     // Arrays, worked out once: asked every frame of the mix, they must not allocate or recount.
     private val anchors = (listOf(TOGETHER) + anchors.sortedBy { it.from }).toTypedArray()
-    private val volumes = volumes.sortedBy { it.from }.toTypedArray()
+    private val volumes = told.sortedBy { it.from }.toTypedArray()
+
+    /** Where each run of the voice under one anchor starts, in its frames: the take's start, each pause's end. */
+    val runs get() = anchors.map { it.from }.distinct()
+
+    /**
+     * This clock with the backing under each of [runs] moved to where the voice heard it: [lags] frames later or
+     * (positive) earlier, as the speaker's copy in it says ([echoLag]).
+     */
+    fun heard(lags: List<Int>): BackingClock {
+        val runs = runs
+        val moved = anchors.map { a -> Anchor(a.from, a.frame - lags[runs.indexOf(a.from)], a.backingUs) }
+        return BackingClock(moved, voiceRate, backingRate, told)
+    }
 
     /** How loud the speaker played from each of [volumes] on, against how it started. */
     private val loudness = FloatArray(this.volumes.size) { 10f.pow((this.volumes[it].db - this.volumes[0].db) / 20) }
@@ -250,8 +263,8 @@ internal class Chunk(val first: Long, val frames: Int, val samples: ShortBuffer)
 
 /**
  * Mixes the voice, [voiceChannels] 16-bit samples a frame, each channel without its speaker's copy ([bleeds]), with
- * the [backing] where [clock] puts it, moved to where it was heard ([heardAt], frames: the copy's lag), at [gains]
- * (voice, backing); [channels] out, the larger of the two, a mono part heard on both.
+ * the [backing] where [clock] puts it, at [gains] (voice, backing); [channels] out, the larger of the two, a mono part
+ * heard on both.
  */
 internal class Mixer(
     private val voiceChannels: Int,
@@ -259,7 +272,6 @@ internal class Mixer(
     private val clock: BackingClock,
     private val gains: Pair<Float, Float>,
     private val bleeds: List<Bleed?> = emptyList(),
-    private val heardAt: Int = bleeds.heardAt(),
 ) {
     val channels = maxOf(voiceChannels, backing?.channels ?: 1)
 
@@ -279,7 +291,7 @@ internal class Mixer(
         for (f in 0 until chunk.frames) {
             val gain = voiceGain * clock.kept(chunk.first + f)
             for (v in 0 until voiceChannels) voice[v] = voiceAt(chunk, reference, f, v) * gain
-            val at = clock.at(chunk.first + f + heardAt)
+            val at = clock.at(chunk.first + f)
             for (c in 0 until channels) {
                 val played = backing?.sample(at, c) ?: 0f
                 out[f * channels + c] = voice[c.coerceAtMost(voiceChannels - 1)] + played * backingGain
@@ -317,7 +329,7 @@ internal fun balance(
     val powers = DoubleArray(part.size) { part[it].power }
     val voice = soundingLevel(powers)
     backing ?: return gains(voice, 0f)
-    val played = Mixer(voiceChannels, backing, clock, 0f to 1f, heardAt = bleeds.heardAt()).heard(chunks, rate)
+    val played = Mixer(voiceChannels, backing, clock, 0f to 1f).heard(chunks, rate)
     val sounding = sounding(powers)
     if (voice == 0f) return gains(0f, sqrt(sounding.map { played[it].power }.average()).toFloat())
     val over = standsOver(sounding.bands(part), sounding.bands(played))

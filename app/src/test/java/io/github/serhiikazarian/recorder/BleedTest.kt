@@ -61,12 +61,26 @@ class BleedTest {
             val part = { random.nextFloat() - 0.5f }
             Stretch(FloatArray(frames) { n -> 0.3f * reference[n + BLEED_MARGIN - 1_740] + 0.05f * part() }, reference)
         }
-        assertEquals(-1_740, checkNotNull(fitBleed(all)).lag)
+        assertEquals(-1_740, echoLag(all))
+    }
+
+    @Test
+    fun aCopyPastTheFirstLookIsFoundFurtherOn() {
+        // 150 ms late: past the first 100 ms looked through.
+        assertEquals(-7_200, echoLag(stretches { n, r, _ -> 0.3f * r[n + BLEED_MARGIN - 7_200] }))
+    }
+
+    @Test
+    fun aRunIsLookedAtNearTheWholeTakesLagFirst() {
+        val all = stretches { n, r, _ -> 0.3f * r[n + BLEED_MARGIN - 1_760] }
+        assertEquals(-1_760, echoLag(all, around = -1_740))
+        // Far from it, the run is looked at all over.
+        assertEquals(-1_760, echoLag(all, around = -4_000))
     }
 
     /** Over 20 dB less of the speaker's copy once it is worked out and taken back out. */
     private fun assertTakenOut(all: List<Stretch>) {
-        val bleed = checkNotNull(fitBleed(all))
+        val bleed = fitBleed(all, checkNotNull(echoLag(all)))
         val before = power(all.flatMap { it.voice.toList() })
         val after = power(
             all.flatMap { s -> s.voice.indices.map { s.voice[it] - bleed.at(s.reference, it, -BLEED_MARGIN) } },
@@ -76,11 +90,11 @@ class BleedTest {
 
     @Test
     fun withHeadphonesThereIsNothingToTakeOut() {
-        assertNull(fitBleed(stretches { _, _, random -> random.nextFloat() - 0.5f }))
+        assertNull(echoLag(stretches { _, _, random -> random.nextFloat() - 0.5f }))
     }
 
     @Test
     fun silenceHasNoCopy() {
-        assertNull(fitBleed(stretches { _, _, _ -> 0f }))
+        assertNull(echoLag(stretches { _, _, _ -> 0f }))
     }
 }

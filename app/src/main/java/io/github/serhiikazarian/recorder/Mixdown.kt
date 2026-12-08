@@ -36,8 +36,14 @@ private const val MAX_BACKING_BYTES = Int.MAX_VALUE.toLong()
 /** At most how many chunks of the voice the mix is worked out from: some 11 s, spread over the take. */
 private const val SAMPLED_CHUNKS = 128
 
-/** Of those, at most how many the speaker's copy in it is worked out from: some 1 s. */
+/** Of those, at most how many the speaker's copy in it is worked out from: some 1 s... */
 private const val FIT_STRETCHES = 12
+
+/** ...how late it came looked for in, over the whole take: the costliest step, and a few find it... */
+private const val LAG_STRETCHES = 4
+
+/** ...and in each run of it between pauses, near the whole take's, so a run heard off is put right. */
+private const val RUN_STRETCHES = 2
 
 /** Music's other usual rate besides the phone's 48 kHz: an overdub's voice recorded at it converts nothing. */
 private const val CD_RATE = 44_100
@@ -158,10 +164,32 @@ internal object Mixdown {
         } finally {
             neededUs.remove(uri)
         }
-        val clock = BackingClock(note.anchors, layout.sampleRate, backing?.rate ?: layout.sampleRate, note.volumes)
+        val told = BackingClock(note.anchors, layout.sampleRate, backing?.rate ?: layout.sampleRate, note.volumes)
         val sampled = sample(from, layout)
-        val bleeds = backing?.let { fitBleeds(sampled.spread(FIT_STRETCHES), layout.channels, it, clock) }.orEmpty()
+        val heard = backing?.let { b ->
+            heardClock(sampled, layout.channels, b, told)?.let { it to fitBleeds(sampled, layout.channels, b, it) }
+        }
+        val clock = heard?.first ?: told
+        val bleeds = heard?.second.orEmpty()
         return Mixer(layout.channels, backing, clock, balance(sampled, layout.channels, backing, clock, bleeds), bleeds)
+    }
+
+    /**
+     * [clock] with the backing put where the voice heard it ([BackingClock.heard]), run by run: as late as the
+     * speaker's copy in it came ([echoLag]), measured over the take, then in each run near that. Null with no copy
+     * (headphones): the clock stands.
+     */
+    private fun heardClock(sampled: List<Chunk>, channels: Int, backing: Backing, clock: BackingClock): BackingClock? {
+        val stretch = { chunk: Chunk -> Stretch(chunk.mono(channels), backing.around(chunk, clock)) }
+        val whole = echoLag(sampled.spread(LAG_STRETCHES).map(stretch)) ?: return null
+        val runs = clock.runs
+        val lags = runs.indices.toList().onCores { r ->
+            val run = sampled.filter { it.first >= runs[r] && it.first < runs.getOrElse(r + 1) { Long.MAX_VALUE } }
+            if (runs.size == 1 || run.isEmpty()) whole else echoLag(run.spread(RUN_STRETCHES).map(stretch), whole)
+                ?: whole
+        }
+        Log.i(TAG, "The speaker's copy came ${lags.map { -it }} frames late, run by run, at ${clock.voiceRate}")
+        return clock.heard(lags)
     }
 
     /** A Music mode take's voice, raised by [gain]: what [pour] writes of it. */
@@ -246,17 +274,28 @@ internal object Mixdown {
         return kept
     }
 
-    /** The speaker's copy in each channel of the voice ([fitBleed]), from [chunks] of it. */
-    private fun fitBleeds(chunks: List<Chunk>, channels: Int, backing: Backing, clock: BackingClock): List<Bleed?> =
-        (0 until channels).toList().onCores { c ->
-            fitBleed(
-                chunks.map { chunk ->
-                    val voice = FloatArray(chunk.frames) { chunk.samples.get(it * channels + c) / 32768f }
-                    val around = chunk.frames + 2 * BLEED_MARGIN
-                    Stretch(voice, backing.reference(clock, chunk.first - BLEED_MARGIN, around))
-                },
-            )
+    /** The speaker's copy in each channel of the voice ([fitBleed]), from [sampled] chunks, heard as [clock] says. */
+    private fun fitBleeds(sampled: List<Chunk>, channels: Int, backing: Backing, clock: BackingClock): List<Bleed?> {
+        val chunks = sampled.spread(FIT_STRETCHES)
+        return (0 until channels).toList().onCores { c ->
+            val stretches = chunks.map { chunk ->
+                val voice = FloatArray(chunk.frames) { chunk.samples.get(it * channels + c) / 32768f }
+                Stretch(voice, backing.around(chunk, clock))
+            }
+            fitBleed(stretches, lag = 0)
         }
+    }
+
+    /** What the speaker played under [chunk] by [clock], [BLEED_MARGIN] longer each end ([Stretch]). */
+    private fun Backing.around(chunk: Chunk, clock: BackingClock) =
+        reference(clock, chunk.first - BLEED_MARGIN, chunk.frames + 2 * BLEED_MARGIN)
+
+    /** [this] chunk's channels as one, -1..1. */
+    private fun Chunk.mono(channels: Int) = FloatArray(frames) { f ->
+        var sum = 0
+        for (c in 0 until channels) sum += samples.get(f * channels + c)
+        sum / 32768f / channels
+    }
 
     /**
      * Reads the voice a chunk at a time from the [first] on, every [every]th one only, handing each, its own to keep,
