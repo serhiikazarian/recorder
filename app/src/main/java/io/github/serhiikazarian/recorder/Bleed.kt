@@ -10,8 +10,14 @@ import kotlin.math.sqrt
  * and taken back out of the voice, so the original mixed in is heard as itself (2.70). Pure, so tests can run it.
  */
 
-/** How far either way, in frames, the copy may lie from where the clocks put the backing: 10 ms at 48 kHz. */
-private const val LAG_RANGE = 480
+/**
+ * How late, in frames, the copy may come after where the clocks put the backing: 100 ms at 48 kHz. The speaker's own
+ * delay is not all told: Serj's phone, 36 ms (4.61)...
+ */
+private const val LATEST = 4_800
+
+/** ...and how early, room for the clocks to be a little off: 10 ms. */
+private const val EARLIEST = 480
 
 /** How many frames of the backing make one sample of the copy: 1 ms at 48 kHz, the speaker's own ring... */
 private const val BLEED_TAPS = 48
@@ -23,10 +29,17 @@ private const val BLEED_TAPS = 48
 private const val TAPS_BEFORE = 8
 
 /** Frames of backing kept at either end of a stretch of voice, room for any lag and tap. */
-internal const val BLEED_MARGIN = LAG_RANGE + BLEED_TAPS
+internal const val BLEED_MARGIN = LATEST + BLEED_TAPS
 
-/** Below this likeness between the voice and the backing there is no copy to speak of: headphones. */
-private const val MIN_LIKENESS = 0.05
+/** Below this likeness of the voice and the backing, both made flat ([WHITENING]), no copy to speak of: headphones. */
+private const val MIN_LIKENESS = 0.1
+
+/**
+ * The lag is looked for with the voice and the backing made flat, each sample less what the backing's last this many
+ * foretell: a song's held chords repeat, alike at many lags; their changes stand out at one. Plain likeness picked a
+ * wrong lag on Serj's strummed chords, flat found the right one in 4 stretches.
+ */
+private const val WHITENING = 16
 
 /** Keeps the working out steady where the backing has little in some pitches. */
 private const val RIDGE = 1e-3
@@ -34,18 +47,30 @@ private const val RIDGE = 1e-3
 /** At most how many stretches the copy's lag is looked for in: the costliest step, and a few find it. */
 private const val LAG_STRETCHES = 4
 
-/** The speaker's copy in one channel of the voice: [taps] frames of the backing from [start] frames on, added up. */
-internal class Bleed(private val start: Int, private val taps: FloatArray) {
-    /** The copy under frame [f] of a stretch of voice whose backing, [BLEED_MARGIN] longer each end, is [reference]. */
-    fun at(reference: FloatArray, f: Int): Float {
-        val base = f + BLEED_MARGIN + start
+/**
+ * The speaker's copy in one channel of the voice: [taps] frames of the backing from [start] frames on (against the
+ * voice's frame, where the clocks put the backing), added up.
+ */
+internal class Bleed(val start: Int, private val taps: FloatArray) {
+    /** Just past the backing the copy reaches. */
+    val end get() = start + taps.size
+
+    /** Where the copy is strongest: where the backing was heard, against where the clocks put it. */
+    val lag get() = start + taps.indices.maxBy { abs(taps[it]) }
+
+    /** The copy under frame [f] of a stretch of voice whose backing, from its frame [from] on, is [reference]. */
+    fun at(reference: FloatArray, f: Int, from: Int): Float {
+        val base = f + start - from
         var sum = 0f
         for (t in taps.indices) sum += taps[t] * reference[base + t]
         return sum
     }
 }
 
-/** A stretch of one channel of the voice, -1..1, and the backing under it ([Backing.reference]). */
+/** Where the speaker's copy says the backing was heard ([Bleed.lag]), in frames; 0 with none (headphones). */
+internal fun List<Bleed?>.heardAt(): Int = firstNotNullOfOrNull { it }?.lag ?: 0
+
+/** A stretch of one channel of the voice, -1..1, and the backing under it, [BLEED_MARGIN] longer each end. */
 internal class Stretch(val voice: FloatArray, val reference: FloatArray)
 
 /**
@@ -66,27 +91,50 @@ internal fun fitBleed(stretches: List<Stretch>): Bleed? {
             }
         }
     }
-    return Bleed(start, solve(BLEED_TAPS, { i, j -> auto[abs(i - j)] * (if (i == j) 1 + RIDGE else 1.0) }, cross))
+    return Bleed(start, solve(BLEED_TAPS, ridged(auto), cross))
 }
 
-/** The lag, in frames, at which the voice is most like the backing; null when it is hardly like it at all. */
+/** Least squares' equations from a sound's likeness to itself at each lag [auto], kept steady ([RIDGE]). */
+private fun ridged(auto: DoubleArray) = { i: Int, j: Int -> auto[abs(i - j)] * (if (i == j) 1 + RIDGE else 1.0) }
+
+/** The lag, in frames, at which the voice is most like the backing, both flat; null when hardly like it at all. */
 private fun strongestLag(stretches: List<Stretch>): Int? {
-    val likeness = DoubleArray(2 * LAG_RANGE + 1)
+    val flat = flattening(stretches)
+    val likeness = DoubleArray(LATEST + EARLIEST + 1)
     var voicePower = 0.0
     var backingPower = 0.0
     for (s in stretches) {
-        for (n in s.voice.indices) {
-            val v = s.voice[n]
-            val r = s.reference[n + BLEED_MARGIN]
+        val voice = flat(s.voice)
+        val reference = flat(s.reference)
+        for (n in voice.indices) {
+            val v = voice[n]
+            val r = reference[n + BLEED_MARGIN]
             voicePower += v * v
             backingPower += r * r
-            val from = n + BLEED_MARGIN - LAG_RANGE
-            for (k in likeness.indices) likeness[k] += v * s.reference[from + k]
+            val from = n + BLEED_MARGIN - LATEST
+            for (k in likeness.indices) likeness[k] += v * reference[from + k]
         }
     }
     val best = likeness.indices.maxBy { abs(likeness[it]) }
     if (abs(likeness[best]) < MIN_LIKENESS * sqrt(voicePower * backingPower) || voicePower == 0.0) return null
-    return best - LAG_RANGE
+    return best - LATEST
+}
+
+/** What makes a sound flat ([WHITENING]): each sample less what the backing's last ones foretell, by least squares. */
+private fun flattening(stretches: List<Stretch>): (FloatArray) -> FloatArray {
+    val auto = DoubleArray(WHITENING + 1)
+    for (s in stretches) {
+        val r = s.reference
+        for (k in auto.indices) for (n in k until r.size) auto[k] += r[n].toDouble() * r[n - k]
+    }
+    val a = solve(WHITENING, ridged(auto), auto.copyOfRange(1, WHITENING + 1))
+    return { x ->
+        FloatArray(x.size) { n ->
+            var y = x[n]
+            for (k in 1..minOf(WHITENING, n)) y -= a[k - 1] * x[n - k]
+            y
+        }
+    }
 }
 
 /** Solves [size] equations, [a] times x = [b], symmetric and positive as least squares give, by elimination. */

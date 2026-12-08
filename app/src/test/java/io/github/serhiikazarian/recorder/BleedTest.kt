@@ -1,8 +1,12 @@
 package io.github.serhiikazarian.recorder
 
+import kotlin.math.PI
+import kotlin.math.exp
 import kotlin.math.pow
+import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlin.random.Random
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -42,11 +46,31 @@ class BleedTest {
         assertTakenOut(all)
     }
 
+    @Test
+    fun aCopyLongLateUnderStrummedChordsIsFound() {
+        // Chords strummed twice a second, a third as loud on the speaker, 36 ms late (Serj's phone), under a part.
+        val random = Random(7)
+        val strum = { at: Int ->
+            val notes = if (at / 48_000 % 2 == 0) listOf(220.0, 277.2, 329.6) else listOf(196.0, 246.9, 293.7)
+            val pick = (random.nextFloat() - 0.5f) * 0.6f * exp(-at.mod(24_000) / 400f)
+            notes.sumOf { sin(2 * PI * it * at / 48_000) }.toFloat() / 3 + pick
+        }
+        val all = List(6) { s ->
+            val origin = s * 30_000 - BLEED_MARGIN
+            val reference = FloatArray(frames + 2 * BLEED_MARGIN) { strum(origin + it) }
+            val part = { random.nextFloat() - 0.5f }
+            Stretch(FloatArray(frames) { n -> 0.3f * reference[n + BLEED_MARGIN - 1_740] + 0.05f * part() }, reference)
+        }
+        assertEquals(-1_740, checkNotNull(fitBleed(all)).lag)
+    }
+
     /** Over 20 dB less of the speaker's copy once it is worked out and taken back out. */
     private fun assertTakenOut(all: List<Stretch>) {
         val bleed = checkNotNull(fitBleed(all))
         val before = power(all.flatMap { it.voice.toList() })
-        val after = power(all.flatMap { s -> s.voice.indices.map { s.voice[it] - bleed.at(s.reference, it) } })
+        val after = power(
+            all.flatMap { s -> s.voice.indices.map { s.voice[it] - bleed.at(s.reference, it, -BLEED_MARGIN) } },
+        )
         assertTrue("$before -> $after", after < before / 10)
     }
 

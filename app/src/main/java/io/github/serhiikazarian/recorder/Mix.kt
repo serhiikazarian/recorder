@@ -220,15 +220,12 @@ internal class Backing(
     private val frames: Long,
     private val loop: Boolean,
 ) {
-    /**
-     * Its channels as one, under the voice's frames from [first] - [BLEED_MARGIN] to [first] + [frames] +
-     * [BLEED_MARGIN] by [clock]: what the speaker played there ([Bleed]).
-     */
-    fun reference(clock: BackingClock, first: Long, frames: Int) = FloatArray(frames + 2 * BLEED_MARGIN) { m ->
-        val at = clock.at(first + m - BLEED_MARGIN)
+    /** Its channels as one, under [frames] of the voice's from [from] by [clock]: what the speaker played ([Bleed]). */
+    fun reference(clock: BackingClock, from: Long, frames: Int) = FloatArray(frames) { m ->
+        val at = clock.at(from + m)
         var sum = 0f
         for (c in 0 until channels) sum += sample(at, c)
-        sum / channels * clock.speaker(first + m - BLEED_MARGIN)
+        sum / channels * clock.speaker(from + m)
     }
 
     /** Its [channel] at frame [at], between two frames by straight line; 0 outside it, -1..1. */
@@ -253,8 +250,8 @@ internal class Chunk(val first: Long, val frames: Int, val samples: ShortBuffer)
 
 /**
  * Mixes the voice, [voiceChannels] 16-bit samples a frame, each channel without its speaker's copy ([bleeds]), with
- * the [backing] where [clock] puts it, at [gains] (voice, backing); [channels] out, the larger of the two, a mono part
- * heard on both.
+ * the [backing] where [clock] puts it, moved to where it was heard ([heardAt], frames: the copy's lag), at [gains]
+ * (voice, backing); [channels] out, the larger of the two, a mono part heard on both.
  */
 internal class Mixer(
     private val voiceChannels: Int,
@@ -262,8 +259,17 @@ internal class Mixer(
     private val clock: BackingClock,
     private val gains: Pair<Float, Float>,
     private val bleeds: List<Bleed?> = emptyList(),
+    private val heardAt: Int = bleeds.heardAt(),
 ) {
     val channels = maxOf(voiceChannels, backing?.channels ?: 1)
+
+    private val copies = bleeds.filterNotNull()
+
+    /** The backing the speaker's copies reach under a chunk, against its first frame: from here... */
+    private val copyFrom = copies.minOfOrNull { it.start } ?: 0
+
+    /** ...to just before this many frames past its last. */
+    private val copyPast = copies.maxOfOrNull { it.end } ?: 0
 
     /** Mixes [chunk] into [out], interleaved. Keeps nothing, so chunks mix on several cores at once ([onCores]). */
     fun mix(chunk: Chunk, out: FloatArray) {
@@ -273,7 +279,7 @@ internal class Mixer(
         for (f in 0 until chunk.frames) {
             val gain = voiceGain * clock.kept(chunk.first + f)
             for (v in 0 until voiceChannels) voice[v] = voiceAt(chunk, reference, f, v) * gain
-            val at = clock.at(chunk.first + f)
+            val at = clock.at(chunk.first + f + heardAt)
             for (c in 0 until channels) {
                 val played = backing?.sample(at, c) ?: 0f
                 out[f * channels + c] = voice[c.coerceAtMost(voiceChannels - 1)] + played * backingGain
@@ -281,13 +287,17 @@ internal class Mixer(
         }
     }
 
-    /** What the backing played under [chunk], for its speaker's copy; null without one to take out. */
-    private fun reference(chunk: Chunk) =
-        if (bleeds.any { it != null }) backing?.reference(clock, chunk.first, chunk.frames) else null
+    /** What the backing played under [chunk], from [copyFrom] on, for its speaker's copy; null without one. */
+    private fun reference(chunk: Chunk) = if (copies.isEmpty()) {
+        null
+    } else {
+        backing?.reference(clock, chunk.first + copyFrom, chunk.frames + copyPast - copyFrom)
+    }
 
     /** The voice's channel [v] at frame [f] of [chunk], -1..1, its speaker's copy taken out. */
     private fun voiceAt(chunk: Chunk, reference: FloatArray?, f: Int, v: Int): Float =
-        chunk.samples.get(f * voiceChannels + v) / 32768f - (reference?.let { bleeds[v]?.at(it, f) } ?: 0f)
+        chunk.samples.get(f * voiceChannels + v) / 32768f -
+            (reference?.let { bleeds[v]?.at(it, f, copyFrom) } ?: 0f)
 }
 
 /**
@@ -307,7 +317,7 @@ internal fun balance(
     val powers = DoubleArray(part.size) { part[it].power }
     val voice = soundingLevel(powers)
     backing ?: return gains(voice, 0f)
-    val played = Mixer(voiceChannels, backing, clock, 0f to 1f).heard(chunks, rate)
+    val played = Mixer(voiceChannels, backing, clock, 0f to 1f, heardAt = bleeds.heardAt()).heard(chunks, rate)
     val sounding = sounding(powers)
     if (voice == 0f) return gains(0f, sqrt(sounding.map { played[it].power }.average()).toFloat())
     val over = standsOver(sounding.bands(part), sounding.bands(played))

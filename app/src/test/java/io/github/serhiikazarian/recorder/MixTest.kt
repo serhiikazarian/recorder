@@ -194,10 +194,24 @@ class MixTest {
     @Test
     fun theReferenceIsTheBackingsChannelsAsOne() {
         val backing = Backing(ShortBuffer.wrap(shortArrayOf(8_192, -8_192, 16_384, 0)), 2, 48_000, 2, loop = false)
-        val reference = backing.reference(BackingClock(emptyList(), 48_000, 48_000), 0, 2)
-        assertEquals(2 + 2 * BLEED_MARGIN, reference.size)
-        assertEquals(0f, reference[BLEED_MARGIN], 0.0001f)
-        assertEquals(0.25f, reference[BLEED_MARGIN + 1], 0.0001f)
+        val reference = backing.reference(BackingClock(emptyList(), 48_000, 48_000), -1, 3)
+        assertEquals(3, reference.size)
+        assertEquals(0f, reference[0], 0f)
+        assertEquals(0f, reference[1], 0.0001f)
+        assertEquals(0.25f, reference[2], 0.0001f)
+    }
+
+    @Test
+    fun theBackingIsMixedWhereTheSpeakersCopySaysItWasHeard() {
+        // Heard 100 frames late: under the voice's frame 200, the backing's 100.
+        val backing = Backing(ShortBuffer.wrap(ShortArray(1_000) { it.toShort() }), 1, 48_000, 1_000, loop = false)
+        val clock = BackingClock(emptyList(), 48_000, 48_000)
+        val out = FloatArray(1)
+        val chunk = Chunk(200, 1, ShortBuffer.wrap(shortArrayOf(0)))
+        Mixer(1, backing, clock, 0f to 1f, listOf(Bleed(-100, floatArrayOf(0.5f)))).mix(chunk, out)
+        assertEquals(100 / 32768f, out[0], 1e-7f)
+        Mixer(1, backing, clock, 0f to 1f).mix(chunk, out)
+        assertEquals(200 / 32768f, out[0], 1e-7f)
     }
 
     @Test

@@ -252,7 +252,8 @@ internal object Mixdown {
             fitBleed(
                 chunks.map { chunk ->
                     val voice = FloatArray(chunk.frames) { chunk.samples.get(it * channels + c) / 32768f }
-                    Stretch(voice, backing.reference(clock, chunk.first, chunk.frames))
+                    val around = chunk.frames + 2 * BLEED_MARGIN
+                    Stretch(voice, backing.reference(clock, chunk.first - BLEED_MARGIN, around))
                 },
             )
         }
