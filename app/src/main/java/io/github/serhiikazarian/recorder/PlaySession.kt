@@ -5,16 +5,25 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.graphics.drawable.AdaptiveIconDrawable
 import android.media.MediaMetadata
 import android.media.session.MediaSession
 import android.media.session.PlaybackState
 import android.os.IBinder
 import androidx.core.app.ServiceCompat
 import androidx.core.content.IntentCompat
-import androidx.core.graphics.drawable.toBitmap
+import androidx.core.graphics.applyCanvas
+import androidx.core.graphics.createBitmap
+import kotlin.math.roundToInt
 
-/** The side of the picture the media card shows, in px: enough for its square, small enough to pass around. */
-private const val PICTURE_PX = 256
+/**
+ * The side of the picture the media card and the lock screen show, in px: sharp across the screen's width (Serj:
+ * "smeared" at 256), within the most Android passes on (320 dp).
+ */
+private const val PICTURE_PX = 1_024
+
+/** Of the icon's square, the middle share the picture shows: the recorder all but fills it, on the icon's colour. */
+private const val PICTURE_SHARE = 0.7f
 
 /** What the headphones' button may do: play and pause. */
 private const val ACTIONS = PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or PlaybackState.ACTION_PLAY_PAUSE
@@ -33,11 +42,21 @@ internal class PlaySession(context: Context, private val play: () -> Unit, priva
     private var notification: Notification? = null
 
     /**
-     * The app's icon, as the media card's picture. Left empty, ColorOS drew a stand-in grey note there, and the card's
-     * top clipped as it grew to its full size (Serj: "wierd clipping in the top part", 4.13).
+     * The app's icon, as the media card's picture: its layers drawn square, without the launcher's mask, cropped to
+     * the recorder ([PICTURE_SHARE]). Left empty, ColorOS drew a stand-in grey note there, and the card's top clipped
+     * as it grew to its full size (Serj: "wierd clipping in the top part", 4.13).
      */
     private val picture by lazy {
-        context.getDrawable(R.mipmap.ic_launcher)?.toBitmap(PICTURE_PX, PICTURE_PX)
+        val icon = context.getDrawable(R.mipmap.ic_launcher) as? AdaptiveIconDrawable ?: return@lazy null
+        val whole = (PICTURE_PX / PICTURE_SHARE).roundToInt()
+        val shift = (PICTURE_PX - whole) / 2f
+        createBitmap(PICTURE_PX, PICTURE_PX).applyCanvas {
+            translate(shift, shift)
+            for (layer in listOfNotNull(icon.background, icon.foreground)) {
+                layer.setBounds(0, 0, whole, whole)
+                layer.draw(this)
+            }
+        }
     }
 
     private val callback = object : MediaSession.Callback() {
