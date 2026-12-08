@@ -53,9 +53,6 @@ private const val PILL_SWELL = 1.06f
 /** How far the Record pill's red glows around it, as the record button's does. */
 private val PillGlow = 6.dp
 
-/** How faint Record is while there is no time to record yet. */
-private const val PILL_OFF_ALPHA = 0.38f
-
 /**
  * A swipe up from the record button: how long to record, on half a rotary dial that stands on the bottom edge of
  * the screen. 1, 3, 5, 15, 30 or 55 minutes, or Other for any time up to 5 hours. Record starts it; it then stops
@@ -90,7 +87,8 @@ internal fun TimerPanel(dial: TimerDialState, onStart: (Long) -> Unit) {
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
         Column(Modifier.fillMaxWidth().padding(bottom = lift), horizontalAlignment = Alignment.CenterHorizontally) {
-            RecordButton(dial.minutes, onStart)
+            // The time is read only on the tap, so turning the wheel leaves Record as it is.
+            RecordButton { dial.minutes?.let { onStart(it * 60_000L) } }
             AnimatedContent(
                 targetState = dial.free,
                 transitionSpec = { fadeIn(tween(HINT_SWAP_MS)).togetherWith(fadeOut(tween(HINT_SWAP_MS))) },
@@ -114,11 +112,10 @@ internal fun TimerPanel(dial: TimerDialState, onStart: (Long) -> Unit) {
  * crosses it once while it pops; under a finger it lights and swells a little.
  */
 @Composable
-private fun RecordButton(minutes: Int?, onStart: (Long) -> Unit) {
+private fun RecordButton(onClick: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
     val swell = rememberPressSwell(interaction, PILL_SWELL, greet = true)
     val light = rememberWelcome(skip = false)
-    val on = minutes != null
     Text(
         stringResource(R.string.timer_start),
         Modifier
@@ -126,7 +123,6 @@ private fun RecordButton(minutes: Int?, onStart: (Long) -> Unit) {
             .graphicsLayer {
                 scaleX = swell()
                 scaleY = swell()
-                alpha = if (on) 1f else PILL_OFF_ALPHA
             }
             .shadow(PillGlow, CircleShape, ambientColor = RecordRed, spotColor = RecordRed)
             .clip(CircleShape)
@@ -136,9 +132,7 @@ private fun RecordButton(minutes: Int?, onStart: (Long) -> Unit) {
                 val at = light()
                 if (at > 0f && at < 1f) drawRect(welcomeLight(size.width, size.height, at))
             }
-            .clickable(interaction, ripple(color = Color.White), enabled = on, role = Role.Button) {
-                minutes?.let { onStart(it * 60_000L) }
-            }
+            .clickable(interaction, ripple(color = Color.White), role = Role.Button, onClick = onClick)
             .padding(horizontal = 28.dp, vertical = 10.dp),
         color = Color.White,
         style = NameType,
