@@ -1,14 +1,18 @@
 package io.github.serhiikazarian.recorder.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -117,26 +121,32 @@ private fun updateSpec(state: UpdateUi, actions: UpdateActions): Spec {
     }
 }
 
-/** The dialog's [text] and its download bar at [progress] (see [Spec.progress]), whichever are given. */
+/**
+ * The dialog's [text] and its download bar at [progress] (see [Spec.progress]), whichever are given. Full width, and
+ * the bar on a line of text's height, so Checking and its answer are the same size, in the same place.
+ */
 @Composable
 private fun UpdateText(text: String?, progress: Float?) {
-    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         if (text != null) Text(text, style = BodyType)
         if (progress != null) {
-            val modifier = Modifier.fillMaxWidth()
-            val color = MaterialTheme.colorScheme.onSurface
-            val track = MaterialTheme.colorScheme.surfaceContainerHighest
-            if (progress < 0f) {
-                LinearProgressIndicator(modifier = modifier, color = color, trackColor = track)
-            } else {
-                LinearProgressIndicator(
-                    progress = { progress },
-                    modifier = modifier,
-                    color = color,
-                    trackColor = track,
-                    // No dot at the end of the track.
-                    drawStopIndicator = {},
-                )
+            val line = with(LocalDensity.current) { BodyType.lineHeight.toDp() }
+            Box(Modifier.fillMaxWidth().height(line), contentAlignment = Alignment.Center) {
+                val modifier = Modifier.fillMaxWidth()
+                val color = MaterialTheme.colorScheme.onSurface
+                val track = MaterialTheme.colorScheme.surfaceContainerHighest
+                if (progress < 0f) {
+                    LinearProgressIndicator(modifier = modifier, color = color, trackColor = track)
+                } else {
+                    LinearProgressIndicator(
+                        progress = { progress },
+                        modifier = modifier,
+                        color = color,
+                        trackColor = track,
+                        // No dot at the end of the track.
+                        drawStopIndicator = {},
+                    )
+                }
             }
         }
     }

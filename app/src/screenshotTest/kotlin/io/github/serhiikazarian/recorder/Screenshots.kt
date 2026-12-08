@@ -48,6 +48,9 @@ import io.github.serhiikazarian.recorder.ui.ShutterButton
 import io.github.serhiikazarian.recorder.ui.TimerDialState
 import io.github.serhiikazarian.recorder.ui.TimerPanel
 import io.github.serhiikazarian.recorder.ui.TipsCard
+import io.github.serhiikazarian.recorder.ui.UpdateActions
+import io.github.serhiikazarian.recorder.ui.UpdateDialog
+import io.github.serhiikazarian.recorder.ui.UpdateUi
 import io.github.serhiikazarian.recorder.ui.Waveform
 import io.github.serhiikazarian.recorder.ui.rememberTimerDial
 
@@ -251,6 +254,23 @@ fun Searching() = Screen(search = "2026")
 @PhoneDark
 @Composable
 fun SetupBanner() = Screen(background = unsetPhone)
+
+/** Checking for an update and its answer: the two dialogs in one place, of one size. */
+@PreviewTest
+@PhoneDark
+@Composable
+fun UpdateChecking() {
+    Screen()
+    RecorderTheme { UpdateDialog(UpdateUi.Checking, UpdateActions()) }
+}
+
+@PreviewTest
+@PhoneDark
+@Composable
+fun UpdateLatest() {
+    Screen()
+    RecorderTheme { UpdateDialog(UpdateUi.UpToDate("4.54"), UpdateActions()) }
+}
 
 @PreviewTest
 @PhoneDark
