@@ -177,6 +177,7 @@ class RecordingService : Service() {
             val rate = overdub?.let { Mixdown.voiceRate(this, it.uri) } ?: WavTake.RATE
             val mixed = music || overdub != null
             val wav = if (wavFile || mixed) openWav(music = mixed, rate = rate) else null
+            check(overdub == null || wav != null) { "No clean path for the overdub's voice: it would lose its backing" }
             // Asked for a WAV and refused one: the take is an .m4a, and the user is told so.
             if (wavFile && wav == null) Recorder.notify(this, R.string.wav_refused)
             wavTake = wav
@@ -351,13 +352,15 @@ class RecordingService : Service() {
      */
     private fun openWav(music: Boolean, rate: Int): WavTake? {
         val device = AudioInput.chosenDevice(this)
-        for (source in AudioInput.sources(this, music)) {
-            for (channels in intArrayOf(2, 1)) {
-                try {
-                    val take = WavTake.open(source, channels, device, rate)
-                    return take
-                } catch (e: Exception) {
-                    Log.w(TAG, "WAV refused from source $source with $channels channel(s)", e)
+        // An overdub's 44.1 kHz the phone refuses is asked again at its own 48 kHz: the mix converts the backing.
+        for (tried in listOf(rate, WavTake.RATE).distinct()) {
+            for (source in AudioInput.sources(this, music)) {
+                for (channels in intArrayOf(2, 1)) {
+                    try {
+                        return WavTake.open(source, channels, device, tried)
+                    } catch (e: Exception) {
+                        Log.w(TAG, "WAV refused from source $source with $channels channel(s) at $tried Hz", e)
+                    }
                 }
             }
         }

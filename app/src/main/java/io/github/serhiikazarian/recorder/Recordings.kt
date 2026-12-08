@@ -121,9 +121,11 @@ object Recordings {
      */
     fun finishCopy(context: Context, source: Recording, copy: Uri): Boolean = try {
         copyWhole(context, source.uri, copy)
-        // Before it is published: a finished copy is never taken for one cut off.
+        // Before it is published: a finished copy is never taken for one cut off, and a kill here publishes it next
+        // start.
         check(Takes.keep(context, copy)) { "Could not note $copy as kept" }
         check(publish(context, copy)) { "MediaStore did not finish $copy" }
+        Takes.published(context, copy)
         true
     } catch (e: Exception) {
         Log.w(TAG, "Could not copy ${source.uri}", e)
@@ -171,7 +173,8 @@ object Recordings {
         context.contentResolver.query(
             collection,
             projection,
-            // Only what the app records: audio another app puts in the folder is not listed, nor renamed to an .m4a.
+            // Only the app's own kinds of file in its own folder, whoever owns them: an earlier install's recordings
+            // count as another app's. Audio of other kinds another app puts there is not listed, nor renamed.
             "${MediaStore.Audio.Media.RELATIVE_PATH} = ? AND " +
                 "(${MediaStore.Audio.Media.DISPLAY_NAME} LIKE ? OR ${MediaStore.Audio.Media.DISPLAY_NAME} LIKE ?)",
             arrayOf(FOLDER, "%$EXTENSION", "%$WAV_EXTENSION"),

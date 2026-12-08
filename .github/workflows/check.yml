@@ -295,6 +295,18 @@ jobs:
           fi
           cp "$aab" "Recorder-$VERSION-play.aab"
 
+      - name: Check the Play build has no updater or battery prompt
+        run: |
+          manifest=$(find app/build/intermediates -path '*play*' -name AndroidManifest.xml | grep -m1 merged_manifest)
+          if [ -z "$manifest" ]; then
+            echo "::error::No merged Play manifest found."
+            exit 1
+          fi
+          if grep -nE 'permission\.(INTERNET|REQUEST_INSTALL_PACKAGES|REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)"|FileProvider' "$manifest"; then
+            echo "::error::The Play build asks for what only the GitHub build may (src/play/AndroidManifest.xml)."
+            exit 1
+          fi
+
       - uses: actions/upload-artifact@v4
         with:
           name: apk

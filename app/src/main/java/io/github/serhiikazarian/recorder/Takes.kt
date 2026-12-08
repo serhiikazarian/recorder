@@ -152,8 +152,16 @@ object Takes {
         if (!journal(context).set(uri.toString(), Step.DELETE)) Log.w(TAG, "Could not note $uri as discarded")
     }
 
-    /** The file [uri], noted by [noteDiscard], is to stay after all: a copy written whole, about to be published. */
-    fun keep(context: Context, uri: Uri) = journal(context).clear(uri.toString())
+    /**
+     * The file [uri], noted by [noteDiscard], is to stay after all: a copy written whole, about to be published. Noted
+     * as owed publishing until [published], so a kill in between publishes it next start.
+     */
+    fun keep(context: Context, uri: Uri) = journal(context).set(uri.toString(), Step.PUBLISH)
+
+    /** The file [uri], kept by [keep], is published: nothing is owed to it any more. */
+    fun published(context: Context, uri: Uri) {
+        if (!journal(context).clear(uri.toString())) Log.w(TAG, "Could not cross out $uri")
+    }
 
     /**
      * Every file still owed something from an earlier run. Only meaningful in a fresh process, read
