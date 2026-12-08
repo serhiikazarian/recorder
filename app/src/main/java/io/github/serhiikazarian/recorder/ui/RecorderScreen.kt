@@ -42,8 +42,10 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
@@ -204,6 +206,9 @@ fun RecorderScreen(
         onTick = actions.countdownTick,
         onFinish = actions.record,
     )
+    // Asked by the discard button, and by a back swipe on the recording, which would otherwise leave the app.
+    var confirmDiscard by remember { mutableStateOf(false) }
+    val askDiscard = { confirmDiscard = true }
     val panes = @Composable { modifier: Modifier ->
         Panes(
             active = active,
@@ -217,6 +222,7 @@ fun RecorderScreen(
             initialSelection = initialSelection,
             initialSearch = initialSearch,
             countdown = countdown,
+            askDiscard = askDiscard,
             modifier = modifier,
         )
     }
@@ -230,14 +236,15 @@ fun RecorderScreen(
     if (LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE) {
         Row(screen) {
             panes(Modifier.weight(1f).fillMaxHeight())
-            ControlBar(active, countdown, actions, vertical = true)
+            ControlBar(active, countdown, actions, askDiscard, vertical = true)
         }
     } else {
         Column(screen) {
             panes(Modifier.weight(1f).fillMaxWidth())
-            ControlBar(active, countdown, actions, vertical = false)
+            ControlBar(active, countdown, actions, askDiscard, vertical = false)
         }
     }
+    if (confirmDiscard) DiscardDialog(actions.discard) { confirmDiscard = false }
 }
 
 /** The library or the recording in progress, with the countdown and messages on top. */
@@ -254,6 +261,7 @@ private fun Panes(
     initialSelection: Set<Long>,
     initialSearch: String?,
     countdown: Countdown,
+    askDiscard: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Box(modifier) {
@@ -271,7 +279,7 @@ private fun Panes(
             label = "pane",
         ) { shown ->
             if (shown != null) {
-                RecordingPane(shown, levels)
+                RecordingPane(shown, levels, onBack = askDiscard)
             } else {
                 LibraryPane(recordings, playback, background, actions, arrival, initialSelection, initialSearch)
             }
@@ -289,9 +297,12 @@ private fun Panes(
 }
 
 @Composable
-private fun RecordingPane(active: RecState.Active, levels: () -> FloatArray) {
+private fun RecordingPane(active: RecState.Active, levels: () -> FloatArray, onBack: () -> Unit) {
+    // Back asks to discard ([onBack]); the pane shrinks a little with the swipe and grows back.
+    val back = remember { BackPreview(leaves = false) }
+    back.Follow(onBack = onBack)
     // No side margins: the waveform runs to the edges of the screen and fades into them.
-    Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(Modifier.fillMaxSize().then(back.modifier), horizontalAlignment = Alignment.CenterHorizontally) {
         Spacer(Modifier.weight(1f))
         StatusLabel(paused = active.paused)
         Spacer(Modifier.height(4.dp))

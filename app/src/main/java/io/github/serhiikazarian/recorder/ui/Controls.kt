@@ -160,8 +160,13 @@ private const val WELCOME_LIGHT = 0.6f
  * a column at its side, with a smaller record button.
  */
 @Composable
-internal fun ControlBar(active: RecState.Active?, countdown: Countdown, actions: RecorderActions, vertical: Boolean) {
-    var confirmDiscard by remember { mutableStateOf(false) }
+internal fun ControlBar(
+    active: RecState.Active?,
+    countdown: Countdown,
+    actions: RecorderActions,
+    askDiscard: () -> Unit,
+    vertical: Boolean,
+) {
     var timing by rememberSaveable { mutableStateOf(false) }
     val paused = active?.paused == true
     val discardSlot = @Composable {
@@ -169,7 +174,7 @@ internal fun ControlBar(active: RecState.Active?, countdown: Countdown, actions:
             RoundAction(
                 icon = R.drawable.ic_delete,
                 label = stringResource(R.string.action_discard),
-                onClick = { confirmDiscard = true },
+                onClick = askDiscard,
             )
         }
     }
@@ -201,18 +206,6 @@ internal fun ControlBar(active: RecState.Active?, countdown: Countdown, actions:
         }
     }
     ControlLayout(vertical, discardSlot, shutter, pauseSlot)
-    if (confirmDiscard) {
-        ConfirmDialog(
-            title = stringResource(R.string.discard_title),
-            text = stringResource(R.string.discard_text),
-            confirm = stringResource(R.string.action_discard),
-            onConfirm = {
-                confirmDiscard = false
-                actions.discard()
-            },
-            onDismiss = { confirmDiscard = false },
-        )
-    }
     if (timing) {
         TimerDialog(
             onStart = { ms ->
@@ -222,6 +215,21 @@ internal fun ControlBar(active: RecState.Active?, countdown: Countdown, actions:
             onDismiss = { timing = false },
         )
     }
+}
+
+/** Asks before the take is thrown away for good. [onClose] closes it, also before [onDiscard]; Cancel keeps it. */
+@Composable
+internal fun DiscardDialog(onDiscard: () -> Unit, onClose: () -> Unit) {
+    ConfirmDialog(
+        title = stringResource(R.string.discard_title),
+        text = stringResource(R.string.discard_text),
+        confirm = stringResource(R.string.action_discard),
+        onConfirm = {
+            onClose()
+            onDiscard()
+        },
+        onDismiss = onClose,
+    )
 }
 
 /** The three controls in a row under the screen, or, [vertical], in a column at its side. */
