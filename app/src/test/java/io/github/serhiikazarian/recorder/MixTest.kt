@@ -57,6 +57,21 @@ class MixTest {
     }
 
     @Test
+    fun aPartTooQuietToRaiseAllTheWayStillSitsOnTop() {
+        // 40 dB under a normal take: raised by the most allowed, 30 dB, and the backing brought under it.
+        val (v, b) = gains(0.002f, 0.3f)
+        assertEquals(31.6f, v, 0.01f)
+        assertEquals(PART_OVER_BACKING, 0.002f * v / (0.3f * b), 0.001f)
+    }
+
+    @Test
+    fun aTakeWithNothingInItKeepsTheBacking() {
+        val (_, b) = gains(0f, 0.3f)
+        val normal = NORMAL_TAKE * OVERDUB_TRIM / hypot(1f, 1f / PART_OVER_BACKING)
+        assertEquals(normal / PART_OVER_BACKING, 0.3f * b, 1e-4f)
+    }
+
+    @Test
     fun aPartPlayedOverTheSpeakersCopyIsRaisedToItsBalance() {
         // A backing at 0.5 heard on the speaker at 0.3; a part at 0.1 played over the first chunk, the second empty.
         val frames = 4_096

@@ -85,12 +85,16 @@ private const val LEVEL_SLACK_DB = 0.5f
 internal fun gainTo(level: Float, to: Float): Float = if (level * MAX_GAIN <= to) MAX_GAIN else to / level
 
 /**
- * The gains of the voice and the backing, on average as loud as [voice] and [backing]: the backing [PART_OVER_BACKING]
- * under the voice, the two together (as unrelated sounds add) at [NORMAL_TAKE], a touch under it ([OVERDUB_TRIM]).
+ * The gains of the voice and the backing, on average as loud as [voice] and [backing]: the two together (as unrelated
+ * sounds add) at [NORMAL_TAKE], a touch under it ([OVERDUB_TRIM]), and the backing [PART_OVER_BACKING] under the voice
+ * as it comes out. A part too quiet to raise all the way ([MAX_GAIN]) takes the backing down with it, so it stays on
+ * top (Serj, 4.54: "Отталкиваться надо от громкости нового трека"); a take with nothing in it keeps the backing.
  */
 internal fun gains(voice: Float, backing: Float): Pair<Float, Float> {
     val part = NORMAL_TAKE * OVERDUB_TRIM / hypot(1f, 1f / PART_OVER_BACKING)
-    return gainTo(voice, part) to gainTo(backing, part / PART_OVER_BACKING)
+    val voiceGain = gainTo(voice, part)
+    val heard = if (voice > 0f) voice * voiceGain else part
+    return voiceGain to gainTo(backing, heard / PART_OVER_BACKING)
 }
 
 /**
