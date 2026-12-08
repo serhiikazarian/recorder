@@ -170,8 +170,8 @@ class WaveShapeTest {
     fun theUnheardPastIsMirroredFromTheOldestLevel() {
         val heard = FloatArray(12) { it / 12f }
         val shown = echoPast(heard, recorded = 30)
-        // Oldest first: there and back through the heard levels, then the heard ones themselves.
-        val expected = heard.toList().takeLast(6) + heard.reversed() + heard.toList()
+        // Oldest first: the heard levels mirrored once, then the heard ones themselves; dots before.
+        val expected = heard.reversed() + heard.toList()
         assertEquals(expected, shown.toList())
     }
 
