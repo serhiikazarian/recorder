@@ -185,10 +185,10 @@ internal object Mixdown {
         val runs = clock.runs
         val lags = runs.indices.toList().onCores { r ->
             val run = sampled.filter { it.first >= runs[r] && it.first < runs.getOrElse(r + 1) { Long.MAX_VALUE } }
-            if (runs.size == 1 || run.isEmpty()) whole else echoLag(run.spread(RUN_STRETCHES).map(stretch), whole)
-                ?: whole
+            val own = run.takeIf { runs.size > 1 && it.isNotEmpty() }?.spread(RUN_STRETCHES)?.map(stretch)
+            own?.let { echoLag(it, whole) } ?: whole
         }
-        Log.i(TAG, "The speaker's copy came ${lags.map { -it }} frames late, run by run, at ${clock.voiceRate}")
+        android.util.Log.i(TAG, "The speaker's copy came ${lags.map { -it }} frames late, run by run")
         return clock.heard(lags)
     }
 
