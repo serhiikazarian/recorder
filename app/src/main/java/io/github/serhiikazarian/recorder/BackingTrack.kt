@@ -71,7 +71,7 @@ class BackingTrack(context: Context, uri: Uri, loop: Boolean, private val onInte
     }
 
     /** Whether it plays on the phone's speaker, where the microphone hears it; not in headphones. */
-    fun onSpeaker(): Boolean = audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS).none { it.type in HEADPHONES }
+    private fun onSpeaker(): Boolean = audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS).none { it.type in HEADPHONES }
 
     /** Sets the player's gain for [phoneDb] where it plays now; how loud, in dB, the speaker plays it. */
     private fun level(): Float {

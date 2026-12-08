@@ -95,7 +95,6 @@
     <string name="error_play_refused">Під час дзвінка відтворення недоступне</string>
     <string name="error_overdub">Не вдалося почати овердаб</string>
     <string name="overdub_interrupted">Запис на паузі: фонова доріжка зупинилася</string>
-    <string name="overdub_headphones">Підключіть навушники, щоб мікрофон не чув фонову доріжку</string>
     <string name="mic_taken">Інший застосунок перехопив мікрофон</string>
     <string name="call_resuming">Запис відновиться за 10 с.</string>
 

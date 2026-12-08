@@ -208,7 +208,6 @@ class RecordingService : Service() {
             calls.resumed()
             watched = (recorder ?: wav?.monitor)?.also { it.registerAudioRecordingCallback(mainExecutor, silenceWatch) }
             check(backing?.play() != false) { "Android would not give the backing track the sound" }
-            if (backing?.onSpeaker() == true) Recorder.notify(this, R.string.overdub_headphones)
             anchorBacking(uri)
             mutableLevels.value = FloatArray(0)
             mutableState.value = RecState.Active(
