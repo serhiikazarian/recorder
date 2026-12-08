@@ -5,10 +5,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
@@ -29,6 +27,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
@@ -47,14 +47,11 @@ private val GestureBarMax = 32.dp
 /** How fast the hint over the dial changes. */
 private const val HINT_SWAP_MS = 220
 
-/** The Record pill's fill in dark mode: strong record red under a white word. */
-private const val PILL_TINT_DARK = 0.55f
-
-/** The Record pill's fill in light mode: a breath of record red under a deep red word. */
-private const val PILL_TINT_LIGHT = 0.16f
-
 /** How far the Record pill swells under a finger: a tiny spring, the record button's own ([rememberPressSwell]). */
 private const val PILL_SWELL = 1.06f
+
+/** How far the Record pill's red glows around it, as the record button's does. */
+private val PillGlow = 6.dp
 
 /** How faint Record is while there is no time to record yet. */
 private const val PILL_OFF_ALPHA = 0.38f
@@ -112,15 +109,16 @@ internal fun TimerPanel(dial: TimerDialState, onStart: (Long) -> Unit) {
     }
 }
 
-/** Record, alone and centred over the dial, in a pill that lights and swells a little under a finger. */
+/**
+ * Record, alone and centred over the dial, in the record button's glossy red: as the sheet opens, the welcome light
+ * crosses it once while it pops; under a finger it lights and swells a little.
+ */
 @Composable
 private fun RecordButton(minutes: Int?, onStart: (Long) -> Unit) {
     val interaction = remember { MutableInteractionSource() }
-    val swell = rememberPressSwell(interaction, PILL_SWELL)
+    val swell = rememberPressSwell(interaction, PILL_SWELL, greet = true)
+    val light = rememberWelcome(skip = false)
     val on = minutes != null
-    val dark = isSystemInDarkTheme()
-    val word = if (dark) Color.White else RecordRedDeep
-    val tint = if (dark) PILL_TINT_DARK else PILL_TINT_LIGHT
     Text(
         stringResource(R.string.timer_start),
         Modifier
@@ -128,14 +126,21 @@ private fun RecordButton(minutes: Int?, onStart: (Long) -> Unit) {
             .graphicsLayer {
                 scaleX = swell()
                 scaleY = swell()
+                alpha = if (on) 1f else PILL_OFF_ALPHA
             }
+            .shadow(PillGlow, CircleShape, ambientColor = RecordRed, spotColor = RecordRed)
             .clip(CircleShape)
-            .background(RecordRed.copy(alpha = if (on) tint else tint * PILL_OFF_ALPHA))
-            .clickable(interaction, ripple(color = word), enabled = on, role = Role.Button) {
+            .drawBehind {
+                drawRect(glossyRed(size.height))
+                drawRect(sheen(size.width, size.height))
+                val at = light()
+                if (at > 0f && at < 1f) drawRect(welcomeLight(size.width, size.height, at))
+            }
+            .clickable(interaction, ripple(color = Color.White), enabled = on, role = Role.Button) {
                 minutes?.let { onStart(it * 60_000L) }
             }
             .padding(horizontal = 28.dp, vertical = 10.dp),
-        color = if (on) word else word.copy(alpha = PILL_OFF_ALPHA),
+        color = Color.White,
         style = NameType,
     )
 }

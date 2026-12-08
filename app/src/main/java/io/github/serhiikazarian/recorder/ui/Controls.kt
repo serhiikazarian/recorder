@@ -3,6 +3,7 @@ package io.github.serhiikazarian.recorder.ui
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -71,6 +72,7 @@ import io.github.serhiikazarian.recorder.RecState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.filterIsInstance
+import kotlinx.coroutines.launch
 
 /** How fast a side button fades in as it pops up. */
 private const val SLOT_IN_MS = 180
@@ -336,7 +338,7 @@ fun ShutterButton(
     onLongClick: (() -> Unit)? = null,
     onSwipeUp: (() -> Unit)? = null,
     size: Dp = 96.dp,
-    welcome: () -> Float = rememberWelcome(recording),
+    welcome: () -> Float = rememberWelcome(skip = recording),
 ) {
     val interaction = remember { MutableInteractionSource() }
     val swell = rememberPressSwell(interaction)
@@ -393,19 +395,18 @@ fun ShutterButton(
 }
 
 /**
- * On each new open of the app (not a turn of the phone), with the button idle, a band of light crosses it once
- * from the top left to the bottom right, after the first frame is on screen. Its place, 0..1, read while drawing;
- * it stays 0 under reduce motion and in the pictures.
+ * On each new showing (not a turn of the phone), unless [skip], a band of light crosses the button once from the
+ * top left to the bottom right, after the first frame is on screen. Its place, 0..1, read while drawing; it stays 0
+ * under reduce motion and in the pictures.
  */
 @Composable
-private fun rememberWelcome(recording: Boolean): () -> Float {
+internal fun rememberWelcome(skip: Boolean): () -> Float {
     val sweep = remember { Animatable(0f) }
     var done by rememberSaveable { mutableStateOf(false) }
-    val skip = recording || reduceMotion() || LocalInspectionMode.current
+    val still = skip || reduceMotion() || LocalInspectionMode.current
     LaunchedEffect(Unit) {
-        if (done || skip) return@LaunchedEffect
-        withFrameNanos {} // the frame after the first one: the screen is showing
-        delay(WELCOME_WAIT_MS.toLong())
+        if (done || still) return@LaunchedEffect
+        awaitShowing()
         sweep.animateTo(1f, tween(WELCOME_MS, easing = EaseInOutSoft))
         done = true
     }
@@ -416,7 +417,7 @@ private fun rememberWelcome(recording: Boolean): () -> Float {
  * The welcome's band of white light, [at] 0..1 of its way along the diagonal; at 0 and 1 it lies wholly off the
  * button, so it slides in at the top left corner and out at the bottom right one.
  */
-private fun welcomeLight(width: Float, height: Float, at: Float): Brush {
+internal fun welcomeLight(width: Float, height: Float, at: Float): Brush {
     val middle = -WELCOME_BAND + at * (1 + 2 * WELCOME_BAND)
     return Brush.linearGradient(
         listOf(Color.Transparent, Color.White.copy(alpha = WELCOME_LIGHT), Color.Transparent),
@@ -425,31 +426,53 @@ private fun welcomeLight(width: Float, height: Float, at: Float): Brush {
     )
 }
 
+/** Waits for the frame after the first one, when the screen is showing, and for Android's opening motion to end. */
+private suspend fun awaitShowing() {
+    withFrameNanos {}
+    delay(WELCOME_WAIT_MS.toLong())
+}
+
 /**
  * Pressed, the button swells to [to] and, let go, settles back with a soft bounce. A quick tap still reaches
- * the full swell before settling. It is drawn larger, not laid out larger, so nothing around it moves.
+ * the full swell before settling. It is drawn larger, not laid out larger, so nothing around it moves. With
+ * [greet], it also pops once by itself on each new showing, with the welcome light ([rememberWelcome]).
  * The scale to draw at, read while drawing.
  */
 @Composable
-internal fun rememberPressSwell(interaction: MutableInteractionSource, to: Float = POP_SCALE): () -> Float {
+internal fun rememberPressSwell(
+    interaction: MutableInteractionSource,
+    to: Float = POP_SCALE,
+    greet: Boolean = false,
+): () -> Float {
     val scale = remember { Animatable(1f) }
-    val still = reduceMotion()
+    var greeted by rememberSaveable { mutableStateOf(!greet) }
+    val still = reduceMotion() || LocalInspectionMode.current
     LaunchedEffect(interaction, still) {
         if (still) {
             scale.snapTo(1f)
             return@LaunchedEffect
         }
+        if (!greeted) {
+            launch {
+                awaitShowing()
+                greeted = true
+                scale.popBack(to)
+            }
+        }
         interaction.interactions.filterIsInstance<PressInteraction>().collectLatest {
             when (it) {
                 is PressInteraction.Press -> scale.animateTo(to, spring(POP_DAMPING, POP_STIFFNESS))
-                is PressInteraction.Release, is PressInteraction.Cancel -> {
-                    scale.animateTo(to, spring(stiffness = POP_FINISH_STIFFNESS))
-                    scale.animateTo(1f, spring(dampingRatio = SETTLE_DAMPING, stiffness = SETTLE_STIFFNESS))
-                }
+                is PressInteraction.Release, is PressInteraction.Cancel -> scale.popBack(to)
             }
         }
     }
     return { scale.value }
+}
+
+/** Reaches [to] quickly, then settles back to its size with a soft bounce. */
+private suspend fun Animatable<Float, AnimationVector1D>.popBack(to: Float) {
+    animateTo(to, spring(stiffness = POP_FINISH_STIFFNESS))
+    animateTo(1f, spring(dampingRatio = SETTLE_DAMPING, stiffness = SETTLE_STIFFNESS))
 }
 
 /**
