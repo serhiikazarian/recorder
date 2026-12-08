@@ -63,8 +63,8 @@ android {
         applicationId = "io.github.serhiikazarian.recorder"
         minSdk = 31
         targetSdk = 36
-        versionCode = 265
-        versionName = "4.59"
+        versionCode = 266
+        versionName = "4.60"
 
         // The app speaks English and Ukrainian; leave out the libraries' other translations.
         resourceConfigurations += listOf("en", "uk")

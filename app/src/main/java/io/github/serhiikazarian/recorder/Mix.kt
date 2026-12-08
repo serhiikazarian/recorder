@@ -151,7 +151,7 @@ private val TOGETHER = Anchor(0, 0, 0)
  */
 internal class BackingClock(
     anchors: List<Anchor>,
-    private val voiceRate: Int,
+    val voiceRate: Int,
     private val backingRate: Int,
     volumes: List<Volume> = emptyList(),
 ) {
@@ -273,8 +273,9 @@ internal fun balance(
     clock: BackingClock,
     bleeds: List<Bleed?>,
 ): Pair<Float, Float> {
-    val voice = soundingLevel(Mixer(voiceChannels, backing, clock, 1f to 0f, bleeds).powers(chunks))
-    val played = backing?.let { Mixer(voiceChannels, it, clock, 0f to 1f).rms(chunks) } ?: 0f
+    val rate = clock.voiceRate
+    val voice = soundingLevel(Mixer(voiceChannels, backing, clock, 1f to 0f, bleeds).powers(chunks, rate))
+    val played = backing?.let { Mixer(voiceChannels, it, clock, 0f to 1f).rms(chunks, rate) } ?: 0f
     return gains(voice, played)
 }
 
@@ -300,25 +301,19 @@ private fun Mixer.mixed(chunks: List<Chunk>) =
     chunks.onCores { chunk -> FloatArray(chunk.frames * channels).also { mix(chunk, it) } }
 
 /**
- * The average loudness (root mean square) of what this mixer makes of [chunks]; 0 for nothing at all. Added up in
- * order, so it comes out the same to the last bit.
+ * The average loudness (root mean square), as heard ([heardPower]), of what this mixer makes of [chunks] at [rate]; 0
+ * for nothing at all. Added up in order, so it comes out the same to the last bit.
  */
-private fun Mixer.rms(chunks: List<Chunk>): Float {
-    var power = 0.0
-    var count = 0L
-    for (out in mixed(chunks)) {
-        for (x in out) power += x * x
-        count += out.size
-    }
+private fun Mixer.rms(chunks: List<Chunk>, rate: Int): Float {
+    val mixed = mixed(chunks)
+    val count = mixed.sumOf { it.size.toLong() }
+    val power = mixed.sumOf { heardPower(it, channels, rate) * it.size }
     return if (count == 0L) 0f else sqrt(power / count).toFloat()
 }
 
-/** The mean power of what this mixer makes of each of [chunks]. */
-private fun Mixer.powers(chunks: List<Chunk>): DoubleArray = mixed(chunks).map { out ->
-    var power = 0.0
-    for (x in out) power += x * x
-    if (out.isEmpty()) 0.0 else power / out.size
-}.toDoubleArray()
+/** The mean power, as heard ([heardPower]), of what this mixer makes of each of [chunks] at [rate]. */
+private fun Mixer.powers(chunks: List<Chunk>, rate: Int): DoubleArray =
+    mixed(chunks).map { heardPower(it, channels, rate) }.toDoubleArray()
 
 /**
  * What an overdub's mix needs, noted beside its voice ([Takes.mixFile]) from the start, so a take cut off by a kill is

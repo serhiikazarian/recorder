@@ -94,8 +94,11 @@ class MixTest {
             Chunk(SECOND + c.toLong() * frames, frames, ShortBuffer.wrap(voice))
         }
         val (voiceGain, backingGain) = balance(chunks, 1, backing, late, listOf(Bleed(0, floatArrayOf(0.3f))))
-        // The part, where it sounds (its empty chunk left out), is 0.1 / √2; the backing 0.5 / √2.
-        assertEquals(PART_OVER_BACKING, 0.1f * voiceGain / (0.5f * backingGain), 0.05f)
+        // The part, where it sounds (its empty chunk left out), and the backing, each as heard at its pitch.
+        val heard = { hz: Double, size: Float ->
+            sqrt(heardPower(FloatArray(frames) { size * tone(it, hz).toFloat() }, 1, 48_000)).toFloat()
+        }
+        assertEquals(PART_OVER_BACKING, heard(1_250.0, 0.1f * voiceGain) / heard(440.0, 0.5f * backingGain), 0.1f)
     }
 
     @Test
