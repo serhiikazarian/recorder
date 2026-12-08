@@ -282,6 +282,7 @@ class MainViewModel(private val app: Application, private val kept: SavedStateHa
             Change.What.RENAME -> rename(one, change.name)
             Change.What.TRIM -> trim(one, change.startMs, change.endMs)
             Change.What.DELETE -> delete(chosen)
+            Change.What.FINISH_TRIM -> Trims.answerStuck(app, yes = true)
         }
     }
 
@@ -296,12 +297,15 @@ class MainViewModel(private val app: Application, private val kept: SavedStateHa
     /** Android's prompt answered: on a yes, the change waiting for it is carried out, once the list is read. */
     fun answered(yes: Boolean) {
         val change = kept.remove<Bundle>(KEY_WAITING)?.let(Change::from) ?: return
-        if (!yes) return
-        viewModelScope.launch {
-            val listed = snapshotFlow { recordings }.filterNotNull().first()
-            carryOut(change, listed.filter { it.id in change.ids })
+        if (!yes) {
+            if (change.what == Change.What.FINISH_TRIM) Trims.answerStuck(app, yes = false)
+            return
         }
+        viewModelScope.launch { carryOut(change, listed().filter { it.id in change.ids }) }
     }
+
+    /** The recordings, once the list is read. */
+    suspend fun listed(): List<Recording> = snapshotFlow { recordings }.filterNotNull().first()
 
     /** Each number of the countdown before recording clicks. */
     fun countdownTick() = sounds.click()
@@ -419,7 +423,7 @@ class MainViewModel(private val app: Application, private val kept: SavedStateHa
 
 /** A change to recordings, kept as data while it waits on Android's prompt ([MainViewModel.await]). */
 class Change(val what: What, val ids: List<Long>, val name: String = "", val startMs: Long = 0, val endMs: Long = 0) {
-    enum class What { BOOKMARK, RENAME, TRIM, DELETE }
+    enum class What { BOOKMARK, RENAME, TRIM, DELETE, FINISH_TRIM }
 
     fun toBundle() = Bundle().apply {
         putString(KEY_WHAT, what.name)

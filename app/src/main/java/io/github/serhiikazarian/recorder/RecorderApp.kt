@@ -50,13 +50,13 @@ class RecorderApp : Application() {
         // and an update downloaded by the previous process is no longer needed. Read now, before
         // a new recording can take its place.
         val unfinished = Takes.unfinished(this)
-        // A recording an interrupted trim was rewriting stays shut until the trim is finished: if it can't be now,
-        // until a later start finishes it, so its half-written file is never played or shared.
-        val trimDone = Trims.holdInterruptedTrim(this)
+        // A recording an interrupted trim was rewriting stays shut until the trim is finished, so its half-written
+        // file is never played or shared; one an earlier install made may need the user's yes first (Trims.stuckTrim).
+        Trims.holdInterruptedTrim(this)
         appScope.launch {
             unfinished.forEach { (uri, step) -> Takes.settleUnfinished(this@RecorderApp, uri, step) }
             Takes.clearBackings(this@RecorderApp)
-            if (Trims.finishInterruptedTrim(this@RecorderApp)) trimDone()
+            Trims.settleInterruptedTrim(this@RecorderApp)
             Updater.clearDownloads(this@RecorderApp)
             forgetRetiredSettings()
         }

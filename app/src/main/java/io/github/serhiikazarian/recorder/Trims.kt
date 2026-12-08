@@ -17,7 +17,9 @@ import kotlin.math.abs
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 
 /**
  * Trims a recording in place, crash-safe: a spare file and a note first, so a trim cut off midway is finished on
@@ -65,18 +67,55 @@ object Trims {
         }
     }
 
-    /**
-     * Marks the recording an interrupted trim was rewriting as being trimmed, until the returned
-     * release is called once [finishInterruptedTrim] is done. Call at start, before the list opens.
-     */
-    fun holdInterruptedTrim(context: Context): () -> Unit {
-        val note = Recordings.prefs(context).getString(KEY_TRIM, null)?.let(TrimNote::decode) ?: return {}
+    /** The recording an interrupted trim was rewriting, held shut from the start ([holdInterruptedTrim]). */
+    @Volatile private var held: Pair<Long, () -> Unit>? = null
+
+    /** That recording, while its trim could not be finished at start and the user has not been asked about it. */
+    private val stuck = MutableStateFlow<Long?>(null)
+
+    /** A recording whose interrupted trim waits for the user's yes: an earlier install made it ([answerStuck]). */
+    val stuckTrim: StateFlow<Long?> get() = stuck
+
+    /** Marks the recording an interrupted trim was rewriting as being trimmed. Call at start, before the list opens. */
+    fun holdInterruptedTrim(context: Context) {
+        val note = Recordings.prefs(context).getString(KEY_TRIM, null)?.let(TrimNote::decode) ?: return
         val id = try {
             ContentUris.parseId(Uri.parse(note.uri))
         } catch (e: RuntimeException) {
-            return {}
+            return
         }
-        return holdForTrim(id)
+        held = id to holdForTrim(id)
+    }
+
+    /**
+     * Finishes the trim held at start ([finishInterruptedTrim]), which lets its recording go. If it cannot, the
+     * recording stays shut, its half-written file never opened, and is put to the user ([stuckTrim]). Blocking.
+     */
+    fun settleInterruptedTrim(context: Context) {
+        if (!finishInterruptedTrim(context)) stuck.value = held?.first
+    }
+
+    /** The user is being asked about the [stuckTrim]: once a start. */
+    fun asked() {
+        stuck.value = null
+    }
+
+    /**
+     * Android's prompt for the stuck trim's recording answered: on [yes] the trim is finished, and the recording opens;
+     * on a no it opens as it is, and the next start asks again. In the background.
+     */
+    fun answerStuck(context: Context, yes: Boolean) {
+        val app = context.applicationContext
+        appScope.launch {
+            // Still not finished on a yes (storage busy): shut until a later try finishes it.
+            if (yes) finishInterruptedTrim(app) else letGoHeld()
+        }
+    }
+
+    /** Lets the recording held at start go, once. */
+    private fun letGoHeld() = synchronized(trimLock) {
+        held?.second?.invoke()
+        held = null
     }
 
     /**
@@ -141,8 +180,8 @@ object Trims {
 
     /**
      * Completes a trim cut off by the process dying while it overwrote the recording, and clears
-     * away spare files left by trims that never got that far. False if one is still unfinished, its
-     * note and spare file kept for the next try. Blocking: call off the main thread.
+     * away spare files left by trims that never got that far; the recording held at start then opens. False if one is
+     * still unfinished, its note and spare file kept for the next try. Blocking: call off the main thread.
      */
     fun finishInterruptedTrim(context: Context): Boolean = synchronized(trimLock) {
         val prefs = Recordings.prefs(context)
@@ -169,6 +208,7 @@ object Trims {
         // The spare files go only once nothing points to them.
         if (prefs.contains(KEY_TRIM) && !prefs.edit().remove(KEY_TRIM).commit()) return@synchronized false
         dir.listFiles()?.forEach { it.delete() }
+        letGoHeld()
         true
     }
 

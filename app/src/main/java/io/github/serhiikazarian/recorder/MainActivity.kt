@@ -20,6 +20,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import io.github.serhiikazarian.recorder.ui.BackgroundActions
 import io.github.serhiikazarian.recorder.ui.BackgroundSetupDialog
@@ -32,6 +33,8 @@ import io.github.serhiikazarian.recorder.ui.RecorderTheme
 import io.github.serhiikazarian.recorder.ui.UpdateActions
 import io.github.serhiikazarian.recorder.ui.UpdateDialog
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
 
@@ -108,6 +111,23 @@ class MainActivity : ComponentActivity() {
             RecorderTheme {
                 MainScreen()
                 Dialogs()
+            }
+        }
+        askForStuckTrim()
+    }
+
+    /**
+     * A trim the start could not finish, on a recording an earlier install made: Android's prompt to change it, once a
+     * start, while the screen is in view ([Trims.stuckTrim]). With Media management allowed, Android says yes itself.
+     */
+    private fun askForStuckTrim() {
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                Trims.stuckTrim.filterNotNull().collect { id ->
+                    Trims.asked()
+                    val recording = viewModel.listed().find { it.id == id } ?: return@collect
+                    changing(listOf(recording), Change(Change.What.FINISH_TRIM, listOf(id)))
+                }
             }
         }
     }
