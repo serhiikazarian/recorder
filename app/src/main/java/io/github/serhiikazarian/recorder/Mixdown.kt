@@ -45,6 +45,12 @@ private const val LAG_STRETCHES = 4
 /** ...and in each run of it between pauses, near the whole take's, so a run heard off is put right. */
 private const val RUN_STRETCHES = 2
 
+/** How many stretches of the part, spread over it, are listened to for a voice ([sung])... */
+private const val LISTEN_STRETCHES = 3
+
+/** ...each this many chunks long, some 3 s. */
+private const val LISTEN_CHUNKS = 36
+
 /** Music's other usual rate besides the phone's 48 kHz: an overdub's voice recorded at it converts nothing. */
 private const val CD_RATE = 44_100
 
@@ -171,7 +177,31 @@ internal object Mixdown {
         }
         val clock = heard?.first ?: told
         val bleeds = heard?.second.orEmpty()
-        return Mixer(layout.channels, backing, clock, balance(sampled, layout.channels, backing, clock, bleeds), bleeds)
+        val part = Mixer(layout.channels, backing, clock, 1f to 0f, bleeds)
+        val voice = backing != null && sung(listen(from, layout, part), layout.sampleRate)
+        android.util.Log.i(TAG, "The part sounds sung: $voice")
+        val gains = balance(sampled, layout.channels, backing, clock, bleeds, sung = voice)
+        return Mixer(layout.channels, backing, clock, gains, bleeds)
+    }
+
+    /** [LISTEN_STRETCHES] stretches of the part as [part] makes it, spread over the voice, each its channels as one. */
+    private fun listen(from: FileChannel, layout: WavLayout, part: Mixer): List<FloatArray> {
+        val count = ((layout.frames + MIX_FRAMES - 1) / MIX_FRAMES).toInt()
+        val firsts = (1..LISTEN_STRETCHES).map { it * count / (LISTEN_STRETCHES + 1) - LISTEN_CHUNKS / 2 }
+        val channels = part.channels
+        return firsts.map { it.coerceAtLeast(0) }.distinct().onCores { first ->
+            val sound = FloatArray(LISTEN_CHUNKS * MIX_FRAMES)
+            var size = 0
+            chunks(from, layout, every = 1, first, last = first + LISTEN_CHUNKS) { chunk ->
+                val out = FloatArray(chunk.frames * channels).also { part.mix(chunk, it) }
+                for (f in 0 until chunk.frames) {
+                    var sum = 0f
+                    for (c in 0 until channels) sum += out[f * channels + c]
+                    sound[size++] = sum / channels
+                }
+            }
+            sound.copyOf(size)
+        }
     }
 
     /**
@@ -298,19 +328,20 @@ internal object Mixdown {
     }
 
     /**
-     * Reads the voice a chunk at a time from the [first] on, every [every]th one only, handing each, its own to keep,
-     * to [onChunk].
+     * Reads the voice a chunk at a time from the [first] on, before the [last], every [every]th one only, handing each,
+     * its own to keep, to [onChunk].
      */
     private inline fun chunks(
         voice: FileChannel,
         layout: WavLayout,
         every: Int,
         first: Int = 0,
+        last: Int = Int.MAX_VALUE,
         onChunk: (Chunk) -> Unit,
     ) {
         var frame = first.toLong() * MIX_FRAMES
         var chunk = first
-        while (frame < layout.frames) {
+        while (frame < layout.frames && chunk < last) {
             val frames = minOf(MIX_FRAMES.toLong(), layout.frames - frame).toInt()
             if (chunk++ % every == 0) {
                 val bytes = ByteBuffer.allocate(frames * layout.frameBytes).order(ByteOrder.LITTLE_ENDIAN)

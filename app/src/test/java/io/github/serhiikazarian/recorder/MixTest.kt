@@ -93,6 +93,13 @@ class MixTest {
     }
 
     @Test
+    fun aSungPartInTheSongsGapsComesDownUpToThreeDecibels() {
+        assertEquals(0f, sungTrimDb(2f), 0f)
+        assertEquals(1.5f, sungTrimDb(6f), 1e-4f)
+        assertEquals(3f, sungTrimDb(12f), 0f)
+    }
+
+    @Test
     fun aTakeWithNothingInItKeepsTheBacking() {
         val (_, b) = gains(0f, 0.3f)
         val normal = NORMAL_TAKE * OVERDUB_TRIM / hypot(1f, 1f / PART_OVER_BACKING)
