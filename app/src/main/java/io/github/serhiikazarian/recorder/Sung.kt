@@ -77,10 +77,11 @@ internal fun pitches(part: FloatArray, rate: Int): DoubleArray {
     val count = ((x.size - frame - longest - 2) / hop + 1).coerceAtLeast(0)
     val powers = DoubleArray(count) { k -> (0 until frame).sumOf { x[k * hop + it].toDouble() * x[k * hop + it] } }
     val loud = powers.sortedArray().getOrElse((count - 1) * 9 / 10) { 0.0 } * HEARD
-    return DoubleArray(count) { k ->
+    // Each moment on its own, so on all cores.
+    return (0 until count).toList().onCores { k ->
         val period = if (powers[k] > loud) period(x, k * hop, frame, shortest, longest) else Double.NaN
         CENTS_PER_E * ln(r / period)
-    }
+    }.toDoubleArray()
 }
 
 /** 1200 cents an octave, as a natural log. */

@@ -4,7 +4,6 @@ import java.nio.ShortBuffer
 import kotlin.math.PI
 import kotlin.math.hypot
 import kotlin.math.log10
-import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
@@ -94,10 +93,10 @@ class MixTest {
     }
 
     @Test
-    fun aSungPartInTheSongsGapsComesDownUpToFiveDecibels() {
-        assertEquals(0f, sungTrimDb(2f), 0f)
-        assertEquals(2.5f, sungTrimDb(6f), 1e-4f)
-        assertEquals(5f, sungTrimDb(12f), 0f)
+    fun aSungPartComesDownThreeDecibelsAndUpToFiveMoreInTheSongsGaps() {
+        assertEquals(3f, sungTrimDb(2f), 0f)
+        assertEquals(5.5f, sungTrimDb(6f), 1e-4f)
+        assertEquals(8f, sungTrimDb(12f), 0f)
     }
 
     @Test
@@ -128,10 +127,11 @@ class MixTest {
         }
         val over = standsOver(bands(1_250.0, 0.1f * voiceGain), bands(440.0, 0.5f * backingGain))
         assertEquals(20 * log10(PART_OVER_BACKING), over, 0.2f)
-        // Sung, in the backing's gaps (a pitch it lacks): the part comes down, at most 5 dB, and nothing else moves.
+        // Sung, in the backing's gaps (a pitch it lacks): the part comes down 3 to 8 dB, and nothing else moves.
         val bleeds = listOf(Bleed(0, floatArrayOf(0.3f)))
         val (sungGain, sungBacking) = balance(chunks, 1, backing, late, bleeds, sung = true)
-        assertTrue(sungGain < voiceGain && sungGain >= voiceGain * 10f.pow(-5f / 20) - 1e-6f)
+        val down = 20 * log10(voiceGain / sungGain)
+        assertTrue(down >= 3f - 1e-4f && down <= 8f + 1e-4f)
         assertEquals(backingGain, sungBacking, 0f)
     }
 

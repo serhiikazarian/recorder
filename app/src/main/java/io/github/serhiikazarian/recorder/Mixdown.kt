@@ -184,23 +184,25 @@ internal object Mixdown {
         return Mixer(layout.channels, backing, clock, gains, bleeds)
     }
 
-    /** [LISTEN_STRETCHES] stretches of the part as [part] makes it, spread over the voice, each its channels as one. */
+    /**
+     * [LISTEN_STRETCHES] stretches of the part as [part] makes it, spread over the voice, each its channels as one:
+     * every chunk mixed on its own, so on all cores.
+     */
     private fun listen(from: FileChannel, layout: WavLayout, part: Mixer): List<FloatArray> {
         val count = ((layout.frames + MIX_FRAMES - 1) / MIX_FRAMES).toInt()
         val firsts = (1..LISTEN_STRETCHES).map { it * count / (LISTEN_STRETCHES + 1) - LISTEN_CHUNKS / 2 }
         val channels = part.channels
-        return firsts.map { it.coerceAtLeast(0) }.distinct().onCores { first ->
-            val sound = FloatArray(LISTEN_CHUNKS * MIX_FRAMES)
-            var size = 0
-            chunks(from, layout, every = 1, first, last = first + LISTEN_CHUNKS) { chunk ->
+        return firsts.map { it.coerceAtLeast(0) }.distinct().map { first ->
+            val stretch = ArrayList<Chunk>(LISTEN_CHUNKS)
+            chunks(from, layout, every = 1, first, last = first + LISTEN_CHUNKS) { stretch += it }
+            stretch.onCores { chunk ->
                 val out = FloatArray(chunk.frames * channels).also { part.mix(chunk, it) }
-                for (f in 0 until chunk.frames) {
+                FloatArray(chunk.frames) { f ->
                     var sum = 0f
                     for (c in 0 until channels) sum += out[f * channels + c]
-                    sound[size++] = sum / channels
+                    sum / channels
                 }
-            }
-            sound.copyOf(size)
+            }.fold(FloatArray(0), FloatArray::plus)
         }
     }
 

@@ -53,6 +53,9 @@ private const val MIN_LIKENESS = 0.1
  */
 private const val WHITENING = 16
 
+/** How many lags one core looks at in a go: the whole search, the costliest step of a save, spread over all. */
+private const val LAG_SLICE = 512
+
 /** Keeps the working out steady where the backing has little in some pitches. */
 private const val RIDGE = 1e-3
 
@@ -124,19 +127,30 @@ internal fun echoLag(stretches: List<Stretch>, around: Int? = null): Int? {
     return lag.takeIf { steady }
 }
 
-/** The lag from [from] to [to] at which [voices] are most like their [references]; null when hardly like at all. */
+/**
+ * The lag from [from] to [to] at which [voices] are most like their [references]; null when hardly like at all. The
+ * lags are looked at [LAG_SLICE] at a time on all cores, each added up as ever, so the answer is the same.
+ */
 private fun likest(voices: List<FloatArray>, references: List<FloatArray>, from: Int, to: Int): Int? {
-    val likeness = DoubleArray(to - from + 1)
+    val pairs = voices.zip(references)
+    val likeness = (0..to - from step LAG_SLICE).toList().onCores { start ->
+        val slice = DoubleArray(minOf(LAG_SLICE, to - from + 1 - start))
+        for ((voice, reference) in pairs) {
+            for (n in voice.indices) {
+                val v = voice[n]
+                val first = n + BLEED_MARGIN + from + start
+                for (k in slice.indices) slice[k] += v * reference[first + k]
+            }
+        }
+        slice
+    }.reduce(DoubleArray::plus)
     var voicePower = 0.0
     var backingPower = 0.0
-    for ((voice, reference) in voices.zip(references)) {
+    for ((voice, reference) in pairs) {
         for (n in voice.indices) {
-            val v = voice[n]
             val r = reference[n + BLEED_MARGIN]
-            voicePower += v * v
+            voicePower += voice[n] * voice[n]
             backingPower += r * r
-            val first = n + BLEED_MARGIN + from
-            for (k in likeness.indices) likeness[k] += v * reference[first + k]
         }
     }
     val best = likeness.indices.maxBy { abs(likeness[it]) }

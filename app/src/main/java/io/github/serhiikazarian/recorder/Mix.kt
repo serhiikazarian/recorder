@@ -43,10 +43,13 @@ internal const val PART_OVER_BACKING = 8f
  */
 private const val BAND_FLOOR = 1e-3
 
+/** A sung part ([sung]) comes down this much, in dB, nothing else touched (Serj, 4.71: "even 3 db further down")... */
+private const val SUNG_DOWN_DB = 3f
+
 /**
- * A sung part ([sung]) comes down by up to this, in dB, nothing else touched, when it also sits in the song's gaps:
- * from this much further out in its own pitches than over all ([standsOver] against plain loudness)... Serj, after a
- * flat 5 dB in 4.69: "4.68 sounded better ... keep that gap rule with stronger lowering of vocals".
+ * ...and by up to this more when it also sits in the song's gaps: from this much further out in its own pitches than
+ * over all ([standsOver] against plain loudness)... Serj, after a flat 5 dB in 4.69: "4.68 sounded better ... keep
+ * that gap rule with stronger lowering of vocals".
  */
 private const val SUNG_TRIM_DB = 5f
 private const val GAPS_FROM_DB = 3f
@@ -326,7 +329,7 @@ internal class Mixer(
 /**
  * The voice's and the backing's gains ([gains]), from [chunks] spread over the take: the backing's level counted
  * where the voice sounds, and by how far the voice stands over it there in its own pitches ([standsOver]); a [sung]
- * part in the song's gaps under that ([sungTrimDb]).
+ * part under that, further in the song's gaps ([sungTrimDb]).
  */
 internal fun balance(
     chunks: List<Chunk>,
@@ -354,7 +357,7 @@ internal fun balance(
 
 /** How far, in dB, a sung part comes down when it stands [gaps] dB further out in its own pitches than over all. */
 internal fun sungTrimDb(gaps: Float): Float =
-    SUNG_TRIM_DB * ((gaps - GAPS_FROM_DB) / (GAPS_FULL_DB - GAPS_FROM_DB)).coerceIn(0f, 1f)
+    SUNG_DOWN_DB + SUNG_TRIM_DB * ((gaps - GAPS_FROM_DB) / (GAPS_FULL_DB - GAPS_FROM_DB)).coerceIn(0f, 1f)
 
 /** The power in each octave band of these chunks of [heard], added up. */
 private fun List<Int>.bands(heard: List<Heard>) =
