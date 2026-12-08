@@ -176,7 +176,9 @@ class RecordingService : Service() {
             // Should the phone refuse, it records as any take does. Opened before the file, named for what it holds.
             val rate = overdub?.let { Mixdown.voiceRate(this, it.uri) } ?: WavTake.RATE
             val mixed = music || overdub != null
-            val wav = if (wavFile || mixed) openWav(music = mixed, tell = wavFile, rate = rate) else null
+            val wav = if (wavFile || mixed) openWav(music = mixed, rate = rate) else null
+            // Asked for a WAV and refused one: the take is an .m4a, and the user is told so.
+            if (wavFile && wav == null) Recorder.notify(this, R.string.wav_refused)
             wavTake = wav
             val mix = when {
                 wav == null || !mixed -> null
@@ -345,10 +347,9 @@ class RecordingService : Service() {
 
     /**
      * The WAV recorder, if the phone gives one: from the best microphone path it allows ([AudioInput.sources]),
-     * stereo first, then mono. Null when it refuses them all: the take is then an .m4a, and with [tell] the user is
-     * told so.
+     * stereo first, then mono. Null when it refuses them all.
      */
-    private fun openWav(music: Boolean, tell: Boolean, rate: Int): WavTake? {
+    private fun openWav(music: Boolean, rate: Int): WavTake? {
         val device = AudioInput.chosenDevice(this)
         for (source in AudioInput.sources(this, music)) {
             for (channels in intArrayOf(2, 1)) {
@@ -360,7 +361,6 @@ class RecordingService : Service() {
                 }
             }
         }
-        if (tell) Recorder.notify(this, R.string.wav_refused)
         return null
     }
 
