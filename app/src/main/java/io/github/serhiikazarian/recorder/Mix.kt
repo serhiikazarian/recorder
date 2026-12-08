@@ -28,8 +28,11 @@ import kotlin.math.tanh
  */
 internal const val NORMAL_TAKE = 0.2f
 
-/** What was played over the backing against the backing, on average (amplitude, 12 dB): Serj's balance by ear. */
-internal const val PART_OVER_BACKING = 4f
+/** An overdub comes out a touch under a normal take, -1 dB (Serj: "just a little touch down"). */
+internal const val OVERDUB_TRIM = 0.891f
+
+/** What was played over the backing against the backing, on average (amplitude, 11.1 dB): Serj's balance by ear. */
+internal const val PART_OVER_BACKING = 3.6f
 
 /** Nothing is raised by more than this, 30 dB, so a take with nothing played never turns its hiss into a roar. */
 private const val MAX_GAIN = 31.6f
@@ -83,10 +86,10 @@ internal fun gainTo(level: Float, to: Float): Float = if (level * MAX_GAIN <= to
 
 /**
  * The gains of the voice and the backing, on average as loud as [voice] and [backing]: the backing [PART_OVER_BACKING]
- * under the voice, the two together (as unrelated sounds add) at [NORMAL_TAKE].
+ * under the voice, the two together (as unrelated sounds add) at [NORMAL_TAKE], a touch under it ([OVERDUB_TRIM]).
  */
 internal fun gains(voice: Float, backing: Float): Pair<Float, Float> {
-    val part = NORMAL_TAKE / hypot(1f, 1f / PART_OVER_BACKING)
+    val part = NORMAL_TAKE * OVERDUB_TRIM / hypot(1f, 1f / PART_OVER_BACKING)
     return gainTo(voice, part) to gainTo(backing, part / PART_OVER_BACKING)
 }
 
