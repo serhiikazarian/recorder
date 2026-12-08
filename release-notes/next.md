@@ -1,1 +1,0 @@
-- **After a call the notification asks.** It now reads "Дзвінок завершено. Продовжити запис?" (Serj: "Дзвінок завершено. Продовжити запис?").
