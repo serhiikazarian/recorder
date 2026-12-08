@@ -255,15 +255,7 @@ fun Searching() = Screen(search = "2026")
 @Composable
 fun SetupBanner() = Screen(background = unsetPhone)
 
-/** Checking for an update and its answer: the two dialogs in one place, of one size. */
-@PreviewTest
-@PhoneDark
-@Composable
-fun UpdateChecking() {
-    Screen()
-    RecorderTheme { UpdateDialog(UpdateUi.Checking, UpdateActions()) }
-}
-
+/** The update check's answer, of one size with the check itself, in one place (its moving bar is not drawn here). */
 @PreviewTest
 @PhoneDark
 @Composable

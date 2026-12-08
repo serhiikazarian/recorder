@@ -20,14 +20,17 @@ private const val PICTURE_PX = 256
 private const val ACTIONS = PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or PlaybackState.ACTION_PLAY_PAUSE
 
 /**
- * The recording open in [Player] under the headphones' button: a media session and a plain notification in the
- * shade, from opening to letting go, playing or paused. No player on the lock screen: Android draws one with a bar
- * and skip buttons that do nothing here (Serj, 3.08: "I don't want this bar at all"). It only mirrors [Player],
- * which calls [show], [update] and [hide]; the button calls back into [Player]. Main thread only.
+ * The recording open in [Player] under the headphones' button: a media session from opening to letting go, and a
+ * plain notification in the shade only while it plays (Serj's pick, 4.54). No player on the lock screen: Android
+ * draws one with a bar and skip buttons that do nothing here (Serj, 3.08: "I don't want this bar at all"). It only
+ * mirrors [Player], which calls [show], [update] and [hide]; the button calls back into [Player]. Main thread only.
  */
 internal class PlaySession(context: Context, private val play: () -> Unit, private val pause: () -> Unit) {
     private val context = context.applicationContext
     private var session: MediaSession? = null
+
+    /** The open recording's notification, put in the shade while it plays ([update]). */
+    private var notification: Notification? = null
 
     /**
      * The app's icon, as the media card's picture. Left empty, ColorOS drew a stand-in grey note there, and the card's
@@ -55,25 +58,20 @@ internal class PlaySession(context: Context, private val play: () -> Unit, priva
                 .putBitmap(MediaMetadata.METADATA_KEY_ART, picture)
                 .build(),
         )
-        update(playing = false)
-        session.isActive = true
-        val notification = Notification.Builder(context, CHANNEL_ID)
+        notification = Notification.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_wave)
             .setContentTitle(recording.name)
             .setContentIntent(Recorder.openApp(context))
             .setVisibility(Notification.VISIBILITY_SECRET)
             .build()
-        // Only ever from a tap in the app, so Android lets it start; should the app have gone a moment before, it
-        // plays on without the notification rather than closing.
-        try {
-            val intent = Intent(context, PlaybackService::class.java).putExtra(EXTRA_NOTIFICATION, notification)
-            context.startService(intent)
-        } catch (e: IllegalStateException) {
-            Log.w(TAG, "notification not started", e)
-        }
+        update(playing = false)
+        session.isActive = true
     }
 
-    /** Playing or paused; no place in the recording, which nothing here shows. */
+    /**
+     * Playing or paused; no place in the recording, which nothing here shows. Playing, the notification holds the app
+     * in the foreground ([PlaybackService]); paused, it goes.
+     */
     fun update(playing: Boolean) {
         val state = if (playing) PlaybackState.STATE_PLAYING else PlaybackState.STATE_PAUSED
         val now = PlaybackState.Builder()
@@ -81,12 +79,25 @@ internal class PlaySession(context: Context, private val play: () -> Unit, priva
             .setState(state, PlaybackState.PLAYBACK_POSITION_UNKNOWN, 1f)
             .build()
         session?.setPlaybackState(now)
+        val service = Intent(context, PlaybackService::class.java)
+        if (!playing) {
+            context.stopService(service)
+            return
+        }
+        // Mostly from a tap in the app, so Android lets it start; should the app be out of view, it plays on without
+        // the notification rather than closing.
+        try {
+            context.startService(service.putExtra(EXTRA_NOTIFICATION, notification ?: return))
+        } catch (e: IllegalStateException) {
+            Log.w(TAG, "notification not started", e)
+        }
     }
 
     /** Takes the notification away and gives the headphones' button back to other apps. */
     fun hide() {
         session?.release()
         session = null
+        notification = null
         context.stopService(Intent(context, PlaybackService::class.java))
     }
 
@@ -99,8 +110,8 @@ internal class PlaySession(context: Context, private val play: () -> Unit, priva
 }
 
 /**
- * Holds [PlaySession]'s notification in the foreground while a recording is open, so its buttons answer with the
- * screen off: Android freezes an app in the background otherwise. Started again for each recording opened.
+ * Holds [PlaySession]'s notification in the foreground while a recording plays, so it plays on with the screen off:
+ * Android freezes an app in the background otherwise. Started again each time playback starts.
  */
 class PlaybackService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
