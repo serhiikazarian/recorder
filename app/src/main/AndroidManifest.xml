@@ -58,6 +58,13 @@
                 android:resource="@xml/shortcuts" />
         </activity>
 
+        <!-- The Record shortcut's and the widget's way in (Recorder.RECORD_SHORTCUT): not exported, so no other app
+             can open the screen to start a take. -->
+        <activity-alias
+            android:name=".RecordShortcut"
+            android:exported="false"
+            android:targetActivity=".MainActivity" />
+
         <!-- microphone: the recording. shortService: only to end a widget tap cleanly when
              recording cannot start (see RecordingService.settleForeground). -->
         <service

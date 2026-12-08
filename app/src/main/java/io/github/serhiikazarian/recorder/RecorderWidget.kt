@@ -83,7 +83,7 @@ class RecorderWidget : AppWidgetProvider() {
                 PendingIntent.getActivity(
                     context,
                     3,
-                    Intent(context, MainActivity::class.java)
+                    Intent().setClassName(context, Recorder.RECORD_SHORTCUT)
                         .setAction(Recorder.ACTION_START)
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                     flags,

@@ -5,7 +5,6 @@
 set -euo pipefail
 apk=$1
 pkg=io.github.serhiikazarian.recorder
-start_action=$pkg.action.START
 
 # Recordings in the app's folder, finished ones only: "name duration" lines.
 takes() {
@@ -14,10 +13,10 @@ takes() {
     sed -n 's/.*_display_name=\(.*\), duration=\(.*\)$/\1 \2/p'
 }
 
-# Where the on-screen control labelled $1 is: "left top right bottom", or nothing.
+# Where the on-screen control labelled or reading $1 is: "left top right bottom", or nothing.
 find_control() {
   adb shell uiautomator dump /sdcard/screen.xml >/dev/null 2>&1 || true
-  adb shell cat /sdcard/screen.xml 2>/dev/null | tr '>' '\n' | grep -m1 "content-desc=\"$1\"" |
+  adb shell cat /sdcard/screen.xml 2>/dev/null | tr '>' '\n' | grep -m1 -E "(content-desc|text)=\"$1\"" |
     sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p' || true
 }
 
@@ -31,12 +30,18 @@ tell() {
   adb shell df -h /data /sdcard || true
 }
 
-# Starts a take from the launcher shortcut's intent and waits for its Stop button; once more if the first one does
-# not start (a microphone still waking up on a fresh emulator), with what the app said.
+# Starts a take as a person does, since no other app may start one (Recorder.RECORD_SHORTCUT): the app opened, the
+# Setup a first start shows closed, Record tapped. Waits for its Stop button; once more if the first one does not
+# start (a microphone still waking up on a fresh emulator), with what the app said.
 record() {
   for try in 1 2; do
     adb logcat -c || true
-    adb shell am start -W -n $pkg/.MainActivity -a $start_action >/dev/null
+    adb shell am start -W -n $pkg/.MainActivity >/dev/null
+    for _ in $(seq 10); do
+      [ -n "$(find_control "Back")" ] && { tap "Back" || true; }
+      if [ -n "$(find_control "Start recording")" ]; then tap "Start recording" || true; break; fi
+      sleep 1
+    done
     for _ in $(seq 10); do
       [ -n "$(find_control "Stop and save")" ] && return 0
       sleep 1
@@ -69,6 +74,11 @@ adb install -r "$apk"
 adb shell pm grant $pkg android.permission.RECORD_AUDIO
 # Android 13 on; before it, notifications need no asking.
 adb shell pm grant $pkg android.permission.POST_NOTIFICATIONS 2>/dev/null || true
+
+echo "Another app's START opens the app and records nothing"
+adb shell am start -W -n $pkg/.MainActivity -a $pkg.action.START >/dev/null
+sleep 3
+[ -z "$(find_control "Stop and save")" ] || { echo "::error::Another app started a take"; tell; exit 1; }
 
 echo "Record 6 s, then Stop"
 record

@@ -97,7 +97,7 @@ class MainActivity : ComponentActivity() {
         backgroundStatus = BackgroundSetup.status(this)
         if (savedInstanceState == null) {
             // The first start asks for everything at once, in the setup, so nothing asks later.
-            showBackgroundSetup = !backgroundStatus.confirmed && intent?.action != Recorder.ACTION_START
+            showBackgroundSetup = !backgroundStatus.confirmed && !asksToRecord(intent)
             handleIntent(intent)
         } else {
             // Turning the phone recreates this screen; keep its dialogs open.
@@ -328,11 +328,18 @@ class MainActivity : ComponentActivity() {
      * rebuilt from Recents, which brings the same intent back, does not record again.
      */
     private fun handleIntent(intent: Intent?) {
-        if (intent?.action != Recorder.ACTION_START) return
+        if (intent == null || !asksToRecord(intent)) return
         intent.action = null
         val fromRecents = intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
         if (!fromRecents) recordWhenShown = true
     }
+
+    /**
+     * Whether [intent] asks for a take: ACTION_START through the shortcut's own door ([Recorder.RECORD_SHORTCUT]),
+     * which no other app may open. From anywhere else the screen only opens.
+     */
+    private fun asksToRecord(intent: Intent?) =
+        intent?.action == Recorder.ACTION_START && intent.component?.className == Recorder.RECORD_SHORTCUT
 
     /** Starts recording, asking for what it needs first; with [limitMs], a timed recording. */
     private fun record(limitMs: Long? = null) {

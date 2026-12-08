@@ -67,6 +67,12 @@ internal fun backingShare(capturedMs: Long, lengthMs: Long, loop: Boolean): Floa
 /** Process-wide recording state, shared by the service, the app UI and the widget. */
 object Recorder {
     const val ACTION_START = "io.github.serhiikazarian.recorder.action.START"
+
+    /**
+     * The screen's door for the home screen's Record shortcut and the widget, an alias no other app may open: a take
+     * starts on opening the app only through it (the manifest's activity-alias).
+     */
+    const val RECORD_SHORTCUT = "io.github.serhiikazarian.recorder.RecordShortcut"
     const val ACTION_STOP = "io.github.serhiikazarian.recorder.action.STOP"
     const val ACTION_PAUSE = "io.github.serhiikazarian.recorder.action.PAUSE"
     const val ACTION_RESUME = "io.github.serhiikazarian.recorder.action.RESUME"
