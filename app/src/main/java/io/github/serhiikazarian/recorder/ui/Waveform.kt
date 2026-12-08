@@ -52,8 +52,11 @@ private val BarGap = 4.dp
  */
 private val EndInset = 8.dp
 
-/** Beyond [EndInset], how far in from the right the newest bar rests, as a share of the width: room after it (4.42). */
-private const val PRESENT_SHARE = 0.14f
+/** Over how many of the newest bars the strip narrows into a ">" point at its right end (Serj, 4.45)... */
+private const val TAPER_BARS = 10f
+
+/** ...and how tall the newest bar stays there, as a share of its height. */
+private const val TAPER_TIP = 0.1f
 
 /**
  * Over how many bars the strip brightens in at its right end and fades away at its left; heights stay whole, so the
@@ -135,7 +138,7 @@ fun Waveform(levels: () -> FloatArray, scale: LevelScale, color: Color, modifier
 private fun DrawScope.drawBars(shape: WaveShape, newest: Long, color: Color) {
     val bar = BarWidth.toPx()
     val step = bar + BarGap.toPx()
-    val right = presentAt(size.width)
+    val right = size.width - EndInset.toPx()
     val span = right - EndInset.toPx()
     if (span <= 0f) return
     val midY = size.height / 2
@@ -146,7 +149,8 @@ private fun DrawScope.drawBars(shape: WaveShape, newest: Long, color: Color) {
         val x = right - slot * step
         val index = last - slot
         val known = index >= 0
-        val height = if (known) shape.heights[index].let { it * ripple(it, newest - slot) } else 0f
+        val taper = TAPER_TIP + (1 - TAPER_TIP) * (slot / TAPER_BARS).coerceAtMost(1f)
+        val height = if (known) shape.heights[index].let { it * ripple(it, newest - slot) } * taper else 0f
         val heat = if (known) shape.heats[index] else 0f
         val half = max(0.001f, height * (size.height - bar)) / 2
         // The colour runs over the round ends too, so the tips carry the hottest one.
@@ -168,7 +172,7 @@ private fun DrawScope.drawBars(shape: WaveShape, newest: Long, color: Color) {
 private fun Density.endsMask(width: Float): Brush {
     val step = (BarWidth + BarGap).toPx()
     val left = EndInset.toPx()
-    val right = presentAt(width)
+    val right = width - left
     val span = right - left
     if (span <= 0f) return SolidColor(Color.Transparent)
     val stops = Array(MASK_STOPS) { i ->
@@ -180,9 +184,6 @@ private fun Density.endsMask(width: Float): Brush {
     }
     return Brush.horizontalGradient(*stops)
 }
-
-/** Where the newest bar comes to rest on a strip [width] across; the strip's right end. */
-private fun Density.presentAt(width: Float) = width * (1 - PRESENT_SHARE) - EndInset.toPx()
 
 /** A bar's paint from its top tip to its bottom one: its own colour if it has no heat, else hottest at its tips. */
 private fun paint(color: Color, heat: Float, top: Float, bottom: Float): Brush {
