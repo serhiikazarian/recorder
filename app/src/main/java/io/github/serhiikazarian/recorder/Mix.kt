@@ -35,6 +35,15 @@ internal const val PART_OVER_BACKING = 3.16f
 private const val MAX_GAIN = 31.6f
 
 /**
+ * The part's loudness is measured where it sounds: in chunks within this much power of its loud ones, 30 dB. Quieter
+ * chunks are its pauses, which would make a sparse part seem quiet and be raised too far.
+ */
+private const val SOUNDING_POWER = 1e-3
+
+/** Its loud chunks: this far up its chunks, quietest first. */
+private const val LOUD_CHUNK = 0.9
+
+/**
  * The voice falls silent at the take's start and around each press of the volume buttons, from this long (s)
  * before to... what the phone makes itself there, right beside the microphone (a recording stopped for the overdub
  * still sounding for a moment, Serj 2.81: "short clipping sound"; a button's knock, 2.77), the voice's gain would
@@ -255,7 +264,7 @@ internal fun balance(
     clock: BackingClock,
     bleeds: List<Bleed?>,
 ): Pair<Float, Float> {
-    val voice = Mixer(voiceChannels, backing, clock, 1f to 0f, bleeds).rms(chunks)
+    val voice = soundingLevel(Mixer(voiceChannels, backing, clock, 1f to 0f, bleeds).powers(chunks))
     val played = backing?.let { Mixer(voiceChannels, it, clock, 0f to 1f).rms(chunks) } ?: 0f
     return gains(voice, played)
 }
@@ -268,18 +277,39 @@ internal fun <T, R> List<T>.onCores(work: (T) -> R): List<R> =
 internal fun <T> List<T>.spread(most: Int): List<T> = filterIndexed { i, _ -> i % ((size + most - 1) / most) == 0 }
 
 /**
- * The average loudness (root mean square) of what this mixer makes of [chunks]; 0 for nothing at all. Mixed on all
- * cores, added up in order, so it comes out the same to the last bit.
+ * The loudness (root mean square) of chunks whose mean powers are [powers], over those that sound ([SOUNDING_POWER]):
+ * a part's pauses left out. 0 for none.
+ */
+internal fun soundingLevel(powers: DoubleArray): Float {
+    if (powers.isEmpty()) return 0f
+    val loud = powers.sortedArray()[((powers.size - 1) * LOUD_CHUNK).roundToInt()]
+    return sqrt(powers.filter { it >= loud * SOUNDING_POWER }.average()).toFloat()
+}
+
+/** What this mixer makes of [chunks], each chunk's own, mixed on all cores. */
+private fun Mixer.mixed(chunks: List<Chunk>) =
+    chunks.onCores { chunk -> FloatArray(chunk.frames * channels).also { mix(chunk, it) } }
+
+/**
+ * The average loudness (root mean square) of what this mixer makes of [chunks]; 0 for nothing at all. Added up in
+ * order, so it comes out the same to the last bit.
  */
 private fun Mixer.rms(chunks: List<Chunk>): Float {
     var power = 0.0
     var count = 0L
-    for (out in chunks.onCores { chunk -> FloatArray(chunk.frames * channels).also { mix(chunk, it) } }) {
+    for (out in mixed(chunks)) {
         for (x in out) power += x * x
         count += out.size
     }
     return if (count == 0L) 0f else sqrt(power / count).toFloat()
 }
+
+/** The mean power of what this mixer makes of each of [chunks]. */
+private fun Mixer.powers(chunks: List<Chunk>): DoubleArray = mixed(chunks).map { out ->
+    var power = 0.0
+    for (x in out) power += x * x
+    if (out.isEmpty()) 0.0 else power / out.size
+}.toDoubleArray()
 
 /**
  * What an overdub's mix needs, noted beside its voice ([Takes.mixFile]) from the start, so a take cut off by a kill is

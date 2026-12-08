@@ -501,8 +501,11 @@ class RecordingService : Service() {
         releaseCpu()
     }
 
-    /** Whether the phone's sound [mode] is a call under way, by phone or over the internet; ringing is not. */
-    private fun inCall(mode: Int) = mode != AudioManager.MODE_NORMAL && mode != AudioManager.MODE_RINGTONE
+    /**
+     * Whether the phone's sound [mode] is a call under way, by phone or over the internet. Ringing is not, nor a call
+     * being screened or carried on another device.
+     */
+    private fun inCall(mode: Int) = mode == AudioManager.MODE_IN_CALL || mode == AudioManager.MODE_IN_COMMUNICATION
 
     private fun audio() = getSystemService(AudioManager::class.java)
 

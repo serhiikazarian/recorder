@@ -52,7 +52,8 @@ internal class M4aCopy(private val target: FileDescriptor) : Closeable {
     }
 
     override fun close() {
-        muxer?.release()
+        // A muxer never stopped may throw here: the error that left it so is the one that counts.
+        runCatching { muxer?.release() }
     }
 }
 

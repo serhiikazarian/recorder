@@ -71,8 +71,19 @@ class MixTest {
             Chunk(SECOND + c.toLong() * frames, frames, ShortBuffer.wrap(voice))
         }
         val (voiceGain, backingGain) = balance(chunks, 1, backing, late, listOf(Bleed(0, floatArrayOf(0.3f))))
-        // The part's average over both chunks is 0.05; the backing's 0.5 / √2.
-        assertEquals(PART_OVER_BACKING, 0.05f * voiceGain / (0.5f / sqrt(2f) * backingGain), 0.05f)
+        // The part, where it sounds (its empty chunk left out), is 0.1 / √2; the backing 0.5 / √2.
+        assertEquals(PART_OVER_BACKING, 0.1f * voiceGain / (0.5f * backingGain), 0.05f)
+    }
+
+    @Test
+    fun aPartsPausesDoNotMakeItSeemQuieter() {
+        // Played all through: as loud as its average.
+        assertEquals(0.1f, soundingLevel(DoubleArray(10) { 0.01 }), 0.0001f)
+        // The same part with as long again of pauses, room hiss 40 dB under it: as loud as before.
+        assertEquals(0.1f, soundingLevel(DoubleArray(20) { if (it % 2 == 0) 0.01 else 1e-6 }), 0.0001f)
+        // Quieter phrases among loud ones still count.
+        assertEquals(sqrt(0.0055f), soundingLevel(doubleArrayOf(0.01, 0.001, 0.01, 0.001)), 0.0001f)
+        assertEquals(0f, soundingLevel(DoubleArray(4)))
     }
 
     @Test

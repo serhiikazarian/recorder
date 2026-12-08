@@ -11,13 +11,15 @@ import java.io.File
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
+import java.security.MessageDigest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
 /** A newer Recorder on GitHub. */
-data class Release(val version: String, val apkUrl: String, val sizeBytes: Long)
+/** A release on GitHub: its APK, how big it is, and its SHA-256 in hex as GitHub gives it ("" when it does not). */
+data class Release(val version: String, val apkUrl: String, val sizeBytes: Long, val sha256: String = "")
 
 /**
  * Updates straight from the GitHub releases, where every signed APK is published.
@@ -83,6 +85,7 @@ object Updater {
                     throw IOException("Download answered ${connection.responseCode}")
                 }
                 val total = connection.contentLengthLong.takeIf { it > 0 } ?: release.sizeBytes
+                val sha256 = MessageDigest.getInstance("SHA-256")
                 connection.inputStream.use { input ->
                     file.outputStream().use { output ->
                         val buffer = ByteArray(64 * 1024)
@@ -93,6 +96,7 @@ object Updater {
                             val read = input.read(buffer)
                             if (read < 0) break
                             output.write(buffer, 0, read)
+                            sha256.update(buffer, 0, read)
                             done += read
                             val percent = if (total > 0) (done * 100 / total).toInt() else -1
                             if (percent != lastShown) {
@@ -106,6 +110,9 @@ object Updater {
                 if (total > 0 && file.length() != total) {
                     throw IOException("Downloaded ${file.length()} of $total bytes")
                 }
+                val got = sha256.digest().joinToString("") { "%02x".format(it) }
+                // Checked only where GitHub gives one; the installer checks the signature either way.
+                if (release.sha256.isNotEmpty() && got != release.sha256) throw IOException("SHA-256 is not GitHub's")
                 file
             } catch (e: Throwable) {
                 file.delete()
@@ -176,7 +183,8 @@ object Updater {
             val name = asset.optString("name")
             val url = asset.optString("browser_download_url")
             if (name.endsWith(".apk") && url.startsWith("https://")) {
-                return Release(tag.removePrefix("v"), url, asset.optLong("size", 0))
+                val sha256 = asset.optString("digest").takeIf { it.startsWith("sha256:") }?.removePrefix("sha256:")
+                return Release(tag.removePrefix("v"), url, asset.optLong("size", 0), sha256.orEmpty().lowercase())
             }
         }
         return null

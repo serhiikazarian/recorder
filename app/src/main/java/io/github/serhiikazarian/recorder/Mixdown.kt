@@ -475,8 +475,9 @@ internal object Mixdown {
         }
 
         override fun close() {
-            codec.release()
-            muxer.release()
+            // Each on its own: one that fails, as a muxer never stopped may, must not keep the other.
+            runCatching { codec.release() }
+            runCatching { muxer.release() }
         }
 
         private fun timeUs() = frames * 1_000_000 / rate
