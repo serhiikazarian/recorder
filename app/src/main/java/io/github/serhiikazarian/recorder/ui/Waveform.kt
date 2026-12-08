@@ -184,7 +184,7 @@ private fun Density.endsMask(width: Float): Brush {
 /** Where the newest bar comes to rest on a strip [width] across; the strip's right end. */
 private fun Density.presentAt(width: Float) = width * (1 - PRESENT_SHARE) - EndInset.toPx()
 
-/** A bar's paint from its top tip to its bottom one: its own colour if it has no heat, else hottest at its heart. */
+/** A bar's paint from its top tip to its bottom one: its own colour if it has no heat, else hottest at its tips. */
 private fun paint(color: Color, heat: Float, top: Float, bottom: Float): Brush {
     if (heat <= 0f) return SolidColor(color)
     val colors = List(WARM_STOPS) { stop -> warmed(color, heatAt(heat, abs(2f * stop / (WARM_STOPS - 1) - 1f))) }

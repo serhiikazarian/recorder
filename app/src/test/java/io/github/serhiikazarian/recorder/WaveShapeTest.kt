@@ -154,11 +154,11 @@ class WaveShapeTest {
     }
 
     @Test
-    fun colourGrowsOutFromTheHeart() {
-        assertEquals(0f, heatAt(0f, 0f), 0f) // plain all through
-        assertEquals(2f, heatAt(1f, 0f), 0f) // a warming bar: orange at its heart...
-        assertEquals(0f, heatAt(1f, 1f), 0f) // ...plain at its tips
-        assertTrue(heatAt(2f, 0f) > heatAt(2f, 0.5f)) // hotter at the heart than further out
-        assertEquals(FULL_HEAT, heatAt(FULL_HEAT, 1f), 0f) // red all through
+    fun colourReachesTheTipsFirst() {
+        assertEquals(0f, heatAt(0f, 1f), 0f) // plain all through
+        assertEquals(2f, heatAt(1f, 1f), 0f) // a warming bar: orange at its tips...
+        assertEquals(0f, heatAt(1f, 0f), 0f) // ...plain at its heart
+        assertTrue(heatAt(2f, 1f) > heatAt(2f, 0.5f)) // hotter at the tips than further in
+        assertEquals(FULL_HEAT, heatAt(FULL_HEAT, 0f), 0f) // red all through
     }
 }
