@@ -140,7 +140,7 @@ jobs:
         env:
           BEFORE: ${{ github.event.before }}
         run: |
-          paths='^(app/src/main/java/io/github/serhiikazarian/recorder/(RecordingService|Recorder|RecorderApp|Takes|Recovery|WavTake|AudioInput|TakeWays|SaveAhead|Adts|Wav|CallPause|TimedRecording|AudioFocus|MainActivity|Recordings|Log)\.kt|app/src/main/AndroidManifest\.xml|app/proguard-rules\.pro|build\.gradle\.kts|settings\.gradle\.kts|gradle/|tools/smoke\.sh|\.github/workflows/)'
+          paths='^(app/src/main/java/io/github/serhiikazarian/recorder/(RecordingService|Recorder|RecorderApp|Takes|TakeCopy|Recovery|WavTake|AudioInput|TakeWays|SaveAhead|Adts|Wav|CallPause|TimedRecording|AudioFocus|MainActivity|Recordings|Log)\.kt|app/src/main/AndroidManifest\.xml|app/proguard-rules\.pro|build\.gradle\.kts|settings\.gradle\.kts|gradle/|tools/smoke\.sh|\.github/workflows/)'
           if [ -z "$BEFORE" ] || ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
             changed=true
           elif git diff --name-only "$BEFORE" HEAD | grep -qE "$paths"; then

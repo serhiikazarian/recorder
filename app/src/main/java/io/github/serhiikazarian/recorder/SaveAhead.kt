@@ -1,8 +1,6 @@
 package io.github.serhiikazarian.recorder
 
 import android.content.Context
-import android.media.MediaCodec
-import android.media.MediaMuxer
 import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.os.Process
@@ -10,8 +8,6 @@ import java.io.Closeable
 import java.io.File
 import java.io.FileDescriptor
 import java.io.FileInputStream
-import java.io.FileOutputStream
-import java.nio.ByteBuffer
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -62,15 +58,15 @@ internal object SaveAhead {
     }
 
     /**
-     * Writes the rest of the stopped take [uri] ([keptOnStop]) and [verify]s the file against the length it should
-     * play. False when there was nothing written ahead or it did not work out: the caller then writes it whole.
-     * Blocking: call off the main thread.
+     * Writes the rest that the take [uri] keeps, as it [end]ed ([TakeEnd.kept]), and [verify]s the file against the
+     * length it should play. False when there was nothing written ahead or it did not work out: the caller then
+     * writes it whole. Blocking: call off the main thread.
      */
-    fun finish(uri: Uri, stopped: Boolean, verify: (FileDescriptor, Long) -> Unit): Boolean {
+    fun finish(uri: Uri, end: TakeEnd, verify: (FileDescriptor, Long) -> Unit): Boolean {
         val ahead = takes.remove(uri) ?: return false
         return try {
             if (!ahead.halt()) return false
-            verify(ahead.fd.fileDescriptor, ahead.writer.finish(stopped))
+            verify(ahead.fd.fileDescriptor, ahead.writer.finish(end))
             true
         } catch (e: Exception) {
             Log.w(TAG, "Could not finish $uri ahead; writing it whole", e)
@@ -122,25 +118,21 @@ internal object SaveAhead {
         /** Writes what has come in since, all but what Stop could leave out ([aheadOfStop]). */
         fun catchUp()
 
-        /** Writes the rest that the stopped take keeps; how long the file then plays, in milliseconds. */
-        fun finish(stopped: Boolean): Long
+        /** Writes the rest that the take keeps, as it [end]ed; how long the file then plays, in milliseconds. */
+        fun finish(end: TakeEnd): Long
     }
 
     /**
      * An .m4a from a raw take of AAC frames: the frames copied as they are, as [Takes] writes it whole, frame by frame
      * as each comes in whole ([AdtsFrames]).
      */
-    private class AacWriter(raw: File, private val target: FileDescriptor) : Writer {
+    private class AacWriter(raw: File, target: FileDescriptor) : Writer {
         private val from = FileInputStream(raw).channel
         private val frames = AdtsFrames(from)
-        private val sound = ByteBuffer.allocate(ADTS_MAX_FRAME)
-        private val info = MediaCodec.BufferInfo()
-        private var muxer: MediaMuxer? = null
-        private var track = 0
+        private val m4a = M4aCopy(target)
 
         /** The whole frames found and not yet written: where each one's sound starts, and how long it is. */
         private val found = ArrayDeque<Pair<Long, Int>>()
-        private var written = 0L
 
         @Volatile override var consumed = 0L
             private set
@@ -151,39 +143,28 @@ internal object SaveAhead {
             writeUpTo(aheadOfStop(frames.count, format.perSecond()))
         }
 
-        override fun finish(stopped: Boolean): Long {
+        override fun finish(end: TakeEnd): Long {
             frames.next { at, bytes -> found.addLast(at to bytes) }
             val format = checkNotNull(frames.format) { "No sound in the raw take" }
-            val kept = if (stopped) keptOnStop(frames.count, format.perSecond()) else frames.count
+            val kept = end.kept(frames.count, format.perSecond())
             writeUpTo(kept)
-            checkNotNull(muxer).stop()
+            check(m4a.written > 0) { "No sound written" }
+            m4a.finish()
             return format.timeUs(kept) / 1000
         }
 
         private fun writeUpTo(limit: Long) {
             val format = frames.format ?: return
-            while (written < limit) {
+            while (m4a.written < limit) {
                 val (at, bytes) = found.removeFirstOrNull() ?: return
-                sound.clear()
-                sound.limit(bytes)
                 // A frame that reads short is never written: the take is then written whole.
-                from.readFully(sound, at)
-                sound.flip()
-                val out = muxer ?: MediaMuxer(target, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4).also {
-                    muxer = it
-                    track = it.addTrack(format.mediaFormat())
-                    it.start()
-                }
-                info.set(0, bytes, format.timeUs(written++), MediaCodec.BUFFER_FLAG_KEY_FRAME)
-                out.writeSampleData(track, sound, info)
+                m4a.copy(from, format, at, bytes)
                 consumed = at + bytes
             }
         }
 
-        private fun AdtsFormat.perSecond() = sampleRate.toDouble() / SAMPLES_PER_AAC_FRAME
-
         override fun close() {
-            muxer?.release()
+            m4a.close()
             from.close()
         }
     }
@@ -191,34 +172,20 @@ internal object SaveAhead {
     /** A WAV from a WAV raw take: its sound copied as it is, under a header set to its length at the end. */
     private class WavWriter(raw: File, target: FileDescriptor) : Writer {
         private val from = FileInputStream(raw).channel
-        private val out = FileOutputStream(target)
-        private var started = false
+        private val copy = WavCopy(from, target)
 
-        @Volatile override var consumed = 0L
-            private set
+        override val consumed get() = copy.copied
 
         override fun catchUp() {
             val layout = readWavLayout(from) ?: return
-            copy(layout, aheadOfStop(layout.frames, layout.sampleRate.toDouble()) * layout.frameBytes)
+            copy.copyUpTo(layout, aheadOfStop(layout.frames, layout.sampleRate.toDouble()) * layout.frameBytes)
         }
 
-        override fun finish(stopped: Boolean): Long {
-            val layout = checkNotNull(readWavLayout(from)) { "No sound in the raw take" }.kept(stopped)
+        override fun finish(end: TakeEnd): Long {
+            val layout = checkNotNull(readWavLayout(from)) { "No sound in the raw take" }.kept(end)
             check(layout.frames > 0) { "No sound in the raw take" }
-            copy(layout, layout.dataBytes)
-            out.channel.write(ByteBuffer.wrap(wavHeader(layout.sampleRate, layout.channels, layout.dataBytes)), 0)
+            copy.finish(layout)
             return layout.durationMs
-        }
-
-        /** Copies the sound up to [bytes] in, after the header, which says no length until [finish]. */
-        private fun copy(layout: WavLayout, bytes: Long) {
-            if (!started) {
-                out.write(wavHeader(layout.sampleRate, layout.channels, 0))
-                started = true
-            }
-            if (bytes <= consumed) return
-            Recordings.copyRange(from, layout.dataStart + consumed, bytes - consumed, out)
-            consumed = bytes
         }
 
         // Not the output: its descriptor is the caller's, which closes it.
@@ -237,8 +204,8 @@ internal object SaveAhead {
             raising.catchUp(layout, aheadOfStop(layout.frames, layout.sampleRate.toDouble()))
         }
 
-        override fun finish(stopped: Boolean): Long {
-            val layout = checkNotNull(readWavLayout(from)) { "No sound in the raw take" }.kept(stopped)
+        override fun finish(end: TakeEnd): Long {
+            val layout = checkNotNull(readWavLayout(from)) { "No sound in the raw take" }.kept(end)
             check(layout.frames > 0) { "No sound in the raw take" }
             return checkNotNull(raising.finish(layout)) { "Its level moved too far: written whole" }
         }

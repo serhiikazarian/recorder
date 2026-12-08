@@ -20,7 +20,7 @@ Plain voice recorder for Android (OnePlus 15, ColorOS 17). Kotlin + Compose, mod
 - Fragile timing and gesture rules live in small pure classes with unit tests (`PlayRules`, `SeekGlide`, `TrimView`, `waveShape`, `notePose`, ...). Unit tests are pure logic only, no Android or Compose.
 
 ## Map (only where a file's name doesn't say it)
-- Saving: `Takes` (raw take, `finishRecording`, journal), `Recovery` (pure crash rules, `settle`), `Trims`, `Recordings` (MediaStore; bookmark = `IS_FAVORITE`).
+- Saving: `Takes` (raw take, `finishRecording`, journal), `TakeCopy` (raw take copied into its file, whole or ahead), `Recovery` (pure crash rules, `settle`, `TakeEnd`), `Trims`, `Recordings` (MediaStore; bookmark = `IS_FAVORITE`).
 - Sound: `AudioInput` (mic, Music mode, WAV switch), `TakeWays` (fallback order), `WavTake`, `Mixdown` (decode, mix, write, `raise`), `Mix` (levels, `MixNote`), `Bleed` (speaker copy), `BackingTrack`.
 - Playback: `Player` + `PlayRules`; `PlaySession` (headphones). App: `RecorderApp` (startup, long jobs), `MainViewModel` (screen state).
 - Google Play: build type `play` (`src/play`: manifest without updater/battery prompt, own words), `Updater.ENABLED`; `store/` (listing, graphics) remade by `tools/store.py` after its pictures change; `PRIVACY.md`.

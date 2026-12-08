@@ -23,6 +23,19 @@ internal enum class Step {
     DELETE,
 }
 
+/** How a take ended, which decides how much of it its recording keeps ([kept]). */
+internal enum class TakeEnd {
+    /** Stopped properly: all but the Stop tap's knock ([keptOnStop]). */
+    STOPPED,
+
+    /** Cut off, by a kill or the recorder failing: every frame it has. */
+    CUT_OFF,
+    ;
+
+    /** Of [frames] at [perSecond] frames a second, how many the recording keeps. */
+    fun kept(frames: Long, perSecond: Double): Long = if (this == STOPPED) keptOnStop(frames, perSecond) else frames
+}
+
 /** What a look at a recording file found. */
 internal enum class FileState {
     /** Opens and has a length. */

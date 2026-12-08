@@ -130,13 +130,13 @@ internal object Mixdown {
 
     /**
      * Writes the overdub [uri] into [target], a WAV or an .m4a as [note] says: the WAV raw take [voice] and the
-     * note's backing ([prepare]); a Music mode take's voice alone, raised ([raise]). Once [stopped], without the Stop
-     * tap's end ([WavLayout.kept]). A backing that cannot be read leaves the voice alone. How long it is, in ms. Throws
-     * when it could not; the voice is untouched. Blocking.
+     * note's backing ([prepare]); a Music mode take's voice alone, raised ([raise]). As much of it as the take's
+     * [end] keeps ([WavLayout.kept]). A backing that cannot be read leaves the voice alone. How long it is, in ms.
+     * Throws when it could not; the voice is untouched. Blocking.
      */
-    fun write(context: Context, uri: Uri, voice: File, note: MixNote, target: FileDescriptor, stopped: Boolean): Long =
+    fun write(context: Context, uri: Uri, voice: File, note: MixNote, target: FileDescriptor, end: TakeEnd): Long =
         FileInputStream(voice).channel.use { from ->
-            val layout = checkNotNull(readWavLayout(from)) { "No sound in $voice" }.kept(stopped)
+            val layout = checkNotNull(readWavLayout(from)) { "No sound in $voice" }.kept(end)
             check(layout.frames > 0) { "No sound in $voice" }
             if (note.alone) {
                 pour(from, layout, note, target, layout.channels, raised(raise(chunkPeaks(from, layout))))
@@ -353,10 +353,7 @@ internal object Mixdown {
             if (!levelsAgree(gain, raise(peaks))) return null
             pourTo(layout)
             sink.finish()
-            if (wav) {
-                val header = wavHeader(layout.sampleRate, layout.channels, layout.dataBytes)
-                FileOutputStream(target).channel.write(ByteBuffer.wrap(header), 0)
-            }
+            if (wav) setWavLength(target, layout)
             return layout.durationMs
         }
 

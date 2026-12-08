@@ -44,6 +44,9 @@ data class AdtsFormat(
         )
     }
 
+    /** How many frames make a second. */
+    fun perSecond(): Double = sampleRate.toDouble() / SAMPLES_PER_AAC_FRAME
+
     /** When frame number [frame] starts, in microseconds from the start of the take. */
     fun timeUs(frame: Long): Long = frame * SAMPLES_PER_AAC_FRAME * 1_000_000 / sampleRate
 }

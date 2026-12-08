@@ -69,6 +69,12 @@ class RecoveryTest {
     }
 
     @Test
+    fun onlyAProperStopLeavesItsTapOut() {
+        assertEquals(keptOnStop(2_812, 48_000.0 / 1_024), TakeEnd.STOPPED.kept(2_812, 48_000.0 / 1_024))
+        assertEquals(2_812L, TakeEnd.CUT_OFF.kept(2_812, 48_000.0 / 1_024))
+    }
+
+    @Test
     fun writingAheadNeverWritesWhatStopLeavesOut() {
         // AAC frames and WAV frames: whenever Stop comes later, it keeps at least what was written ahead.
         for ((perSecond, step) in listOf(48_000.0 / 1_024 to 1L, 48_000.0 to 997L)) {

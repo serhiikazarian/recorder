@@ -92,7 +92,7 @@ class RecordingService : Service() {
     /** The phone is powering off: close the file properly while we still can. */
     private val shutdownReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            finish(keep = true)
+            finish(Finish.KEEP)
         }
     }
 
@@ -146,8 +146,8 @@ class RecordingService : Service() {
         lastStartId = startId
         when (intent?.action) {
             Recorder.ACTION_START -> startTimed(intent)
-            Recorder.ACTION_STOP -> finish(keep = true)
-            Recorder.ACTION_DISCARD -> finish(keep = false)
+            Recorder.ACTION_STOP -> finish(Finish.KEEP)
+            Recorder.ACTION_DISCARD -> finish(Finish.DISCARD)
             Recorder.ACTION_PAUSE -> pause()
             Recorder.ACTION_RESUME -> resume()
         }
@@ -159,7 +159,7 @@ class RecordingService : Service() {
         // First, so the take below is saved with no notification posted: one posted now would outlive the service.
         scope.cancel()
         // Normally already idle; this covers the system tearing the service down.
-        finish(keep = true)
+        finish(Finish.KEEP)
         releaseCpu()
         super.onDestroy()
     }
@@ -533,13 +533,23 @@ class RecordingService : Service() {
     }
 
     /** The recorder gave up on its own; the user is told whether anything could be saved. */
-    private fun stopUnexpectedly() = finish(keep = true, tell = true)
+    private fun stopUnexpectedly() = finish(Finish.UNEXPECTED)
 
-    /**
-     * Ends the recording. With [keep] false, or if no sound was captured, the file is removed.
-     * With [tell], the user hears whether it could be saved.
-     */
-    private fun finish(keep: Boolean, tell: Boolean = false) {
+    /** How a recording is ended ([finish]). */
+    private enum class Finish {
+        /** Kept, at a tap of Stop or a set end. */
+        KEEP,
+
+        /** Removed. */
+        DISCARD,
+
+        /** Kept after the recorder gave up on its own: the user hears whether it could be saved. */
+        UNEXPECTED,
+    }
+
+    /** Ends the recording [how] it says. Discarded, or if no sound was captured, the file is removed. */
+    private fun finish(how: Finish) {
+        val keep = how != Finish.DISCARD
         val active = state.value as? RecState.Active ?: return
         // Flip the state first so a re-entrant call (error listener, onDestroy) is a no-op.
         mutableState.value = RecState.Idle
@@ -555,16 +565,16 @@ class RecordingService : Service() {
         // removes it on the next start instead of bringing it back.
         if (!keep) Takes.noteDiscard(this, active.uri)
 
-        val stopped = try {
+        val end = try {
             recorder?.stop()
-            true
+            TakeEnd.STOPPED
         } catch (e: RuntimeException) {
             // Thrown when stop() comes before any audio reached the file, or after a recorder error.
-            false
+            TakeEnd.CUT_OFF
         }
         releaseRecorder()
         // Deleting can take a moment; nothing waits for it.
-        if (keep) save(active, stopped = stopped, tell = tell) else Takes.discard(this, active.uri)
+        if (keep) save(active, end, how) else Takes.discard(this, active.uri)
 
         mutableLevels.value = FloatArray(0)
         if (watching) {
@@ -575,7 +585,7 @@ class RecordingService : Service() {
         }
         vibrate()
         // The recorder has let go by now, so the sound stays off the take; an unexpected stop gets none.
-        if (keep && !tell) (application as RecorderApp).sounds.done()
+        if (how == Finish.KEEP) (application as RecorderApp).sounds.done()
         letGo()
     }
 
@@ -587,12 +597,13 @@ class RecordingService : Service() {
      * kept is silent only for a take stopped as soon as it began: a longer one with no sound in it is a loss, and is
      * said.
      */
-    private fun save(active: RecState.Active, stopped: Boolean, tell: Boolean) {
+    private fun save(active: RecState.Active, end: TakeEnd, how: Finish) {
         val app = applicationContext
         val lasted = active.elapsedMs() >= HARDLY_BEGUN_MS
+        val tell = how == Finish.UNEXPECTED
         saving++
         holdCpu()
-        val done = Takes.finishRecording(this, active.uri, active.elapsedMs(), stopped) { saved ->
+        val done = Takes.finishRecording(this, active.uri, active.elapsedMs(), end) { saved ->
             when (saved) {
                 Saved.LATER -> Recorder.warn(app, R.string.error_saving)
                 Saved.YES -> if (tell) Recorder.warn(app, R.string.error_interrupted)
@@ -792,7 +803,7 @@ class RecordingService : Service() {
                 SaveAhead.written(active.uri)
             if (free < MIN_FREE_BYTES + taken) {
                 Recorder.warn(this, R.string.error_storage)
-                finish(keep = true)
+                finish(Finish.KEEP)
                 break
             }
         }
@@ -814,13 +825,13 @@ class RecordingService : Service() {
             val active = state.value as? RecState.Active ?: break
             if (active.paused && SystemClock.elapsedRealtime() - pausedAt >= MAX_PAUSE_MS) {
                 Recorder.warn(this, R.string.stopped_paused)
-                finish(keep = true)
+                finish(Finish.KEEP)
                 break
             }
             val left = timeLeft(active.limitMs, active.elapsedMs())
             if (left == 0L) {
                 if (!active.timed) Recorder.warn(this, R.string.stopped_at_cap)
-                finish(keep = true)
+                finish(Finish.KEEP)
                 break
             }
             // Wakes right at the limit, or now and then to see whether a pause moved it.

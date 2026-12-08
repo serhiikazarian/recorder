@@ -38,9 +38,9 @@ internal data class WavLayout(val sampleRate: Int, val channels: Int, val dataSt
     val frames: Long get() = dataBytes / frameBytes
     val durationMs: Long get() = frames * 1000 / sampleRate
 
-    /** The sound a take's recording keeps: once [stopped], without the Stop tap's end ([keptOnStop]). */
-    fun kept(stopped: Boolean) =
-        if (stopped) copy(dataBytes = keptOnStop(frames, sampleRate.toDouble()) * frameBytes) else this
+    /** The sound a take's recording keeps: once [TakeEnd.STOPPED], without the Stop tap's end ([keptOnStop]). */
+    fun kept(end: TakeEnd) =
+        if (end == TakeEnd.STOPPED) copy(dataBytes = keptOnStop(frames, sampleRate.toDouble()) * frameBytes) else this
 }
 
 /** The header of a 16-bit WAV holding [dataBytes] of sound. */

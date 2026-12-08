@@ -121,15 +121,18 @@ class WavTake private constructor(private val record: AudioRecord, private val c
         lock.withLock {
             running = false
             wake.signalAll()
+            // Under the lock, so the pump's switch to the phone's microphone never starts it again behind a stop.
+            try {
+                record.stop()
+            } catch (e: IllegalStateException) {
+                // Never started.
+            }
         }
-        try {
-            record.stop()
-        } catch (e: IllegalStateException) {
-            // Never started.
-        }
+        val pump = pump
+        this.pump = null
         pump?.join(STOP_WAIT_MS)
-        pump = null
-        record.release()
+        // A read still stuck past the wait lets go of the microphone itself, once it returns ([pump]).
+        if (pump?.isAlive != true) record.release()
     }
 
     /**
@@ -163,12 +166,15 @@ class WavTake private constructor(private val record: AudioRecord, private val c
         } catch (e: Exception) {
             Log.e(TAG, "WAV take stopped", e)
             if (running) Handler(Looper.getMainLooper()).post { onError() }
+        } finally {
+            if (!running) record.release()
         }
     }
 
-    /** Lets go of the chosen microphone and starts the phone's own; false when it will not. Pump thread. */
+    /** Lets go of the chosen microphone and starts the phone's own; false when it will not, or the take is ending. */
     private fun toPhone(): Boolean = try {
         lock.withLock {
+            if (!running) return@withLock false
             record.setPreferredDevice(null)
             record.stop()
             if (!paused) record.startRecording()
