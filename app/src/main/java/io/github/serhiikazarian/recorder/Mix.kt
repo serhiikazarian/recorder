@@ -28,8 +28,8 @@ import kotlin.math.tanh
  */
 internal const val NORMAL_TAKE = 0.2f
 
-/** What was played over the backing against the backing, on average: Serj's balance by ear (2.61-2.81). */
-internal const val PART_OVER_BACKING = 3.16f
+/** What was played over the backing against the backing, on average (amplitude, 12 dB): Serj's balance by ear. */
+internal const val PART_OVER_BACKING = 4f
 
 /** Nothing is raised by more than this, 30 dB, so a take with nothing played never turns its hiss into a roar. */
 private const val MAX_GAIN = 31.6f
