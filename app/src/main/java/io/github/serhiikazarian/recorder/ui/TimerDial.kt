@@ -62,11 +62,12 @@ import androidx.compose.ui.unit.sp
 import io.github.serhiikazarian.recorder.DEGREES_PER_MINUTE
 import io.github.serhiikazarian.recorder.DIAL_STOPS
 import io.github.serhiikazarian.recorder.DialTicks
+import io.github.serhiikazarian.recorder.MAX_TIMED_MINUTES
 import io.github.serhiikazarian.recorder.OTHER_START_MINUTES
 import io.github.serhiikazarian.recorder.OTHER_STOP
 import io.github.serhiikazarian.recorder.PRESET_MINUTES
 import io.github.serhiikazarian.recorder.R
-import io.github.serhiikazarian.recorder.atFreeLimit
+import io.github.serhiikazarian.recorder.atDialEnd
 import io.github.serhiikazarian.recorder.calmTurn
 import io.github.serhiikazarian.recorder.dialAngle
 import io.github.serhiikazarian.recorder.dialTurn
@@ -79,6 +80,9 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.hypot
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -148,7 +152,7 @@ private const val WIND_DAMPING = 0.6f
 /** How briskly the opening swing goes. */
 private const val WIND_STIFFNESS = 110f
 
-/** How fast the knob is knocked on past 5 hours when a finger pushes it there, in degrees a second: a tiny bounce. */
+/** How fast the knob is knocked on past an end when a finger pushes it there, in degrees a second: a tiny bounce. */
 private const val LIMIT_KICK = 70f
 
 /** How springy the knob comes back from that knock (1 = no bounce). */
@@ -194,7 +198,7 @@ class TimerDialState(
     /** Where a finger has turned the knob to; the knob follows. */
     private var target = angle.value
 
-    /** The finger is pushing the free timer on its 5-hour limit. */
+    /** The finger is pushing the dial on an end: 1 minute, or the free timer's 5 hours. */
     private var atLimit = false
 
     /** The chosen time, in minutes; null while the pointer is at Other and not yet let go. */
@@ -215,31 +219,34 @@ class TimerDialState(
     /**
      * A finger turned the knob by [degrees]; one tick for each stop or minute it clicks to. Among the quick choices
      * the knob sits in its stop, only leans after the finger, and clicks over to the next; the free timer follows the
-     * finger, and pushed on 5 hours it knocks once, a touch past and back.
+     * finger. Pushed on an end, 1 minute or 5 hours, it knocks once, a touch past and back.
      */
     suspend fun turn(degrees: Float, feel: DialFeel) {
+        val pushed = atDialEnd(free, atLimit, target + degrees)
+        val knock = pushed && !atLimit
+        atLimit = pushed
         if (free) {
-            val pushed = atFreeLimit(atLimit, target + degrees)
-            val knock = pushed && !atLimit
-            atLimit = pushed
             target = freeAngle(target + degrees)
             val now = heldMinute(otherMinutes, target)
             if (now != otherMinutes) feel.tick()
             otherMinutes = now
-            if (knock) feel.limit()
-            when {
-                knock && feel.bounce ->
-                    angle.animateTo(target, spring(LIMIT_DAMPING, LIMIT_STIFFNESS), initialVelocity = LIMIT_KICK)
-                // Pushing on, the knob stays put and the knock plays out.
-                !pushed || knock -> angle.snapTo(target)
-            }
         } else {
             target = presetAngle(target + degrees)
             val now = heldStop(stop, target)
             if (now != stop) feel.tick()
             stop = now
-            val leaning = DIAL_STOPS[stop] + (target - DIAL_STOPS[stop]) * LEAN
-            angle.animateTo(leaning, spring(SETTLE_DAMPING, SETTLE_STIFFNESS))
+        }
+        if (knock) feel.limit()
+        val to = if (free) target else DIAL_STOPS[stop] + (target - DIAL_STOPS[stop]) * LEAN
+        when {
+            knock && feel.bounce -> {
+                val kick = if (degrees < 0) -LIMIT_KICK else LIMIT_KICK
+                angle.animateTo(to, spring(LIMIT_DAMPING, LIMIT_STIFFNESS), initialVelocity = kick)
+            }
+            // Pushing on, the knob stays put and the knock plays out.
+            pushed && !knock -> Unit
+            free -> angle.snapTo(to)
+            else -> angle.animateTo(to, spring(SETTLE_DAMPING, SETTLE_STIFFNESS))
         }
     }
 
@@ -267,7 +274,7 @@ class TimerDialState(
     }
 }
 
-/** What a turn of the dial feels like: a [tick] per stop or minute, a firmer [limit] at 5 hours, and its [bounce]. */
+/** What a turn of the dial feels like: a [tick] per stop or minute, a firmer [limit] at an end, and its [bounce]. */
 class DialFeel(val tick: () -> Unit, val limit: () -> Unit, val bounce: Boolean)
 
 /** A dial at 5 minutes, or, given [otherMinutes], already turned to Other and set to that. */
@@ -461,11 +468,17 @@ private fun DrawScope.drawStops(words: List<TextLayoutResult>, ink: DialInk, ang
     }
 }
 
-/** The free timer's ring: a mark a minute, turning with the knob under a red mark that stays at the top. */
+/**
+ * The free timer's ring: a mark a minute, turning with the knob under a red mark that stays at the top. It has no
+ * marks past 1 minute and 5 hours, so the scale ends where the knob does.
+ */
 private fun DrawScope.drawMinuteMarks(ink: DialInk, angle: Float, r: Float, alpha: Float) {
-    for (m in 0 until (360 / DEGREES_PER_MINUTE).toInt()) {
+    val top = (angle / DEGREES_PER_MINUTE).roundToInt()
+    // Enough minutes either side of the top to fill the half dial that shows.
+    val reach = (90f / DEGREES_PER_MINUTE).toInt() + 1
+    for (m in max(1, top - reach)..min(MAX_TIMED_MINUTES, top + reach)) {
         val long = m % 5 == 0
-        val at = angle + m * DEGREES_PER_MINUTE
+        val at = angle - m * DEGREES_PER_MINUTE
         val from = onDial(at, r * (RING_INNER + 0.017f))
         val to = onDial(at, r * (RING_INNER + if (long) 0.05f else 0.03f))
         val colour = if (long) ink.strong else ink.faint

@@ -40,8 +40,12 @@ private const val STOP_HOLD = 3f
 /** The same for the free timer's minutes, as a share of a minute. */
 private const val MINUTE_HOLD = 0.2f
 
-/** How far back from 5 hours the free timer must turn, in degrees, before a push on the limit is felt again. */
+/** How far back from an end the dial must turn, in degrees, before a push on it is felt again. */
 private const val LIMIT_LEAVE = DEGREES_PER_MINUTE
+
+/** The free timer's ends, in degrees in all: 1 minute and 5 hours. */
+const val FREE_LOW = DEGREES_PER_MINUTE
+const val FREE_HIGH = MAX_TIMED_MINUTES * DEGREES_PER_MINUTE
 
 /** The angle of a point [dx], [dy] from the dial's centre (screen axes, y down), clockwise from 12 o'clock. */
 fun dialAngle(dx: Float, dy: Float): Float = Math.toDegrees(atan2(dx, -dy).toDouble()).toFloat()
@@ -75,15 +79,17 @@ fun presetAngle(angle: Float): Float =
     angle.coerceIn(DIAL_STOPS.first() - STOP_OVERRUN, DIAL_STOPS.last() + STOP_OVERRUN)
 
 /** The free timer turned to [degrees] in all, held between 1 minute and 5 hours. */
-fun freeAngle(degrees: Float): Float = degrees.coerceIn(DEGREES_PER_MINUTE, MAX_TIMED_MINUTES * DEGREES_PER_MINUTE)
+fun freeAngle(degrees: Float): Float = degrees.coerceIn(FREE_LOW, FREE_HIGH)
 
 /**
- * Whether a finger turning the free timer to [wanted] degrees pushes on the 5-hour limit, given whether it [was]
- * already. Once there it stays there until turned back a minute, so a shaky finger does not knock again and again.
+ * Whether a finger turning the dial to [wanted] degrees pushes on an end, given whether it [was] already: the free
+ * timer's 1 minute and 5 hours, or, among the quick choices, just past 1 minute. Once there it stays there until
+ * turned back a minute, so a shaky finger does not knock again and again.
  */
-fun atFreeLimit(was: Boolean, wanted: Float): Boolean {
-    val limit = MAX_TIMED_MINUTES * DEGREES_PER_MINUTE
-    return wanted > if (was) limit - LIMIT_LEAVE else limit
+fun atDialEnd(free: Boolean, was: Boolean, wanted: Float): Boolean {
+    val leave = if (was) LIMIT_LEAVE else 0f
+    val low = if (free) FREE_LOW else DIAL_STOPS.first() - STOP_OVERRUN
+    return wanted < low + leave || (free && wanted > FREE_HIGH - leave)
 }
 
 /** The whole minutes the free timer shows at [degrees]. */

@@ -96,10 +96,22 @@ class TimedRecordingTest {
 
     @Test
     fun theFiveHourLimitKnocksOnceUntilTheKnobIsTurnedBack() {
-        val limit = MAX_TIMED_MINUTES * DEGREES_PER_MINUTE
-        assertFalse(atFreeLimit(was = false, wanted = limit)) // reaching 5 hours is a minute's click
-        assertTrue(atFreeLimit(was = false, wanted = limit + 1f)) // pushing past it knocks
-        assertTrue(atFreeLimit(was = true, wanted = limit - 1f)) // a shaky finger stays on it
-        assertFalse(atFreeLimit(was = true, wanted = limit - DEGREES_PER_MINUTE - 0.1f)) // turned back: ready again
+        val limit = FREE_HIGH
+        assertFalse(atDialEnd(free = true, was = false, wanted = limit)) // reaching 5 hours is a minute's click
+        assertTrue(atDialEnd(free = true, was = false, wanted = limit + 1f)) // pushing past it knocks
+        assertTrue(atDialEnd(free = true, was = true, wanted = limit - 1f)) // a shaky finger stays on it
+        assertFalse(atDialEnd(free = true, was = true, wanted = limit - DEGREES_PER_MINUTE - 0.1f)) // turned back
+    }
+
+    @Test
+    fun oneMinuteKnocksLikeFiveHours() {
+        assertFalse(atDialEnd(free = true, was = false, wanted = FREE_LOW)) // reaching 1 minute is a minute's click
+        assertTrue(atDialEnd(free = true, was = false, wanted = FREE_LOW - 1f))
+        assertTrue(atDialEnd(free = true, was = true, wanted = FREE_LOW + 1f))
+        assertFalse(atDialEnd(free = true, was = true, wanted = FREE_LOW + DEGREES_PER_MINUTE + 0.1f))
+        val first = presetAngle(-999f) // the quick choices, turned past 1 minute as far as they give
+        assertFalse(atDialEnd(free = false, was = false, wanted = first))
+        assertTrue(atDialEnd(free = false, was = false, wanted = first - 1f))
+        assertFalse(atDialEnd(free = false, was = false, wanted = presetAngle(999f) + 1f)) // Other is no end
     }
 }
