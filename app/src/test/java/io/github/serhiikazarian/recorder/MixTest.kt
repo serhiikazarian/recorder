@@ -93,13 +93,6 @@ class MixTest {
     }
 
     @Test
-    fun aSungPartInTheSongsGapsComesDownUpToThreeDecibels() {
-        assertEquals(0f, sungTrimDb(2f), 0f)
-        assertEquals(1.5f, sungTrimDb(6f), 1e-4f)
-        assertEquals(3f, sungTrimDb(12f), 0f)
-    }
-
-    @Test
     fun aTakeWithNothingInItKeepsTheBacking() {
         val (_, b) = gains(0f, 0.3f)
         val normal = NORMAL_TAKE * OVERDUB_TRIM / hypot(1f, 1f / PART_OVER_BACKING)
@@ -127,6 +120,11 @@ class MixTest {
         }
         val over = standsOver(bands(1_250.0, 0.1f * voiceGain), bands(440.0, 0.5f * backingGain))
         assertEquals(20 * log10(PART_OVER_BACKING), over, 0.2f)
+        // Sung, the part comes down 5 dB and nothing else moves.
+        val bleeds = listOf(Bleed(0, floatArrayOf(0.3f)))
+        val (sungGain, sungBacking) = balance(chunks, 1, backing, late, bleeds, sung = true)
+        assertEquals(voiceGain * SUNG_TRIM, sungGain, 1e-6f)
+        assertEquals(backingGain, sungBacking, 0f)
     }
 
     @Test

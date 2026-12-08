@@ -44,15 +44,10 @@ internal const val PART_OVER_BACKING = 8f
 private const val BAND_FLOOR = 1e-3
 
 /**
- * A sung part comes down by up to this, in dB (Serj, 4.64: "make overdub new part if voice quieter surely not
- * touching anything else"), when it also sits in the song's gaps: from this much further out in its own pitches than
- * over all ([standsOver] against plain loudness)...
+ * A sung part ([sung]) comes down by this much, as gain (-5 dB), nothing else touched (Serj, 4.68: "If new part over
+ * overdub is vocal, bring it 5 db down").
  */
-private const val SUNG_TRIM_DB = 3f
-private const val GAPS_FROM_DB = 3f
-
-/** ...all of it from this much. A guitar over guitars stays at 0 to 2 dB, a voice over them 5 to 12. */
-private const val GAPS_FULL_DB = 9f
+internal const val SUNG_TRIM = 0.562f
 
 /** Nothing is raised by more than this, 30 dB, so a take with nothing played never turns its hiss into a roar. */
 private const val MAX_GAIN = 31.6f
@@ -326,7 +321,7 @@ internal class Mixer(
 /**
  * The voice's and the backing's gains ([gains]), from [chunks] spread over the take: the backing's level counted
  * where the voice sounds, and by how far the voice stands over it there in its own pitches ([standsOver]); a [sung]
- * part in the song's gaps a little under ([SUNG_TRIM_DB]).
+ * part under that ([SUNG_TRIM]).
  */
 internal fun balance(
     chunks: List<Chunk>,
@@ -347,14 +342,8 @@ internal fun balance(
     if (voice == 0f) return gains(0f, sqrt(sounding.map { played[it].power }.average()).toFloat())
     val over = standsOver(sounding.bands(part), sounding.bands(played))
     val (voiceGain, backingGain) = gains(voice, voice / 10f.pow(over / 20))
-    if (!sung) return voiceGain to backingGain
-    val plain = 20 * log10(voice / sqrt(sounding.map { played[it].power }.average()).toFloat())
-    return voiceGain * 10f.pow(-sungTrimDb(over - plain) / 20) to backingGain
+    return (if (sung) voiceGain * SUNG_TRIM else voiceGain) to backingGain
 }
-
-/** How far, in dB, a sung part comes down when it stands [gaps] dB further out in its own pitches than over all. */
-internal fun sungTrimDb(gaps: Float): Float =
-    SUNG_TRIM_DB * ((gaps - GAPS_FROM_DB) / (GAPS_FULL_DB - GAPS_FROM_DB)).coerceIn(0f, 1f)
 
 /** The power in each octave band of these chunks of [heard], added up. */
 private fun List<Int>.bands(heard: List<Heard>) =
