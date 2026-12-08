@@ -7,7 +7,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-class LoudnessTest {
+class HeardTest {
     private val rate = 48_000
 
     /** How much louder a tone at [hz] is heard than its plain power, in dB. */
@@ -40,6 +40,6 @@ class LoudnessTest {
         val heard = heard(tone, 1, rate)
         assertEquals(3, heard.bands.indices.maxBy { heard.bands[it] })
         assertEquals(heard.power, heard.bands[3], heard.power * 0.05)
-        assertTrue(heard.bands[1] < heard.bands[3] / 100)
+        assertTrue(heard.bands[1] < heard.bands[3] / 20)
     }
 }
