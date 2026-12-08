@@ -65,8 +65,8 @@ private const val DOT_ALPHA = 0.35f
 /** How many colours a hot bar's gradient is built from, tip to tip; odd, so one sits at the heart. */
 private const val WARM_STOPS = 9
 
-/** How long the echoed past takes to fade in over its dots, the once it comes (Serj: calm, not jerky). */
-private const val ECHO_FADE_MS = 900
+/** How long the echoed past takes to fade in over its dots, once (Serj: 0.9 s was "too quick"). */
+private const val ECHO_FADE_MS = 2_000
 
 /**
  * Input level over the last few seconds, newest a little in from the right edge: each new level brightens in there
