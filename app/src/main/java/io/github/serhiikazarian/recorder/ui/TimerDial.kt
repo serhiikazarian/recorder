@@ -469,8 +469,8 @@ private fun DrawScope.drawStops(words: List<TextLayoutResult>, ink: DialInk, ang
 }
 
 /**
- * The free timer's ring: a mark a minute, turning with the knob under a red mark that stays at the top. It has no
- * marks past 1 minute and 5 hours, so the scale ends where the knob does.
+ * The free timer's ring: a mark a minute, turning with the knob under a red mark that stays at the top and lights
+ * the minute under it. It has no marks past 1 minute and 5 hours, so the scale ends where the knob does.
  */
 private fun DrawScope.drawMinuteMarks(ink: DialInk, angle: Float, r: Float, alpha: Float) {
     val top = (angle / DEGREES_PER_MINUTE).roundToInt()
@@ -479,10 +479,13 @@ private fun DrawScope.drawMinuteMarks(ink: DialInk, angle: Float, r: Float, alph
     for (m in max(1, top - reach)..min(MAX_TIMED_MINUTES, top + reach)) {
         val long = m % 5 == 0
         val at = angle - m * DEGREES_PER_MINUTE
+        // The minute under the red mark lights red and grows to a long mark, so the red always sits on a tick.
+        val lit = (1f - abs(at) / DEGREES_PER_MINUTE).coerceIn(0f, 1f)
+        val big = if (long) 1f else lit
         val from = onDial(at, r * (RING_INNER + 0.017f))
-        val to = onDial(at, r * (RING_INNER + if (long) 0.05f else 0.03f))
-        val colour = if (long) ink.strong else ink.faint
-        drawLine(colour.copy(alpha = alpha), from, to, r * if (long) 0.008f else 0.005f)
+        val to = onDial(at, r * (RING_INNER + 0.03f + 0.02f * big))
+        val colour = lerp(if (long) ink.strong else ink.faint, RecordRed, lit)
+        drawLine(colour.copy(alpha = alpha), from, to, r * (0.005f + 0.003f * big))
     }
     val from = onDial(0f, r * (RING_INNER + 0.075f))
     val to = onDial(0f, r * (RING_INNER + 0.075f + MARK_LENGTH))
