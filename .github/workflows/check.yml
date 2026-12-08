@@ -302,7 +302,8 @@ jobs:
             echo "::error::No merged Play manifest found."
             exit 1
           fi
-          if grep -nE 'permission\.(INTERNET|REQUEST_INSTALL_PACKAGES|REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)"|FileProvider' "$manifest"; then
+          names='android\.permission\.(INTERNET|REQUEST_INSTALL_PACKAGES|REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)'
+          if grep -nE "android:name=\"($names|androidx\.core\.content\.FileProvider)\"" "$manifest"; then
             echo "::error::The Play build asks for what only the GitHub build may (src/play/AndroidManifest.xml)."
             exit 1
           fi
