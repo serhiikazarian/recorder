@@ -103,7 +103,7 @@ private fun ridged(auto: DoubleArray) = { i: Int, j: Int -> auto[abs(i - j)] * (
 /**
  * How late, in frames, the speaker's copy came in [stretches] of the voice (negative: after where the clocks put the
  * backing), where the voice is most like the backing, both made flat ([WHITENING]). Null when hardly like it at all
- * (headphones) or not at one lag in both halves of the take ([STEADY]). Given [around], a lag already found, only
+ * (headphones) or found elsewhere by either half of the take ([STEADY]). Given [around], a lag already found, only
  * near it ([NEAR]): a run has too little sound to look all over; null when not there.
  */
 internal fun echoLag(stretches: List<Stretch>, around: Int? = null): Int? {
@@ -119,7 +119,8 @@ internal fun echoLag(stretches: List<Stretch>, around: Int? = null): Int? {
     val lag = find(-LATEST, EARLIEST, all) ?: return null
     if (all.size < 2) return lag
     val halves = all.partition { it % 2 == 0 }.toList()
-    val steady = halves.all { half -> find(lag - NEAR, lag + NEAR, half)?.let { abs(it - lag) <= STEADY } == true }
+    // A half too quiet to tell (held chords, no strum in it) has no say.
+    val steady = halves.all { half -> find(lag - NEAR, lag + NEAR, half)?.let { abs(it - lag) <= STEADY } != false }
     return lag.takeIf { steady }
 }
 
