@@ -89,12 +89,14 @@ internal fun gainTo(level: Float, to: Float): Float = if (level * MAX_GAIN <= to
  * sounds add) at [NORMAL_TAKE], a touch under it ([OVERDUB_TRIM]), and the backing [PART_OVER_BACKING] under the voice
  * as it comes out. A part too quiet to raise all the way ([MAX_GAIN]) takes the backing down with it, so it stays on
  * top (Serj, 4.54: "Отталкиваться надо от громкости нового трека"); a take with nothing in it keeps the backing.
+ * The backing is never raised, only lowered (Serj, 4.55: "It should not get a boost"): under a quiet backing the
+ * part stands further out.
  */
 internal fun gains(voice: Float, backing: Float): Pair<Float, Float> {
     val part = NORMAL_TAKE * OVERDUB_TRIM / hypot(1f, 1f / PART_OVER_BACKING)
     val voiceGain = gainTo(voice, part)
     val heard = if (voice > 0f) voice * voiceGain else part
-    return voiceGain to gainTo(backing, heard / PART_OVER_BACKING)
+    return voiceGain to gainTo(backing, heard / PART_OVER_BACKING).coerceAtMost(1f)
 }
 
 /**

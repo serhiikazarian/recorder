@@ -65,6 +65,14 @@ class MixTest {
     }
 
     @Test
+    fun aQuietBackingIsNeverRaised() {
+        // A backing at 0.01 would need raising to sit 3.6 times under a full part: it stays as it is.
+        val (v, b) = gains(0.1f, 0.01f)
+        assertEquals(1f, b, 0f)
+        assertTrue(0.1f * v / 0.01f > PART_OVER_BACKING)
+    }
+
+    @Test
     fun aTakeWithNothingInItKeepsTheBacking() {
         val (_, b) = gains(0f, 0.3f)
         val normal = NORMAL_TAKE * OVERDUB_TRIM / hypot(1f, 1f / PART_OVER_BACKING)
