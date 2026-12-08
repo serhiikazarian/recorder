@@ -80,8 +80,20 @@ class BleedTest {
     fun aRunIsLookedAtNearTheWholeTakesLagFirst() {
         val all = stretches { n, r, _ -> 0.3f * r[n + BLEED_MARGIN - 1_760] }
         assertEquals(-1_760, echoLag(all, around = -1_740))
-        // Far from it, the run is looked at all over.
-        assertEquals(-1_760, echoLag(all, around = -4_000))
+        // Far from it, a run has too little sound to look all over: it keeps the whole take's.
+        assertNull(echoLag(all, around = -4_000))
+    }
+
+    @Test
+    fun aPartPlayedAlongIsNotTakenForTheCopy() {
+        // Like the backing in every stretch, but 6 ms later in every other one: a player, not the speaker.
+        val all = List(6) { s ->
+            val random = Random(s)
+            val reference = FloatArray(frames + 2 * BLEED_MARGIN) { random.nextFloat() - 0.5f }
+            val late = if (s % 2 == 0) 1_740 else 2_028
+            Stretch(FloatArray(frames) { n -> 0.3f * reference[n + BLEED_MARGIN - late] }, reference)
+        }
+        assertNull(echoLag(all))
     }
 
     /** Over 20 dB less of the speaker's copy once it is worked out and taken back out. */

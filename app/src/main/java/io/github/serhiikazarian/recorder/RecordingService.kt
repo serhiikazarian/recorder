@@ -446,6 +446,8 @@ class RecordingService : Service() {
             return stopUnexpectedly()
         }
         calls.resumed()
+        // Resumed: "Дзвінок завершено. Продовжити запис?" is answered.
+        Recorder.unwarn(this, R.string.call_ended_paused)
         holdCpu()
         anchorBacking(active.uri)
         mutableState.value = active.copy(resumedAt = SystemClock.elapsedRealtime())
@@ -530,6 +532,7 @@ class RecordingService : Service() {
         val active = state.value as? RecState.Active ?: return
         // Flip the state first so a re-entrant call (error listener, onDestroy) is a no-op.
         mutableState.value = RecState.Idle
+        Recorder.unwarn(this, R.string.call_ended_paused)
         // The widget goes back to 00:00 first, before the file is finished, so it never
         // keeps ticking while the recorder is closed and the file is written.
         RecorderWidget.updateAll(this)

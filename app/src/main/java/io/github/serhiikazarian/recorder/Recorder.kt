@@ -178,6 +178,10 @@ object Recorder {
         manager.notify(message, notification)
     }
 
+    /** Takes the notification [warn] left about [message] out of the shade, once it no longer holds. */
+    fun unwarn(context: Context, message: Int) =
+        context.getSystemService(NotificationManager::class.java).cancel(message)
+
     private val mainHandler by lazy { Handler(Looper.getMainLooper()) }
 
     private fun send(context: Context, intent: Intent): Boolean = try {
