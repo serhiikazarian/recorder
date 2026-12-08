@@ -114,5 +114,9 @@ class BleedTest {
     @Test
     fun silenceHasNoCopy() {
         assertNull(echoLag(stretches { _, _, _ -> 0f }))
+        // A song silent all through, under a short take sung over it.
+        val random = Random(7)
+        val voice = FloatArray(frames) { random.nextFloat() - 0.5f }
+        assertNull(echoLag(listOf(Stretch(voice, FloatArray(frames + 2 * BLEED_MARGIN)))))
     }
 }

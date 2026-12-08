@@ -97,6 +97,8 @@ class MixTest {
         assertEquals(3f, sungTrimDb(2f), 0f)
         assertEquals(5.5f, sungTrimDb(6f), 1e-4f)
         assertEquals(8f, sungTrimDb(12f), 0f)
+        // Over a song silent where the part sounds: no gaps to tell, so never "not a number", which stops a save.
+        assertEquals(3f, sungTrimDb(Float.POSITIVE_INFINITY - Float.POSITIVE_INFINITY), 0f)
     }
 
     @Test

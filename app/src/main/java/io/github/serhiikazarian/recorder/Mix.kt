@@ -356,8 +356,11 @@ internal fun balance(
 }
 
 /** How far, in dB, a sung part comes down when it stands [gaps] dB further out in its own pitches than over all. */
-internal fun sungTrimDb(gaps: Float): Float =
-    SUNG_DOWN_DB + SUNG_TRIM_DB * ((gaps - GAPS_FROM_DB) / (GAPS_FULL_DB - GAPS_FROM_DB)).coerceIn(0f, 1f)
+internal fun sungTrimDb(gaps: Float): Float {
+    // A song silent wherever the part sounds tells of no gaps (endless less endless): the plain step only.
+    val share = if (gaps.isNaN()) 0f else ((gaps - GAPS_FROM_DB) / (GAPS_FULL_DB - GAPS_FROM_DB)).coerceIn(0f, 1f)
+    return SUNG_DOWN_DB + SUNG_TRIM_DB * share
+}
 
 /** The power in each octave band of these chunks of [heard], added up. */
 private fun List<Int>.bands(heard: List<Heard>) =

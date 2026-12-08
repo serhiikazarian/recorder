@@ -154,7 +154,8 @@ private fun likest(voices: List<FloatArray>, references: List<FloatArray>, from:
         }
     }
     val best = likeness.indices.maxBy { abs(likeness[it]) }
-    if (abs(likeness[best]) < MIN_LIKENESS * sqrt(voicePower * backingPower) || voicePower == 0.0) return null
+    // Not a number over a song silent all through: nothing to flatten, no copy.
+    if (!(abs(likeness[best]) >= MIN_LIKENESS * sqrt(voicePower * backingPower)) || voicePower == 0.0) return null
     return best + from
 }
 
