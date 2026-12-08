@@ -63,7 +63,6 @@ jobs:
         run: |
           set -o pipefail
           status=0
-          touch "$RUNNER_TEMP/build-start"
           ./gradlew testDebugUnitTest lintDebug assembleDebug ktlintCheck validateDebugScreenshotTest \
             --continue --configuration-cache --no-daemon --stacktrace 2>&1 | tee gradle.log || status=$?
           if [ "$status" != 0 ] && [ "$NEW_PICTURES" = true ]; then
@@ -113,15 +112,13 @@ jobs:
           name: screenshots
           path: app/src/screenshotTestDebug/reference/
 
-      # Only the finished work this run used is kept: entries of older commits had piled up to 4 GB, a minute to
-      # fetch in every job. Gradle reads each entry it uses, which renews its access time (unpacking set it before
-      # the build).
-      - name: Leave out finished work this run did not use
+      # Finished work over six hours old is left out: older commits' entries had piled up to 3 GB of the 4.9 GB, a
+      # minute to fetch in every job. A step whose entry is dropped is built once more and cached afresh.
+      - name: Leave out old finished work
         if: success() && github.ref == 'refs/heads/main'
         run: |
-          du -sh ~/.gradle/caches/* | sort -h | tail -n5
-          find ~/.gradle/caches/build-cache-1 -type f -regex '.*/[0-9a-f]\{32\}' \
-            ! -anewer "$RUNNER_TEMP/build-start" -delete
+          du -sh ~/.gradle/caches
+          find ~/.gradle/caches/build-cache-1 -type f ! -name '*.*' -mmin +360 -delete
           du -sh ~/.gradle/caches
 
       # Last, so the cache holds everything this run built. A single-use Gradle (--no-daemon) has
