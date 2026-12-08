@@ -97,7 +97,13 @@ object Takes {
      * take until its file is published. How the take [end]ed matters only to a recording without a raw take
      * ([settle]).
      */
-    fun finishRecording(context: Context, uri: Uri, lengthMs: Long, end: TakeEnd, onDone: (Saved) -> Unit): Job {
+    internal fun finishRecording(
+        context: Context,
+        uri: Uri,
+        lengthMs: Long,
+        end: TakeEnd,
+        onDone: (Saved) -> Unit,
+    ): Job {
         val app = context.applicationContext
         val journal = journal(app)
         val step = if (end == TakeEnd.STOPPED) Step.PUBLISH else Step.RECORDING
