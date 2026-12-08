@@ -59,8 +59,8 @@ private const val WARM_HOLD = 0.85f
 /** The held loudness at which a bar is red all through: loud sound held for about three seconds. */
 private const val RED_HOLD = 0.98f
 
-/** How much cooler a bar's heart is than its tips, in [FULL_HEAT]s: the colour's edge points back ("<"). */
-private const val FRONT_LEAN = 1f
+/** How much cooler a bar's heart is than its tips, in [FULL_HEAT]s: the colour's "<" edge, barely seen (Serj). */
+private const val FRONT_LEAN = 0.15f
 
 /** The heat at which a bar is red from tip to heart. */
 const val FULL_HEAT = 4f

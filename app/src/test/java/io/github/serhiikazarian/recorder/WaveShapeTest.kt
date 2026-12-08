@@ -164,9 +164,8 @@ class WaveShapeTest {
     @Test
     fun colourReachesTheTipsFirst() {
         assertEquals(0f, heatAt(0f, 1f), 0f) // plain all through
-        assertEquals(2f, heatAt(1f, 1f), 0f) // a warming bar: orange at its tips...
-        assertEquals(0f, heatAt(1f, 0f), 0f) // ...plain at its heart
-        assertTrue(heatAt(2f, 1f) > heatAt(2f, 0.5f)) // hotter at the tips than further in
+        assertTrue(heatAt(1f, 1f) > heatAt(1f, 0.5f)) // a warming bar: hotter at its tips than further in...
+        assertTrue(heatAt(1f, 1f) - heatAt(1f, 0f) < 1f) // ...by less than a colour step, barely seen
         assertEquals(FULL_HEAT, heatAt(FULL_HEAT, 0f), 0f) // red all through
     }
 }
