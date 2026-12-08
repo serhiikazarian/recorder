@@ -68,6 +68,9 @@ private const val WARM_STOPS = 9
 /** How long the echoed past takes to fade in over its dots, once (Serj: 0.9 s was "too quick"). */
 private const val ECHO_FADE_MS = 2_000
 
+/** Over how many bars the echo's fade blends into the heard part, so no seam shows between them (Serj). */
+private const val SEAM_BARS = 10f
+
 /**
  * Input level over the last few seconds, newest a little in from the right edge: each new level brightens in there
  * and glides one bar to the left over the 60 ms until the next, so the past runs off to the left
@@ -166,7 +169,7 @@ private fun DrawScope.drawBars(strip: Strip, newest: Long, glide: Float, echoIn:
         val half = max(0.001f, height * (size.height - bar)) / 2
         val out = (1f - 2f * toEnd / span).coerceIn(0f, 1f)
         val shown = (1f - EDGE_DIM * out * out) * grown
-        val fade = if (known && index < strip.echoed) echoIn else 1f
+        val fade = if (known && index < strip.echoed) seamed(echoIn, strip.echoed - index) else 1f
         if (fade < 1f) {
             val dot = Offset(x, midY)
             drawLine(color, dot, dot, bar, StrokeCap.Round, alpha = shown * DOT_ALPHA * (1f - fade))
@@ -182,6 +185,10 @@ private fun DrawScope.drawBars(strip: Strip, newest: Long, glide: Float, echoIn:
         )
     }
 }
+
+/** How far an echoed bar [behind] bars back from the heard part has faded in: the nearest lead, so no seam shows. */
+private fun seamed(echoIn: Float, behind: Int): Float =
+    echoIn + (1f - echoIn) * (1f - behind / SEAM_BARS).coerceAtLeast(0f)
 
 /** A bar's paint from its top tip to its bottom one: one colour up to yellow, hotter at the tips beyond ([heatAt]). */
 private fun paint(color: Color, heat: Float, top: Float, bottom: Float): Brush {
