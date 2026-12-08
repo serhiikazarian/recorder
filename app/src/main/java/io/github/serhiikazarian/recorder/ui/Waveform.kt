@@ -14,13 +14,18 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import io.github.serhiikazarian.recorder.LevelScale
 import io.github.serhiikazarian.recorder.WaveShape
@@ -62,6 +67,9 @@ private const val DOT_ALPHA = 0.35f
 /** How many colours a hot bar's gradient is built from, tip to tip; odd, so one sits at the heart. */
 private const val WARM_STOPS = 9
 
+/** How many steps the ends' dimming is laid on in, across the strip; odd, so one sits at the middle. */
+private const val MASK_STOPS = 129
+
 /**
  * Input level over the last few seconds, newest a little in from the right edge: each new level brightens in there
  * and glides one bar to the left over the 60 ms until the next, so the past runs off to the left
@@ -73,7 +81,9 @@ private const val WARM_STOPS = 9
  * Only loud sound that holds is coloured: a yellow bar, then orange tips over a yellow heart, then red.
  *
  * [levels] is only read while drawing and inside the effect below, never during composition,
- * so new levels redraw this strip without recomposing the screen.
+ * so new levels redraw this strip without recomposing the screen. The bars are drawn once per level and glide as one
+ * layer under the ends' dimming, which stays put as a mask: no frame of the glide redraws a bar (Serj: cheaper to
+ * draw, never a stutter on weaker phones).
  */
 @Composable
 fun Waveform(levels: () -> FloatArray, scale: LevelScale, color: Color, modifier: Modifier = Modifier) {
@@ -83,7 +93,6 @@ fun Waveform(levels: () -> FloatArray, scale: LevelScale, color: Color, modifier
     var shape by remember { mutableStateOf(Snapshot.withoutReadObservation { waveShape(levels(), scale) }) }
     // How many levels have arrived while in view: the newest bar's count, so each bar keeps its own ripple.
     var newest by remember { mutableLongStateOf(0L) }
-    val paints = remember { BarPaints() }
     val still = reduceMotion()
     LaunchedEffect(still, scale) {
         var previous: FloatArray? = null
@@ -101,75 +110,72 @@ fun Waveform(levels: () -> FloatArray, scale: LevelScale, color: Color, modifier
         }
     }
 
-    Canvas(modifier.clipToBounds()) { drawBars(shape, newest, glide.value, color, paints) }
+    Canvas(
+        modifier
+            .clipToBounds()
+            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+            .drawWithCache {
+                val mask = endsMask(size.width)
+                onDrawWithContent {
+                    drawContent()
+                    drawRect(mask, blendMode = BlendMode.DstIn)
+                }
+            }
+            .graphicsLayer { translationX = glide.value * (BarWidth + BarGap).toPx() },
+    ) { drawBars(shape, newest, color) }
 }
 
 /**
- * Each bar's paint, made when its level arrives and kept through the glide that follows, so no frame builds a loud
- * bar's gradient anew. Made afresh for a new shape, colour or strip height.
+ * The strip's bars and dots where they come to rest, [newest] the count of the newest level; the glide moves them as
+ * one, and [endsMask] dims them.
  */
-private class BarPaints {
-    private var paints = arrayOfNulls<Brush>(0)
-    private var shape: WaveShape? = null
-    private var color = Color.Unspecified
-    private var height = 0f
-
-    fun of(shape: WaveShape, color: Color, height: Float): Array<Brush?> {
-        if (shape !== this.shape || color != this.color || height != this.height) {
-            paints = arrayOfNulls(shape.heights.size)
-            this.shape = shape
-            this.color = color
-            this.height = height
-        }
-        return paints
-    }
-}
-
-/**
- * The strip's bars and dots, [newest] the count of the newest level; [glide] is 1 while they still sit one bar right
- * of where they are heading. Bars take their paint from [paints].
- */
-private fun DrawScope.drawBars(shape: WaveShape, newest: Long, glide: Float, color: Color, paints: BarPaints) {
+private fun DrawScope.drawBars(shape: WaveShape, newest: Long, color: Color) {
     val bar = BarWidth.toPx()
     val step = bar + BarGap.toPx()
-    val left = EndInset.toPx()
-    val right = size.width - left
-    val span = right - left
+    val right = size.width - EndInset.toPx()
+    val span = right - EndInset.toPx()
     if (span <= 0f) return
     val midY = size.height / 2
     val last = shape.heights.size - 1
-    val made = paints.of(shape, color, size.height)
-    // Slot 0 holds the newest level, higher slots the past to the left.
+    // Slot 0 holds the newest level, higher slots the past to the left; the last one comes in as the strip glides.
     val reach = (span / step).toInt() + 1
     for (slot in 0..reach) {
-        val x = right - (slot - glide) * step
+        val x = right - slot * step
         val index = last - slot
         val known = index >= 0
         val height = if (known) shape.heights[index].let { it * ripple(it, newest - slot) } else 0f
         val heat = if (known) shape.heats[index] else 0f
-        // Its distance to the closer end, so both ends dim alike: brightness grows over the first few bars in from
-        // either end, so the newest flow in and the oldest flow out.
-        val toEnd = min(x - left, right - x)
-        val grown = smoothstep((toEnd / step + 1) / END_BARS)
         val half = max(0.001f, height * (size.height - bar)) / 2
-        val out = (1f - 2f * toEnd / span).coerceIn(0f, 1f)
         // The colour runs over the round ends too, so the tips carry the hottest one.
-        val top = midY - half - bar / 2
-        val bottom = midY + half + bar / 2
-        val brush = if (known) {
-            made[index] ?: paint(color, heat, top, bottom).also { made[index] = it }
-        } else {
-            paint(color, heat, top, bottom)
-        }
         drawLine(
-            brush = brush,
+            brush = paint(color, heat, midY - half - bar / 2, midY + half + bar / 2),
             start = Offset(x, midY - half),
             end = Offset(x, midY + half),
             strokeWidth = bar,
             cap = StrokeCap.Round,
-            alpha = (1f - EDGE_DIM * out * out) * grown * if (known) 1f else DOT_ALPHA,
+            alpha = if (known) 1f else DOT_ALPHA,
         )
     }
+}
+
+/**
+ * How bright the strip is at each place across it, [width] wide: by its distance to the closer end, so both ends dim
+ * alike, brightness growing over the first few bars in from either end, so the newest flow in and the oldest out.
+ */
+private fun Density.endsMask(width: Float): Brush {
+    val step = (BarWidth + BarGap).toPx()
+    val left = EndInset.toPx()
+    val right = width - left
+    val span = right - left
+    if (span <= 0f) return SolidColor(Color.Transparent)
+    val stops = Array(MASK_STOPS) { i ->
+        val at = i / (MASK_STOPS - 1f)
+        val toEnd = min(at * width - left, right - at * width)
+        val grown = smoothstep((toEnd / step + 1) / END_BARS)
+        val out = (1f - 2f * toEnd / span).coerceIn(0f, 1f)
+        at to Color.Black.copy(alpha = (1f - EDGE_DIM * out * out) * grown)
+    }
+    return Brush.horizontalGradient(*stops)
 }
 
 /** A bar's paint from its top tip to its bottom one: one colour up to yellow, hotter at the tips beyond ([heatAt]). */
