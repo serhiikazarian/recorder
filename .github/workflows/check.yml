@@ -123,7 +123,7 @@ jobs:
             ~/.gradle/wrapper
           key: gradle-${{ github.sha }}
 
-  # Whether this push touches recording, saving or the build: only then is the slow phone check worth its six
+  # Whether this push touches recording, saving or the build: only then is the slow phone check worth its five
   # minutes (Serj: checks within 2-3 minutes unless essential). A run started by hand always has it.
   recording:
     runs-on: ubuntu-latest
@@ -182,9 +182,12 @@ jobs:
           key: gradle-${{ github.sha }}
           restore-keys: gradle-
 
-      # Signed with the debug key here: the permanent one stays with the release job.
-      - name: Build the release APK
-        run: ./gradlew assembleRelease --configuration-cache --no-daemon --stacktrace
+      # Signed with the debug key here: the permanent one stays with the release job. Built in the background while
+      # the emulator below is fetched and started, about a minute and a half saved; its script waits for the build.
+      - name: Start building the release APK
+        run: |
+          nohup sh -c './gradlew assembleRelease --configuration-cache --no-daemon --stacktrace >build.log 2>&1
+            echo $? >build.tmp && mv build.tmp build.status' >/dev/null 2>&1 &
 
       - name: Let the emulator use the processor's virtualization
         run: |
@@ -202,7 +205,10 @@ jobs:
           # With sound: the default leaves it out, and a recorder needs a microphone, even a silent one.
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -camera-back none
           disable-animations: true
-          script: tools/smoke.sh app/build/outputs/apk/release/app-release.apk
+          # One command per line, without quotes: the first waits for the build above and fails with it.
+          script: |
+            until [ -f build.status ]; do sleep 2; done; cat build.log; exit $(cat build.status)
+            tools/smoke.sh app/build/outputs/apk/release/app-release.apk
 
       - name: Keep the screen of a take that did not start
         if: always()

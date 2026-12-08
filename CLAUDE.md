@@ -33,7 +33,7 @@ Plain voice recorder for Android (OnePlus 15, ColorOS 17). Kotlin + Compose, mod
 
 ## Check and ship
 - CI is the only build. Every push runs `check.yml`: function length (<68 lines), unit tests, lint, debug build, ktlint (`android_studio`: sorted imports, 120 columns, blank line around a local `fun`), screen pictures. Check these by eye first.
-- Phone test (`tools/smoke.sh`, ~6 min) runs only when a push touches recording, the service, manifest, build or CI (paths in the `recording` job).
+- Phone test (`tools/smoke.sh`, ~5 min) runs only when a push touches recording, the service, manifest, build or CI (paths in the `recording` job).
 - Push straight to `main`, no PRs or force-push; `git log HEAD..origin/main` first.
 - Small fix: no version, lines appended to `release-notes/next.md`. Release (big change, a batch, or Serj asks): `versionCode` +1, `versionName` +0.01, `git mv release-notes/next.md release-notes/<version>.md`, subject `<version>: <what changed>`. Docs or CI only: no notes.
 - Then `python3 tools/ci.py main` once (9-min timeout): verdict, errors, release link. Failed: fix in the next commit, same version. `--take` saves pictures, applies the ktlint fix.
