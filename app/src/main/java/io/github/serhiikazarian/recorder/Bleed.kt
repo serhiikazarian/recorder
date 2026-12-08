@@ -16,7 +16,10 @@ private const val LAG_RANGE = 480
 /** How many frames of the backing make one sample of the copy: 1 ms at 48 kHz, the speaker's own ring... */
 private const val BLEED_TAPS = 48
 
-/** ...of which these come before its strongest moment. */
+/**
+ * ...of which these lie past its strongest moment, in backing not yet heard, room for the clocks to be a little off;
+ * the rest reach back into what was played before, still ringing.
+ */
 private const val TAPS_BEFORE = 8
 
 /** Frames of backing kept at either end of a stretch of voice, room for any lag and tap. */
@@ -50,7 +53,7 @@ internal class Stretch(val voice: FloatArray, val reference: FloatArray)
  * how the backing around there adds up to the voice, by least squares. Null when there is no copy to speak of.
  */
 internal fun fitBleed(stretches: List<Stretch>): Bleed? {
-    val start = strongestLag(stretches.spread(LAG_STRETCHES))?.let { it - TAPS_BEFORE } ?: return null
+    val start = strongestLag(stretches.spread(LAG_STRETCHES))?.let { it + TAPS_BEFORE - BLEED_TAPS } ?: return null
     val auto = DoubleArray(BLEED_TAPS)
     val cross = DoubleArray(BLEED_TAPS)
     for (s in stretches) {

@@ -245,8 +245,8 @@ class RecordingService : Service() {
     private fun goForeground(): Boolean {
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             // Microphone access was taken away after the widget was drawn. The widget's
-            // next tap opens the app, where it can be asked for again.
-            settleForeground()
+            // next tap opens the app, where it can be asked for again. A take still being saved keeps the foreground.
+            if (saving == 0) settleForeground()
             RecorderWidget.updateAll(this)
             Recorder.notify(this, R.string.error_no_mic)
             return false
@@ -272,7 +272,7 @@ class RecordingService : Service() {
             )
         } catch (e: RuntimeException) {
             Log.e(TAG, "Not allowed to start the microphone service", e)
-            settleForeground()
+            if (saving == 0) settleForeground()
             Recorder.notify(this, R.string.error_start)
             return false
         }

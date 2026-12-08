@@ -102,6 +102,10 @@ object Updater {
                         }
                     }
                 }
+                // Cut short, it would only reach the installer as a puzzling "problem parsing the package".
+                if (total > 0 && file.length() != total) {
+                    throw IOException("Downloaded ${file.length()} of $total bytes")
+                }
                 file
             } catch (e: Throwable) {
                 file.delete()

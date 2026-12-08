@@ -1,5 +1,6 @@
 package io.github.serhiikazarian.recorder
 
+import kotlin.math.pow
 import kotlin.math.sqrt
 import kotlin.random.Random
 import org.junit.Assert.assertNull
@@ -28,10 +29,24 @@ class BleedTest {
             val at = n + BLEED_MARGIN + 37
             0.3f * (0.6f * r[at] + 0.3f * r[at + 1] + 0.1f * r[at + 2]) + 0.01f * (random.nextFloat() - 0.5f)
         }
+        assertTakenOut(all)
+    }
+
+    @Test
+    fun theSpeakersRingIsTakenOutToo() {
+        // Heard 37 frames after the speaker played it, each sound ringing on for 24 frames: earlier backing, fading.
+        val all = stretches { n, r, _ ->
+            val at = n + BLEED_MARGIN - 37
+            (0 until 24).sumOf { k -> 0.3 * 0.85.pow(k) * r[at - k] }.toFloat()
+        }
+        assertTakenOut(all)
+    }
+
+    /** Over 20 dB less of the speaker's copy once it is worked out and taken back out. */
+    private fun assertTakenOut(all: List<Stretch>) {
         val bleed = checkNotNull(fitBleed(all))
         val before = power(all.flatMap { it.voice.toList() })
         val after = power(all.flatMap { s -> s.voice.indices.map { s.voice[it] - bleed.at(s.reference, it) } })
-        // Over 20 dB less of it.
         assertTrue("$before -> $after", after < before / 10)
     }
 
