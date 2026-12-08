@@ -25,12 +25,6 @@ private const val NEAR = 480
 /** ...as it does when found within this many frames of that edge. */
 private const val EDGE = 48
 
-/**
- * How far apart, in frames (2 ms), the two halves of the take may find the copy: the speaker's comes at one lag all
- * through, while a part played along with the song wanders and must not be taken for it.
- */
-private const val STEADY = 96
-
 /** How many frames of the backing make one sample of the copy: 1 ms at 48 kHz, the speaker's own ring... */
 private const val BLEED_TAPS = 48
 
@@ -105,26 +99,19 @@ private fun ridged(auto: DoubleArray) = { i: Int, j: Int -> auto[abs(i - j)] * (
 
 /**
  * How late, in frames, the speaker's copy came in [stretches] of the voice (negative: after where the clocks put the
- * backing), where the voice is most like the backing, both made flat ([WHITENING]). Null when hardly like it at all
- * (headphones) or found elsewhere by either half of the take ([STEADY]). Given [around], a lag already found, only
- * near it ([NEAR]): a run has too little sound to look all over; null when not there.
+ * backing), where the voice is most like the backing, both made flat ([WHITENING]): over the whole take, the likeliest
+ * (Serj, 4.72: "go with the most likely one"). Null when hardly like it at all (headphones). Given [around], a lag
+ * already found, only near it ([NEAR]): a run has too little sound to look all over; null when not there.
  */
 internal fun echoLag(stretches: List<Stretch>, around: Int? = null): Int? {
     val flat = flattening(stretches)
     val voices = stretches.map { flat(it.voice) }
     val references = stretches.map { flat(it.reference) }
-    val find = { from: Int, to: Int, among: List<Int> ->
-        val (low, high) = from.coerceAtLeast(-LATEST) to to.coerceAtMost(EARLIEST)
-        likest(among.map { voices[it] }, among.map { references[it] }, low, high)
+    val find = { from: Int, to: Int ->
+        likest(voices, references, from.coerceAtLeast(-LATEST), to.coerceAtMost(EARLIEST))
     }
-    val all = stretches.indices.toList()
-    if (around != null) return find(around - NEAR, around + NEAR, all)?.takeIf { abs(it - around) < NEAR - EDGE }
-    val lag = find(-LATEST, EARLIEST, all) ?: return null
-    if (all.size < 2) return lag
-    val halves = all.partition { it % 2 == 0 }.toList()
-    // A half too quiet to tell (held chords, no strum in it) has no say.
-    val steady = halves.all { half -> find(lag - NEAR, lag + NEAR, half)?.let { abs(it - lag) <= STEADY } != false }
-    return lag.takeIf { steady }
+    if (around != null) return find(around - NEAR, around + NEAR)?.takeIf { abs(it - around) < NEAR - EDGE }
+    return find(-LATEST, EARLIEST)
 }
 
 /**

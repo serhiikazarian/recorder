@@ -1,1 +1,0 @@
-- **An overdub over silence saves.** A voice sung only where the song is silent (past the end of a short song, or over a silent file) made the save fail and try again forever; it now saves, 3 dB lower like any sung part. A very short take over a silent song no longer finds a speaker's echo that isn't there.

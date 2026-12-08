@@ -85,15 +85,15 @@ class BleedTest {
     }
 
     @Test
-    fun aPartPlayedAlongIsNotTakenForTheCopy() {
-        // Like the backing in every stretch, but 6 ms later in every other one: a player, not the speaker.
+    fun takesThatDisagreeKeepTheLikeliestLag() {
+        // Like the backing in every stretch, but 6 ms later in every other one: the stronger of the two wins.
         val all = List(6) { s ->
             val random = Random(s)
             val reference = FloatArray(frames + 2 * BLEED_MARGIN) { random.nextFloat() - 0.5f }
-            val late = if (s % 2 == 0) 1_740 else 2_028
-            Stretch(FloatArray(frames) { n -> 0.3f * reference[n + BLEED_MARGIN - late] }, reference)
+            val (late, size) = if (s % 2 == 0) 1_740 to 0.3f else 2_028 to 0.2f
+            Stretch(FloatArray(frames) { n -> size * reference[n + BLEED_MARGIN - late] }, reference)
         }
-        assertNull(echoLag(all))
+        assertEquals(-1_740, echoLag(all))
     }
 
     /** Over 20 dB less of the speaker's copy once it is worked out and taken back out. */
