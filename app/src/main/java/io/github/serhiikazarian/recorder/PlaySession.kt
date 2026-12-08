@@ -63,8 +63,14 @@ internal class PlaySession(context: Context, private val play: () -> Unit, priva
             .setContentIntent(Recorder.openApp(context))
             .setVisibility(Notification.VISIBILITY_SECRET)
             .build()
-        // Only ever from a tap in the app, so Android lets it start.
-        context.startService(Intent(context, PlaybackService::class.java).putExtra(EXTRA_NOTIFICATION, notification))
+        // Only ever from a tap in the app, so Android lets it start; should the app have gone a moment before, it
+        // plays on without the notification rather than closing.
+        try {
+            val intent = Intent(context, PlaybackService::class.java).putExtra(EXTRA_NOTIFICATION, notification)
+            context.startService(intent)
+        } catch (e: IllegalStateException) {
+            Log.w(TAG, "notification not started", e)
+        }
     }
 
     /** Playing or paused; no place in the recording, which nothing here shows. */

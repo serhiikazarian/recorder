@@ -260,6 +260,8 @@ class Player(context: Context) {
         val at = player.currentPosition.toLong()
         val check = PlayRules.atWindowEnd(at, until, loopFromMs, looped = currentId in looped, speed)
         check.turnToMs?.let {
+            // Until the phone is there it reads the window's end, which would flick the time back ([tick]).
+            seeking = true
             player.seekTo(it, MediaPlayer.SEEK_CLOSEST)
             positionMs = it
         }
