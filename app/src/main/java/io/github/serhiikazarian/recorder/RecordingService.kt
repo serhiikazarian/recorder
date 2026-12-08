@@ -192,13 +192,13 @@ class RecordingService : Service() {
             if (overdub != null) Recordings.markOverdub(this, uri)
             // Without its note, the voice could not be told from a WAV take: do not record.
             mix?.let { Mixdown.begin(this, uri, it) }
+            // Opened before the recorder, so the two start together.
+            backing = overdub?.let { BackingTrack(this, it.uri, it.loop, ::backingInterrupted) }
             mix?.takeUnless { it.alone }?.let { note ->
                 watchVolume(uri)
                 // The backing is decoded while the take records, so Stop finds it ready.
                 appScope.launch { Mixdown.prepare(applicationContext, uri, note) }
             }
-            // Opened before the recorder, so the two start together.
-            backing = overdub?.let { BackingTrack(this, it.uri, it.loop, ::backingInterrupted) }
             // On the clean path the start is silent: a buzz would be heard at the top of the take.
             if (!clean) vibrate()
             startTake(wav, uri, music)
@@ -208,6 +208,7 @@ class RecordingService : Service() {
             calls.resumed()
             watched = (recorder ?: wav?.monitor)?.also { it.registerAudioRecordingCallback(mainExecutor, silenceWatch) }
             check(backing?.play() != false) { "Android would not give the backing track the sound" }
+            if (backing?.onSpeaker() == true) Recorder.notify(this, R.string.overdub_headphones)
             anchorBacking(uri)
             mutableLevels.value = FloatArray(0)
             mutableState.value = RecState.Active(
@@ -696,8 +697,9 @@ class RecordingService : Service() {
     }
 
     /**
-     * Notes, for the mix, how loud the speaker plays the backing from the voice's frame now on ([Volume]), so its copy
-     * in the voice is taken out at the loudness it had.
+     * Plays the backing at the phone's volume, held under its ceiling on the speaker ([BackingTrack.playAt]), and
+     * notes, for the mix, how loud the speaker plays it from the voice's frame now on ([Volume]), so its copy in the
+     * voice is taken out at the loudness it had. Every press is noted, over the ceiling too: the voice hushes there.
      */
     private fun noteVolume(uri: Uri) {
         val take = wavTake ?: return
@@ -707,7 +709,7 @@ class RecordingService : Service() {
             .coerceAtLeast(QUIETEST_DB)
         if (db == volumeDb) return
         volumeDb = db
-        val line = MixNote.volumeLine(Volume(take.written, db))
+        val line = MixNote.volumeLine(Volume(take.written, backing?.playAt(db) ?: db))
         scope.launch(Dispatchers.IO) { Mixdown.note(applicationContext, uri, line) }
     }
 
