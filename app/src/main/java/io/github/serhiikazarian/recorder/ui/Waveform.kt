@@ -83,6 +83,7 @@ fun Waveform(levels: () -> FloatArray, scale: LevelScale, color: Color, modifier
     var shape by remember { mutableStateOf(Snapshot.withoutReadObservation { waveShape(levels(), scale) }) }
     // How many levels have arrived while in view: the newest bar's count, so each bar keeps its own ripple.
     var newest by remember { mutableLongStateOf(0L) }
+    val paints = remember { BarPaints() }
     val still = reduceMotion()
     LaunchedEffect(still, scale) {
         var previous: FloatArray? = null
@@ -100,14 +101,35 @@ fun Waveform(levels: () -> FloatArray, scale: LevelScale, color: Color, modifier
         }
     }
 
-    Canvas(modifier.clipToBounds()) { drawBars(shape, newest, glide.value, color) }
+    Canvas(modifier.clipToBounds()) { drawBars(shape, newest, glide.value, color, paints) }
+}
+
+/**
+ * Each bar's paint, made when its level arrives and kept through the glide that follows, so no frame builds a loud
+ * bar's gradient anew. Made afresh for a new shape, colour or strip height.
+ */
+private class BarPaints {
+    private var paints = arrayOfNulls<Brush>(0)
+    private var shape: WaveShape? = null
+    private var color = Color.Unspecified
+    private var height = 0f
+
+    fun of(shape: WaveShape, color: Color, height: Float): Array<Brush?> {
+        if (shape !== this.shape || color != this.color || height != this.height) {
+            paints = arrayOfNulls(shape.heights.size)
+            this.shape = shape
+            this.color = color
+            this.height = height
+        }
+        return paints
+    }
 }
 
 /**
  * The strip's bars and dots, [newest] the count of the newest level; [glide] is 1 while they still sit one bar right
- * of where they are heading.
+ * of where they are heading. Bars take their paint from [paints].
  */
-private fun DrawScope.drawBars(shape: WaveShape, newest: Long, glide: Float, color: Color) {
+private fun DrawScope.drawBars(shape: WaveShape, newest: Long, glide: Float, color: Color, paints: BarPaints) {
     val bar = BarWidth.toPx()
     val step = bar + BarGap.toPx()
     val left = EndInset.toPx()
@@ -116,6 +138,7 @@ private fun DrawScope.drawBars(shape: WaveShape, newest: Long, glide: Float, col
     if (span <= 0f) return
     val midY = size.height / 2
     val last = shape.heights.size - 1
+    val made = paints.of(shape, color, size.height)
     // Slot 0 holds the newest level, higher slots the past to the left.
     val reach = (span / step).toInt() + 1
     for (slot in 0..reach) {
@@ -131,8 +154,15 @@ private fun DrawScope.drawBars(shape: WaveShape, newest: Long, glide: Float, col
         val half = max(0.001f, height * (size.height - bar)) / 2
         val out = (1f - 2f * toEnd / span).coerceIn(0f, 1f)
         // The colour runs over the round ends too, so the tips carry the hottest one.
+        val top = midY - half - bar / 2
+        val bottom = midY + half + bar / 2
+        val brush = if (known) {
+            made[index] ?: paint(color, heat, top, bottom).also { made[index] = it }
+        } else {
+            paint(color, heat, top, bottom)
+        }
         drawLine(
-            brush = paint(color, heat, midY - half - bar / 2, midY + half + bar / 2),
+            brush = brush,
             start = Offset(x, midY - half),
             end = Offset(x, midY + half),
             strokeWidth = bar,

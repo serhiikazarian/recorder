@@ -323,18 +323,16 @@ private fun RecordingPane(active: RecState.Active, levels: () -> FloatArray) {
 
 @Composable
 private fun StatusLabel(paused: Boolean) {
-    val still = reduceMotion()
-    // A slow, soft pulse rather than an on/off blink.
-    val blink = if (still) {
-        1f
+    // A slow, soft pulse rather than an on/off blink; none while paused. Read while drawing: nothing recomposes.
+    val blink = if (paused || reduceMotion()) {
+        null
     } else {
-        val pulse by rememberInfiniteTransition(label = "blink").animateFloat(
+        rememberInfiniteTransition(label = "blink").animateFloat(
             initialValue = 1f,
             targetValue = 0.25f,
             animationSpec = infiniteRepeatable(tween(BLINK_MS, easing = EaseInOutSoft), RepeatMode.Reverse),
             label = "blink",
         )
-        pulse
     }
     val color by animateColorAsState(
         if (paused) MaterialTheme.colorScheme.onSurfaceVariant else RecordRed,
@@ -345,7 +343,7 @@ private fun StatusLabel(paused: Boolean) {
         Box(
             Modifier
                 .size(9.dp)
-                .graphicsLayer { alpha = if (paused) 1f else blink }
+                .graphicsLayer { alpha = blink?.value ?: 1f }
                 .background(color, CircleShape),
         )
         Spacer(Modifier.width(9.dp))
@@ -378,17 +376,17 @@ private fun BigTimer(active: RecState.Active) {
         }
     }
     val clock = formatClock(seconds * 1000)
-    // While paused the digits breathe gently, so a glance tells it is not running.
+    // While paused the digits breathe gently, so a glance tells it is not running. Read while drawing: the clock is
+    // not rebuilt on every frame.
     val breathe = if (active.paused && !reduceMotion()) {
-        val value by rememberInfiniteTransition(label = "breathe").animateFloat(
+        rememberInfiniteTransition(label = "breathe").animateFloat(
             initialValue = 1f,
             targetValue = 0.45f,
             animationSpec = infiniteRepeatable(tween(BREATHE_MS, easing = EaseInOutSoft), RepeatMode.Reverse),
             label = "breathe",
         )
-        value
     } else {
-        1f
+        null
     }
     val style = LocalTextStyle.current.merge(Digits).copy(fontWeight = FontWeight.SemiBold, letterSpacing = (-2).sp)
     BoxWithConstraints(Modifier.padding(horizontal = 24.dp)) {
@@ -401,7 +399,7 @@ private fun BigTimer(active: RecState.Active) {
         }
         Text(
             text = clock,
-            modifier = Modifier.graphicsLayer { alpha = breathe },
+            modifier = Modifier.graphicsLayer { alpha = breathe?.value ?: 1f },
             color = MaterialTheme.colorScheme.onSurface,
             style = style.copy(fontSize = size),
             maxLines = 1,
