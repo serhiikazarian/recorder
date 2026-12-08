@@ -13,7 +13,7 @@ class LoudnessTest {
     /** How much louder a tone at [hz] is heard than its plain power, in dB. */
     private fun liftDb(hz: Double): Double {
         val tone = FloatArray(rate) { sin(2 * PI * hz * it / rate).toFloat() }
-        return 10 * log10(heardPower(tone, 1, rate) / 0.5)
+        return 10 * log10(heard(tone, 1, rate).power / 0.5)
     }
 
     @Test
@@ -31,6 +31,15 @@ class LoudnessTest {
     fun channelsAreAveraged() {
         val mono = FloatArray(rate) { sin(2 * PI * 1_000.0 * it / rate).toFloat() }
         val stereo = FloatArray(2 * rate) { if (it % 2 == 0) mono[it / 2] else 0f }
-        assertEquals(heardPower(mono, 1, rate) / 2, heardPower(stereo, 2, rate), 1e-6)
+        assertEquals(heard(mono, 1, rate).power / 2, heard(stereo, 2, rate).power, 1e-6)
+    }
+
+    @Test
+    fun aToneSoundsInItsOwnOctave() {
+        val tone = FloatArray(rate) { sin(2 * PI * 1_000.0 * it / rate).toFloat() }
+        val heard = heard(tone, 1, rate)
+        assertEquals(3, heard.bands.indices.maxBy { heard.bands[it] })
+        assertEquals(heard.power, heard.bands[3], heard.power * 0.05)
+        assertTrue(heard.bands[1] < heard.bands[3] / 100)
     }
 }

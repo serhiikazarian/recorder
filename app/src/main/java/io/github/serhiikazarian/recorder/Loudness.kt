@@ -27,21 +27,36 @@ private const val LOW_CUT_HZ = 38.13547087613982
 /** ...this steep. */
 private const val LOW_CUT_Q = 0.5003270373253953
 
-/** The mean power, as heard, of [samples], [channels] interleaved at [rate] a second: each channel's, averaged. */
-internal fun heardPower(samples: FloatArray, channels: Int, rate: Int): Double {
-    if (samples.isEmpty()) return 0.0
+/**
+ * Where a part is weighed against its backing: octave bands, centred here (Hz), from a guitar's low strings to a
+ * voice's sibilance. A song covers some pitches and leaves others open; what is played there is heard over it.
+ */
+private val BAND_HZ = doubleArrayOf(125.0, 250.0, 500.0, 1_000.0, 2_000.0, 4_000.0, 8_000.0)
+
+/** Each band's steepness: an octave wide. */
+private const val BAND_Q = 1.4142135623730951
+
+/** Sound as heard: its mean [power], and the share of it in each octave band ([BAND_HZ]), both K-weighted. */
+internal class Heard(val power: Double, val bands: DoubleArray)
+
+/** [samples], [channels] interleaved at [rate] a second, as heard ([Heard]): each channel's, averaged. */
+internal fun heard(samples: FloatArray, channels: Int, rate: Int): Heard {
     var power = 0.0
+    val bands = DoubleArray(BAND_HZ.size)
     for (c in 0 until channels) {
         val shelf = shelf(rate)
         val cut = lowCut(rate)
+        val passes = BAND_HZ.map { bandPass(rate, it) }
         var i = c
         while (i < samples.size) {
             val y = cut.next(shelf.next(samples[i].toDouble()))
             power += y * y
+            for (b in bands.indices) bands[b] += passes[b].next(y).let { it * it }
             i += channels
         }
     }
-    return power / samples.size
+    val count = samples.size.coerceAtLeast(1).toDouble()
+    return Heard(power / count, DoubleArray(bands.size) { bands[it] / count })
 }
 
 /** A two-pole filter, from its coefficients over a0, with its memory of the last two samples in and out. */
@@ -88,4 +103,12 @@ private fun lowCut(rate: Int): Biquad {
     val alpha = sin(w) / (2 * LOW_CUT_Q)
     val a0 = 1 + alpha
     return Biquad((1 + c) / 2 / a0, -(1 + c) / a0, (1 + c) / 2 / a0, -2 * c / a0, (1 - alpha) / a0)
+}
+
+/** An octave around [hz], its middle passed whole. */
+private fun bandPass(rate: Int, hz: Double): Biquad {
+    val w = 2 * PI * hz / rate
+    val alpha = sin(w) / (2 * BAND_Q)
+    val a0 = 1 + alpha
+    return Biquad(alpha / a0, 0.0, -alpha / a0, -2 * cos(w) / a0, (1 - alpha) / a0)
 }

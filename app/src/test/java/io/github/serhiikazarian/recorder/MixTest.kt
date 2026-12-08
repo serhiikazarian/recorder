@@ -3,6 +3,7 @@ package io.github.serhiikazarian.recorder
 import java.nio.ShortBuffer
 import kotlin.math.PI
 import kotlin.math.hypot
+import kotlin.math.log10
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
@@ -65,11 +66,30 @@ class MixTest {
     }
 
     @Test
-    fun aQuietBackingIsNeverRaised() {
-        // A backing at 0.01 would need raising to sit under a full part at its balance: it stays as it is.
+    fun aQuietBackingIsNeverRaisedThePartComesDownToItInstead() {
+        // A backing at 0.01 would need raising to sit under a full part at its balance: it stays, the part comes down.
         val (v, b) = gains(0.1f, 0.01f)
         assertEquals(1f, b, 0f)
-        assertTrue(0.1f * v / 0.01f > PART_OVER_BACKING)
+        assertEquals(PART_OVER_BACKING, 0.1f * v / 0.01f, 0.001f)
+    }
+
+    @Test
+    fun withNoBackingThePartIsRaisedAsBefore() {
+        val (v, b) = gains(0.02f, 0f)
+        assertEquals(NORMAL_TAKE * OVERDUB_TRIM / hypot(1f, 1f / PART_OVER_BACKING), 0.02f * v, 1e-4f)
+        assertEquals(1f, b, 0f)
+    }
+
+    @Test
+    fun aPartPlayedOnTheSongsOwnPitchesStandsOutLessThanOneInItsGaps() {
+        val song = doubleArrayOf(0.0, 4.0, 4.0, 1.0, 0.5, 0.25, 0.0)
+        // Shaped like the song and 4 times its power: 6 dB over it, as plain power says.
+        assertEquals(6.02f, standsOver(DoubleArray(7) { song[it] * 4 }, song), 0.01f)
+        // As much power where the song is quiet stands further out; where it has none, the ear's smear caps it.
+        val inAGap = doubleArrayOf(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 39.0)
+        assertEquals(10 * log10(39 / (9.75 * 1e-3)).toFloat(), standsOver(inAGap, song), 0.01f)
+        assertTrue(standsOver(doubleArrayOf(0.0, 0.0, 0.0, 0.0, 39.0, 0.0, 0.0), song) > 6.02f + 10)
+        assertEquals(Float.POSITIVE_INFINITY, standsOver(song, DoubleArray(7)))
     }
 
     @Test
@@ -94,11 +114,12 @@ class MixTest {
             Chunk(SECOND + c.toLong() * frames, frames, ShortBuffer.wrap(voice))
         }
         val (voiceGain, backingGain) = balance(chunks, 1, backing, late, listOf(Bleed(0, floatArrayOf(0.3f))))
-        // The part, where it sounds (its empty chunk left out), and the backing, each as heard at its pitch.
-        val heard = { hz: Double, size: Float ->
-            sqrt(heardPower(FloatArray(frames) { size * tone(it, hz).toFloat() }, 1, 48_000)).toFloat()
+        // The part, where it sounds (its empty chunk left out), over the backing there, each in its own pitches.
+        val bands = { hz: Double, size: Float ->
+            heard(FloatArray(frames) { size * tone(it, hz).toFloat() }, 1, 48_000).bands
         }
-        assertEquals(PART_OVER_BACKING, heard(1_250.0, 0.1f * voiceGain) / heard(440.0, 0.5f * backingGain), 0.1f)
+        val over = standsOver(bands(1_250.0, 0.1f * voiceGain), bands(440.0, 0.5f * backingGain))
+        assertEquals(20 * log10(PART_OVER_BACKING), over, 0.2f)
     }
 
     @Test

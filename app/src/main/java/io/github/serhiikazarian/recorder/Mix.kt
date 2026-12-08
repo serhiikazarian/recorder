@@ -31,8 +31,17 @@ internal const val NORMAL_TAKE = 0.2f
 /** An overdub comes out under a normal take, -4 dB, short of clipping (Serj: "minus 3-5 db"). */
 internal const val OVERDUB_TRIM = 0.631f
 
-/** What was played over the backing against the backing, on average (amplitude, 14 dB): Serj's balance by ear. */
-internal const val PART_OVER_BACKING = 5f
+/**
+ * What was played over the backing against the backing, in the part's own pitches ([standsOver]; amplitude, 18 dB):
+ * Serj's balance by ear, 1:5 measured over all pitches until 4.61.
+ */
+internal const val PART_OVER_BACKING = 8f
+
+/**
+ * Where a song has next to nothing, it still covers this share of its power (-30 dB): the ear smears a sound over the
+ * pitches beside it, and an empty band must not make a part seem to stand out without end.
+ */
+private const val BAND_FLOOR = 1e-3
 
 /** Nothing is raised by more than this, 30 dB, so a take with nothing played never turns its hiss into a roar. */
 private const val MAX_GAIN = 31.6f
@@ -89,14 +98,30 @@ internal fun gainTo(level: Float, to: Float): Float = if (level * MAX_GAIN <= to
  * sounds add) at [NORMAL_TAKE], under it ([OVERDUB_TRIM]), and the backing [PART_OVER_BACKING] under the voice
  * as it comes out. A part too quiet to raise all the way ([MAX_GAIN]) takes the backing down with it, so it stays on
  * top (Serj, 4.54: "Отталкиваться надо от громкости нового трека"); a take with nothing in it keeps the backing.
- * The backing is never raised, only lowered (Serj, 4.55: "It should not get a boost"): under a quiet backing the
- * part stands further out.
+ * The backing is never raised, only lowered (Serj, 4.55: "It should not get a boost"): over a quiet backing the part
+ * comes down to its balance instead (Serj, 4.60: "the voice is still too loud").
  */
 internal fun gains(voice: Float, backing: Float): Pair<Float, Float> {
     val part = NORMAL_TAKE * OVERDUB_TRIM / hypot(1f, 1f / PART_OVER_BACKING)
     val voiceGain = gainTo(voice, part)
     val heard = if (voice > 0f) voice * voiceGain else part
-    return voiceGain to gainTo(backing, heard / PART_OVER_BACKING).coerceAtMost(1f)
+    val backingGain = gainTo(backing, heard / PART_OVER_BACKING)
+    if (backingGain <= 1f || voice == 0f || backing == 0f) return voiceGain to backingGain.coerceAtMost(1f)
+    return backing * PART_OVER_BACKING / voice to 1f
+}
+
+/**
+ * How far, in dB, a part whose power in each octave band is [part] stands over a backing with [backing] there: each
+ * band's difference, counted by the part's share in it ([Heard]). A voice over a guitar song sings where the guitars
+ * leave room and stands out more than its power says; a guitar over guitars plays right on them (Serj, 4.60: "the
+ * voice is still too loud and acoustic guitar is too quiet"). Endless over a silent backing.
+ */
+internal fun standsOver(part: DoubleArray, backing: DoubleArray): Float {
+    val floor = backing.sum() * BAND_FLOOR
+    if (floor == 0.0) return Float.POSITIVE_INFINITY
+    val whole = part.sum()
+    val bands = part.indices.filter { part[it] > 0 }
+    return bands.sumOf { part[it] / whole * 10 * log10(part[it] / maxOf(backing[it], floor)) }.toFloat()
 }
 
 /**
@@ -265,7 +290,10 @@ internal class Mixer(
         chunk.samples.get(f * voiceChannels + v) / 32768f - (reference?.let { bleeds[v]?.at(it, f) } ?: 0f)
 }
 
-/** The voice's and the backing's gains ([gains]), from [chunks] spread over the take. */
+/**
+ * The voice's and the backing's gains ([gains]), from [chunks] spread over the take: the backing's level counted
+ * where the voice sounds, and by how far the voice stands over it there in its own pitches ([standsOver]).
+ */
 internal fun balance(
     chunks: List<Chunk>,
     voiceChannels: Int,
@@ -273,11 +301,22 @@ internal fun balance(
     clock: BackingClock,
     bleeds: List<Bleed?>,
 ): Pair<Float, Float> {
+    if (chunks.isEmpty()) return gains(0f, 0f)
     val rate = clock.voiceRate
-    val voice = soundingLevel(Mixer(voiceChannels, backing, clock, 1f to 0f, bleeds).powers(chunks, rate))
-    val played = backing?.let { Mixer(voiceChannels, it, clock, 0f to 1f).rms(chunks, rate) } ?: 0f
-    return gains(voice, played)
+    val part = Mixer(voiceChannels, backing, clock, 1f to 0f, bleeds).heard(chunks, rate)
+    val powers = DoubleArray(part.size) { part[it].power }
+    val voice = soundingLevel(powers)
+    backing ?: return gains(voice, 0f)
+    val played = Mixer(voiceChannels, backing, clock, 0f to 1f).heard(chunks, rate)
+    val sounding = sounding(powers)
+    if (voice == 0f) return gains(0f, sqrt(sounding.map { played[it].power }.average()).toFloat())
+    val over = standsOver(sounding.bands(part), sounding.bands(played))
+    return gains(voice, voice / 10f.pow(over / 20))
 }
+
+/** The power in each octave band of these chunks of [heard], added up. */
+private fun List<Int>.bands(heard: List<Heard>) =
+    DoubleArray(heard.first().bands.size) { b -> sumOf { heard[it].bands[b] } }
 
 /** [work] done to each of these, spread over the phone's cores; the results in their order, as [map] gives them. */
 internal fun <T, R> List<T>.onCores(work: (T) -> R): List<R> =
@@ -290,30 +329,20 @@ internal fun <T> List<T>.spread(most: Int): List<T> = filterIndexed { i, _ -> i 
  * The loudness (root mean square) of chunks whose mean powers are [powers], over those that sound ([SOUNDING_POWER]):
  * a part's pauses left out. 0 for none.
  */
-internal fun soundingLevel(powers: DoubleArray): Float {
-    if (powers.isEmpty()) return 0f
+internal fun soundingLevel(powers: DoubleArray): Float =
+    if (powers.isEmpty()) 0f else sqrt(sounding(powers).map { powers[it] }.average()).toFloat()
+
+/** Which of the chunks whose mean powers are [powers] sound ([SOUNDING_POWER]). */
+private fun sounding(powers: DoubleArray): List<Int> {
+    if (powers.isEmpty()) return emptyList()
     val loud = powers.sortedArray()[((powers.size - 1) * LOUD_CHUNK).roundToInt()]
-    return sqrt(powers.filter { it >= loud * SOUNDING_POWER }.average()).toFloat()
+    return powers.indices.filter { powers[it] >= loud * SOUNDING_POWER }
 }
 
-/** What this mixer makes of [chunks], each chunk's own, mixed on all cores. */
-private fun Mixer.mixed(chunks: List<Chunk>) =
-    chunks.onCores { chunk -> FloatArray(chunk.frames * channels).also { mix(chunk, it) } }
-
-/**
- * The average loudness (root mean square), as heard ([heardPower]), of what this mixer makes of [chunks] at [rate]; 0
- * for nothing at all. Added up in order, so it comes out the same to the last bit.
- */
-private fun Mixer.rms(chunks: List<Chunk>, rate: Int): Float {
-    val mixed = mixed(chunks)
-    val count = mixed.sumOf { it.size.toLong() }
-    val power = mixed.sumOf { heardPower(it, channels, rate) * it.size }
-    return if (count == 0L) 0f else sqrt(power / count).toFloat()
+/** What this mixer makes of each of [chunks] at [rate], as heard ([heard]): mixed and measured on all cores. */
+private fun Mixer.heard(chunks: List<Chunk>, rate: Int): List<Heard> = chunks.onCores { chunk ->
+    heard(FloatArray(chunk.frames * channels).also { mix(chunk, it) }, channels, rate)
 }
-
-/** The mean power, as heard ([heardPower]), of what this mixer makes of each of [chunks] at [rate]. */
-private fun Mixer.powers(chunks: List<Chunk>, rate: Int): DoubleArray =
-    mixed(chunks).map { heardPower(it, channels, rate) }.toDoubleArray()
 
 /**
  * What an overdub's mix needs, noted beside its voice ([Takes.mixFile]) from the start, so a take cut off by a kill is
