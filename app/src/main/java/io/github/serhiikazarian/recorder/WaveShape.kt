@@ -65,6 +65,9 @@ private const val FRONT_LEAN = 1f
 /** The heat at which a bar is red from tip to heart. */
 const val FULL_HEAT = 4f
 
+/** Over how many bars red fades into white on either side of loud sound (Serj: "much more longer gradient"). */
+private const val FADE_BARS = 16f
+
 /**
  * How the phone's peak readings become levels and bars: [floorDb] below full scale and lower is silence, [gainDb]
  * lifts the reading first, and [heightCurve] is how steeply a bar grows near the top ([barHeight]): higher leaves
@@ -134,10 +137,18 @@ private fun heats(levels: FloatArray): FloatArray {
         hold[i] = if (near > 0f) (deepened / near).pow(LOUD_CURVE) else 0f
     }
     soften(hold, HOLD_PAST, HOLD_AHEAD)
-    return FloatArray(levels.size) {
+    val heats = FloatArray(levels.size) {
         val held = loud[it] * (SHORT_SHARE + (1 - SHORT_SHARE) * hold[it].pow(HOLD_CURVE))
         FULL_HEAT * ((held - WARM_HOLD) / (RED_HOLD - WARM_HOLD)).coerceIn(0f, 1f)
     }
+    fadeOut(heats, FULL_HEAT / FADE_BARS)
+    return heats
+}
+
+/** Lets each bar's colour run on into the bars beside it, cooling by [drop] a bar: no bar is hotter than it was. */
+private fun fadeOut(heats: FloatArray, drop: Float) {
+    for (i in 1 until heats.size) heats[i] = max(heats[i], heats[i - 1] - drop)
+    for (i in heats.size - 2 downTo 0) heats[i] = max(heats[i], heats[i + 1] - drop)
 }
 
 /** Blends each value with those before it ([past]) and after it ([ahead]), 0 not at all; beyond the ends is silence. */

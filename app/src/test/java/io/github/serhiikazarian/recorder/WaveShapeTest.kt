@@ -130,6 +130,14 @@ class WaveShapeTest {
     }
 
     @Test
+    fun redFadesIntoWhiteOverManyBars() {
+        val heats = held(60)
+        val lastRed = heats.indices.last { heats[it] == FULL_HEAT }
+        val firstPlain = (lastRed until heats.size).first { heats[it] == 0f }
+        assertTrue(firstPlain - lastRed >= 15)
+    }
+
+    @Test
     fun theHottestBarStandsAmongCoolerAndCoolerOnes() {
         val heats = held(35)
         val peak = heats.indices.maxByOrNull { heats[it] }!!
