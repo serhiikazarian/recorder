@@ -154,15 +154,11 @@ class WaveShapeTest {
     }
 
     @Test
-    fun aBarIsOneColourUpToYellowAndNeverWhiteInside() {
-        for (fromHeart in listOf(0f, 0.5f, 1f)) {
-            assertEquals(0.5f, heatAt(0.5f, fromHeart), 0f) // a warming bar: one tint all through
-            assertEquals(1f, heatAt(1f, fromHeart), 0f) // yellow all through
-        }
-        assertEquals(1f, heatAt(1.5f, 0f), 0f) // hotter: a yellow heart, never white
-        assertEquals(1.5f, heatAt(1.5f, 1f), 0f) // under orange-going tips
-        assertEquals(1f, heatAt(2f, 0f), 0f) // orange tips over a yellow heart
-        assertEquals(3f, heatAt(FULL_HEAT, 0f), 0f) // red all through
-        assertTrue(heatAt(2f, 0.5f) < 1.25f) // the colour keeps to the tips
+    fun colourGrowsOutFromTheHeart() {
+        assertEquals(0f, heatAt(0f, 0f), 0f) // plain all through
+        assertEquals(2f, heatAt(1f, 0f), 0f) // a warming bar: orange at its heart...
+        assertEquals(0f, heatAt(1f, 1f), 0f) // ...plain at its tips
+        assertTrue(heatAt(2f, 0f) > heatAt(2f, 0.5f)) // hotter at the heart than further out
+        assertEquals(FULL_HEAT, heatAt(FULL_HEAT, 1f), 0f) // red all through
     }
 }

@@ -52,6 +52,9 @@ private val BarGap = 4.dp
  */
 private val EndInset = 8.dp
 
+/** Beyond [EndInset], how far in from the right the newest bar rests, as a share of the width: room after it (4.42). */
+private const val PRESENT_SHARE = 0.14f
+
 /**
  * Over how many bars the strip brightens in at its right end and fades away at its left; heights stay whole, so the
  * ends are flat (Serj: "закругленная по краям, я хочу ровное").
@@ -132,7 +135,7 @@ fun Waveform(levels: () -> FloatArray, scale: LevelScale, color: Color, modifier
 private fun DrawScope.drawBars(shape: WaveShape, newest: Long, color: Color) {
     val bar = BarWidth.toPx()
     val step = bar + BarGap.toPx()
-    val right = size.width - EndInset.toPx()
+    val right = presentAt(size.width)
     val span = right - EndInset.toPx()
     if (span <= 0f) return
     val midY = size.height / 2
@@ -165,7 +168,7 @@ private fun DrawScope.drawBars(shape: WaveShape, newest: Long, color: Color) {
 private fun Density.endsMask(width: Float): Brush {
     val step = (BarWidth + BarGap).toPx()
     val left = EndInset.toPx()
-    val right = width - left
+    val right = presentAt(width)
     val span = right - left
     if (span <= 0f) return SolidColor(Color.Transparent)
     val stops = Array(MASK_STOPS) { i ->
@@ -178,9 +181,12 @@ private fun Density.endsMask(width: Float): Brush {
     return Brush.horizontalGradient(*stops)
 }
 
-/** A bar's paint from its top tip to its bottom one: one colour up to yellow, hotter at the tips beyond ([heatAt]). */
+/** Where the newest bar comes to rest on a strip [width] across; the strip's right end. */
+private fun Density.presentAt(width: Float) = width * (1 - PRESENT_SHARE) - EndInset.toPx()
+
+/** A bar's paint from its top tip to its bottom one: its own colour if it has no heat, else hottest at its heart. */
 private fun paint(color: Color, heat: Float, top: Float, bottom: Float): Brush {
-    if (heat <= 1f) return SolidColor(warmed(color, heat))
+    if (heat <= 0f) return SolidColor(color)
     val colors = List(WARM_STOPS) { stop -> warmed(color, heatAt(heat, abs(2f * stop / (WARM_STOPS - 1) - 1f))) }
     return Brush.verticalGradient(colors, startY = top, endY = bottom)
 }

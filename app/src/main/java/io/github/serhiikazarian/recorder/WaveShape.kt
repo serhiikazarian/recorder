@@ -53,14 +53,14 @@ private const val SHORT_SHARE = 0.4f
 /** How late that rest comes: higher keeps short sounds plain for longer. */
 private const val HOLD_CURVE = 2.5f
 
-/** The held loudness from which a bar's tips begin to warm: loud sound held for about a second and a half. */
+/** The held loudness from which a bar begins to warm: loud sound held for about a second and a half. */
 private const val WARM_HOLD = 0.85f
 
 /** The held loudness at which a bar is red all through: loud sound held for about three seconds. */
 private const val RED_HOLD = 0.98f
 
-/** How closely the colour keeps to a bar's tips: higher leaves more of the bar its heart's colour. */
-private const val TIP_CURVE = 2.5f
+/** How much cooler a bar's tips are than its heart, in [FULL_HEAT]s: the colour's edge points at the present (">"). */
+private const val FRONT_LEAN = 1f
 
 /** The heat at which a bar is red from tip to heart. */
 const val FULL_HEAT = 4f
@@ -99,7 +99,7 @@ fun barHeight(level: Float, scale: LevelScale = LevelScale.SPEECH): Float = max(
 
 /**
  * What to draw for each level, oldest first: a bar's height, 0..1, and how hot its colour is, 0 plain, 1 yellow,
- * 2 orange tips, 3 red tips, both over a yellow heart, [FULL_HEAT] all red ([heatAt]).
+ * 2 orange, 3 red, [FULL_HEAT] all red, the colour growing out from the heart ([heatAt]).
  */
 class WaveShape(val heights: FloatArray, val heats: FloatArray)
 
@@ -156,14 +156,12 @@ private fun soften(values: FloatArray, past: Float, ahead: Float) {
 
 /**
  * The colour step at one point of a bar with this [heat]: 0 its own colour, 1 yellow, 2 orange, 3 and above red.
- * [fromHeart] runs from 0 at the middle to 1 at a tip. Up to yellow a bar is one colour all through; hotter, the
- * tip has the bar's heat over a heart one step cooler but never under yellow, so a bar is never white inside
- * (Serj, 2.51: "Leave gradient intact just щоби не біле всередині").
+ * [fromHeart] runs from 0 at the middle to 1 at a tip. The colour grows out from the heart and reaches the tips last,
+ * so as sound holds the coloured part's edge points at the present like a ">" (Serj, 4.42); a bar is never white
+ * inside.
  */
-fun heatAt(heat: Float, fromHeart: Float): Float {
-    val heart = max(min(heat, 1f), heat - 1f)
-    return heart + (heat - heart) * fromHeart.pow(TIP_CURVE)
-}
+fun heatAt(heat: Float, fromHeart: Float): Float =
+    (heat * (1 + FRONT_LEAN) - FRONT_LEAN * FULL_HEAT * fromHeart).coerceIn(0f, FULL_HEAT)
 
 /**
  * How much of a bar at [height] (0..1) to draw, for the [count]th level of the take: the phone pins close talk at the
