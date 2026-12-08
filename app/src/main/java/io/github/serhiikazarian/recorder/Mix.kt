@@ -28,11 +28,11 @@ import kotlin.math.tanh
  */
 internal const val NORMAL_TAKE = 0.2f
 
-/** An overdub comes out a touch under a normal take, -1 dB (Serj: "just a little touch down"). */
-internal const val OVERDUB_TRIM = 0.891f
+/** An overdub comes out under a normal take, -4 dB, short of clipping (Serj: "minus 3-5 db"). */
+internal const val OVERDUB_TRIM = 0.631f
 
-/** What was played over the backing against the backing, on average (amplitude, 11.1 dB): Serj's balance by ear. */
-internal const val PART_OVER_BACKING = 3.6f
+/** What was played over the backing against the backing, on average (amplitude, 14 dB): Serj's balance by ear. */
+internal const val PART_OVER_BACKING = 5f
 
 /** Nothing is raised by more than this, 30 dB, so a take with nothing played never turns its hiss into a roar. */
 private const val MAX_GAIN = 31.6f
@@ -86,7 +86,7 @@ internal fun gainTo(level: Float, to: Float): Float = if (level * MAX_GAIN <= to
 
 /**
  * The gains of the voice and the backing, on average as loud as [voice] and [backing]: the two together (as unrelated
- * sounds add) at [NORMAL_TAKE], a touch under it ([OVERDUB_TRIM]), and the backing [PART_OVER_BACKING] under the voice
+ * sounds add) at [NORMAL_TAKE], under it ([OVERDUB_TRIM]), and the backing [PART_OVER_BACKING] under the voice
  * as it comes out. A part too quiet to raise all the way ([MAX_GAIN]) takes the backing down with it, so it stays on
  * top (Serj, 4.54: "Отталкиваться надо от громкости нового трека"); a take with nothing in it keeps the backing.
  * The backing is never raised, only lowered (Serj, 4.55: "It should not get a boost"): under a quiet backing the

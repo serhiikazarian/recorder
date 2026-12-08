@@ -48,7 +48,7 @@ class MixTest {
     }
 
     @Test
-    fun partAndBackingTogetherComeOutATouchUnderANormalTakeAtSerjsBalance() {
+    fun partAndBackingTogetherComeOutUnderANormalTakeAtSerjsBalance() {
         for ((voice, backing) in listOf(0.05f to 0.3f, 0.01f to 0.05f)) {
             val (v, b) = gains(voice, backing)
             assertEquals(NORMAL_TAKE * OVERDUB_TRIM, hypot(voice * v, backing * b), 0.0001f)
@@ -66,7 +66,7 @@ class MixTest {
 
     @Test
     fun aQuietBackingIsNeverRaised() {
-        // A backing at 0.01 would need raising to sit 3.6 times under a full part: it stays as it is.
+        // A backing at 0.01 would need raising to sit under a full part at its balance: it stays as it is.
         val (v, b) = gains(0.1f, 0.01f)
         assertEquals(1f, b, 0f)
         assertTrue(0.1f * v / 0.01f > PART_OVER_BACKING)
