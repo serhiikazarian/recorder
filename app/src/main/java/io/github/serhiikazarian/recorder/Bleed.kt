@@ -16,8 +16,8 @@ import kotlin.math.sqrt
  */
 private const val LATEST = 9_600
 
-/** ...and how early, room for the clocks to be a little off: 10 ms. */
-private const val EARLIEST = 480
+/** ...and how early: 50 ms, for a phone whose clocks tell of more delay than its speaker has (Serj, 4.63). */
+private const val EARLIEST = 2_400
 
 /** A part of the take's own copy is looked for this near (10 ms) to the whole take's, or all over if at its edge... */
 private const val NEAR = 480

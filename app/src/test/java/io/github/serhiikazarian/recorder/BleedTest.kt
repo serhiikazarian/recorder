@@ -71,6 +71,12 @@ class BleedTest {
     }
 
     @Test
+    fun aCopyEarlierThanTheClocksSayIsFound() {
+        // Heard 30 ms before where the clocks put the backing.
+        assertEquals(1_440, echoLag(stretches { n, r, _ -> 0.3f * r[n + BLEED_MARGIN + 1_440] }))
+    }
+
+    @Test
     fun aRunIsLookedAtNearTheWholeTakesLagFirst() {
         val all = stretches { n, r, _ -> 0.3f * r[n + BLEED_MARGIN - 1_760] }
         assertEquals(-1_760, echoLag(all, around = -1_740))
