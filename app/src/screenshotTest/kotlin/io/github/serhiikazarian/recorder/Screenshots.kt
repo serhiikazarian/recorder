@@ -6,6 +6,7 @@ import android.net.Uri
 import android.os.SystemClock
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -45,6 +46,7 @@ import io.github.serhiikazarian.recorder.ui.MicrophoneUi
 import io.github.serhiikazarian.recorder.ui.NameType
 import io.github.serhiikazarian.recorder.ui.PlaybackUi
 import io.github.serhiikazarian.recorder.ui.RecordRed
+import io.github.serhiikazarian.recorder.ui.RecordRedDeep
 import io.github.serhiikazarian.recorder.ui.RecordRedLight
 import io.github.serhiikazarian.recorder.ui.RecorderActions
 import io.github.serhiikazarian.recorder.ui.RecorderScreen
@@ -302,13 +304,13 @@ private fun TimerPicture(dial: TimerDialState) {
 
 /** Temporary: soft Record pills with more contrast, dark. */
 @PreviewTest
-@Preview(locale = "uk", uiMode = UI_MODE_NIGHT_YES, widthDp = 412, heightDp = 460)
+@Preview(locale = "uk", uiMode = UI_MODE_NIGHT_YES, widthDp = 412, heightDp = 600)
 @Composable
 fun ZPillsDark() = Pills()
 
 /** Temporary: the same, light. */
 @PreviewTest
-@Preview(locale = "uk", uiMode = UI_MODE_NIGHT_NO, widthDp = 412, heightDp = 460)
+@Preview(locale = "uk", uiMode = UI_MODE_NIGHT_NO, widthDp = 412, heightDp = 600)
 @Composable
 fun ZPillsLight() = Pills()
 
@@ -324,6 +326,10 @@ private fun Pills() = RecorderTheme {
             Pill("D", RecordRed.copy(alpha = 0.28f), RecordRedLight)
             Pill("E", RecordRed.copy(alpha = 0.40f), Color.White)
             Pill("F", RecordRed.copy(alpha = 0.55f), Color.White)
+            val dark = isSystemInDarkTheme()
+            val strong = RecordRed.copy(alpha = 0.55f)
+            Pill("G", if (dark) strong else RecordRed.copy(alpha = 0.16f), if (dark) Color.White else RecordRedDeep)
+            Pill("H", if (dark) strong else RecordRedDeep, Color.White)
         }
     }
 }
