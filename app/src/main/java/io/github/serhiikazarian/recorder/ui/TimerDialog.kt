@@ -5,26 +5,34 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import io.github.serhiikazarian.recorder.R
@@ -37,6 +45,15 @@ private val GestureBarMax = 32.dp
 
 /** How fast the hint over the dial changes. */
 private const val HINT_SWAP_MS = 220
+
+/** The Record pill's fill: a breath of the record red behind its word. */
+private const val PILL_TINT = 0.16f
+
+/** How far the Record pill swells under a finger: a tiny spring, the record button's own ([rememberPressSwell]). */
+private const val PILL_SWELL = 1.06f
+
+/** How faint Record is while there is no time to record yet. */
+private const val PILL_OFF_ALPHA = 0.38f
 
 /**
  * A swipe up from the record button: how long to record, on half a rotary dial that stands on the bottom edge of
@@ -91,14 +108,27 @@ internal fun TimerPanel(dial: TimerDialState, onStart: (Long) -> Unit) {
     }
 }
 
-/** Record, alone and centred over the dial. */
+/** Record, alone and centred over the dial, in a pill that lights and swells a little under a finger. */
 @Composable
 private fun RecordButton(minutes: Int?, onStart: (Long) -> Unit) {
-    TextButton(
-        onClick = { minutes?.let { onStart(it * 60_000L) } },
-        modifier = Modifier.padding(top = 12.dp, bottom = 4.dp),
-        enabled = minutes != null,
-    ) {
-        Text(stringResource(R.string.timer_start), style = NameType)
-    }
+    val interaction = remember { MutableInteractionSource() }
+    val swell = rememberPressSwell(interaction, PILL_SWELL)
+    val on = minutes != null
+    Text(
+        stringResource(R.string.timer_start),
+        Modifier
+            .padding(top = 12.dp, bottom = 4.dp)
+            .graphicsLayer {
+                scaleX = swell()
+                scaleY = swell()
+            }
+            .clip(CircleShape)
+            .background(RecordRed.copy(alpha = if (on) PILL_TINT else PILL_TINT * PILL_OFF_ALPHA))
+            .clickable(interaction, ripple(color = RecordRed), enabled = on, role = Role.Button) {
+                minutes?.let { onStart(it * 60_000L) }
+            }
+            .padding(horizontal = 28.dp, vertical = 10.dp),
+        color = if (on) RecordRed else RecordRed.copy(alpha = PILL_OFF_ALPHA),
+        style = NameType,
+    )
 }

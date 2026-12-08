@@ -426,12 +426,12 @@ private fun welcomeLight(width: Float, height: Float, at: Float): Brush {
 }
 
 /**
- * Pressed, the button swells and, let go, settles back with a soft bounce. A quick tap still reaches
+ * Pressed, the button swells to [to] and, let go, settles back with a soft bounce. A quick tap still reaches
  * the full swell before settling. It is drawn larger, not laid out larger, so nothing around it moves.
  * The scale to draw at, read while drawing.
  */
 @Composable
-private fun rememberPressSwell(interaction: MutableInteractionSource): () -> Float {
+internal fun rememberPressSwell(interaction: MutableInteractionSource, to: Float = POP_SCALE): () -> Float {
     val scale = remember { Animatable(1f) }
     val still = reduceMotion()
     LaunchedEffect(interaction, still) {
@@ -441,9 +441,9 @@ private fun rememberPressSwell(interaction: MutableInteractionSource): () -> Flo
         }
         interaction.interactions.filterIsInstance<PressInteraction>().collectLatest {
             when (it) {
-                is PressInteraction.Press -> scale.animateTo(POP_SCALE, spring(POP_DAMPING, POP_STIFFNESS))
+                is PressInteraction.Press -> scale.animateTo(to, spring(POP_DAMPING, POP_STIFFNESS))
                 is PressInteraction.Release, is PressInteraction.Cancel -> {
-                    scale.animateTo(POP_SCALE, spring(stiffness = POP_FINISH_STIFFNESS))
+                    scale.animateTo(to, spring(stiffness = POP_FINISH_STIFFNESS))
                     scale.animateTo(1f, spring(dampingRatio = SETTLE_DAMPING, stiffness = SETTLE_STIFFNESS))
                 }
             }
