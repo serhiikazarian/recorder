@@ -5,7 +5,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -41,9 +40,6 @@ import kotlinx.coroutines.flow.collectLatest
 
 /** How often the recording service adds a new level (RecordingService.LEVEL_INTERVAL_MS). */
 private const val LEVEL_STEP_MS = 60
-
-/** How many places the strip moves through in each glide: about 60 a second, half a 120 Hz screen's frames. */
-private const val GLIDE_STEPS = 4f
 
 /** The newest levels shaped: enough to fill the strip sideways (about 125 bars) with room for its smoothing. */
 private const val SHAPED_LEVELS = 160
@@ -100,8 +96,6 @@ private const val MASK_STOPS = 129
 fun Waveform(levels: () -> FloatArray, scale: LevelScale, color: Color, modifier: Modifier = Modifier) {
     // 1 = the strip still sits one bar to the right of where it is heading, 0 = arrived.
     val glide = remember { Animatable(0f) }
-    // Where the glide is drawn: only GLIDE_STEPS places per level, so frames between them redraw nothing.
-    val moved = remember { derivedStateOf { (glide.value * GLIDE_STEPS).roundToInt() / GLIDE_STEPS } }
     // Shaped at once, so the first frame already shows the strip; read unobserved, to keep composition out of it.
     var shape by remember { mutableStateOf(Snapshot.withoutReadObservation { waveShape(levels().recent(), scale) }) }
     // How many levels have arrived while in view: the newest bar's count, so each bar keeps its own ripple.
@@ -134,7 +128,8 @@ fun Waveform(levels: () -> FloatArray, scale: LevelScale, color: Color, modifier
                     drawRect(mask, blendMode = BlendMode.DstIn)
                 }
             }
-            .graphicsLayer { translationX = moved.value * (BarWidth + BarGap).toPx() },
+            // Whole pixels only, like the bars: a bar's edges never land between pixels, so they never flicker.
+            .graphicsLayer { translationX = (glide.value * (BarWidth + BarGap).roundToPx()).roundToInt().toFloat() },
     ) { drawBars(shape, newest, color) }
 }
 
@@ -146,9 +141,10 @@ private fun FloatArray.recent() = if (size <= SHAPED_LEVELS) this else copyOfRan
  * one, and [endsMask] dims them.
  */
 private fun DrawScope.drawBars(shape: WaveShape, newest: Long, color: Color) {
-    val bar = BarWidth.toPx()
-    val step = bar + BarGap.toPx()
-    val right = size.width - EndInset.toPx()
+    // Bars, gaps and edges on whole pixels (Serj: the strip shimmered as it glided).
+    val bar = BarWidth.roundToPx().toFloat()
+    val step = (BarWidth + BarGap).roundToPx().toFloat()
+    val right = (size.width - EndInset.toPx() - bar / 2).roundToInt() + bar / 2
     val span = right - EndInset.toPx()
     if (span <= 0f) return
     val midY = size.height / 2
@@ -179,7 +175,7 @@ private fun DrawScope.drawBars(shape: WaveShape, newest: Long, color: Color) {
  * alike, brightness growing over the first few bars in from either end, so the newest flow in and the oldest out.
  */
 private fun Density.endsMask(width: Float): Brush {
-    val step = (BarWidth + BarGap).toPx()
+    val step = (BarWidth + BarGap).roundToPx().toFloat()
     val left = EndInset.toPx()
     val right = width - left
     val span = right - left
