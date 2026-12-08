@@ -11,21 +11,18 @@ import kotlin.math.sqrt
  */
 
 /**
- * How late, in frames, the copy is looked for after where the clocks put the backing: 100 ms at 48 kHz. The speaker's
+ * How late, in frames, the copy is looked for after where the clocks put the backing: 200 ms at 48 kHz. The speaker's
  * own delay is not all told: Serj's phone, 36 ms (4.61)...
  */
-private const val LATEST = 4_800
-
-/** ...further, up to 200 ms, when it lies at that edge... */
-private const val FARTHEST = 9_600
+private const val LATEST = 9_600
 
 /** ...and how early, room for the clocks to be a little off: 10 ms. */
 private const val EARLIEST = 480
 
-/** A part of the take's own copy is looked for this near (10 ms) to the whole take's, or all over if at its edge. */
+/** A part of the take's own copy is looked for this near (10 ms) to the whole take's, or all over if at its edge... */
 private const val NEAR = 480
 
-/** Within this many frames of a window's edge, the copy may lie past it. */
+/** ...within this many frames of it. */
 private const val EDGE = 48
 
 /** How many frames of the backing make one sample of the copy: 1 ms at 48 kHz, the speaker's own ring... */
@@ -38,7 +35,7 @@ private const val BLEED_TAPS = 48
 private const val TAPS_BEFORE = 8
 
 /** Frames of backing kept at either end of a stretch of voice, room for any lag and tap. */
-internal const val BLEED_MARGIN = FARTHEST + BLEED_TAPS
+internal const val BLEED_MARGIN = LATEST + BLEED_TAPS
 
 /** Below this likeness of the voice and the backing, both made flat ([WHITENING]), no copy to speak of: headphones. */
 private const val MIN_LIKENESS = 0.1
@@ -107,14 +104,13 @@ internal fun echoLag(stretches: List<Stretch>, around: Int? = null): Int? {
     val voices = stretches.map { flat(it.voice) }
     val references = stretches.map { flat(it.reference) }
     val find = { from: Int, to: Int ->
-        likest(voices, references, from.coerceAtLeast(-FARTHEST), to.coerceAtMost(EARLIEST))
+        likest(voices, references, from.coerceAtLeast(-LATEST), to.coerceAtMost(EARLIEST))
     }
     if (around != null) {
         val near = find(around - NEAR, around + NEAR)
         if (near != null && abs(near - around) < NEAR - EDGE) return near
     }
-    val first = find(-LATEST, EARLIEST) ?: return null
-    return if (first > EDGE - LATEST) first else find(-FARTHEST, EARLIEST)
+    return find(-LATEST, EARLIEST)
 }
 
 /** The lag from [from] to [to] at which [voices] are most like their [references]; null when hardly like at all. */

@@ -65,8 +65,8 @@ class BleedTest {
     }
 
     @Test
-    fun aCopyPastTheFirstLookIsFoundFurtherOn() {
-        // 150 ms late: past the first 100 ms looked through.
+    fun aCopyFarLateIsFound() {
+        // 150 ms late.
         assertEquals(-7_200, echoLag(stretches { n, r, _ -> 0.3f * r[n + BLEED_MARGIN - 7_200] }))
     }
 
