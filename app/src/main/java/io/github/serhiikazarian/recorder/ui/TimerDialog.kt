@@ -7,6 +7,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
@@ -46,8 +47,11 @@ private val GestureBarMax = 32.dp
 /** How fast the hint over the dial changes. */
 private const val HINT_SWAP_MS = 220
 
-/** The Record pill's fill: a breath of the record red behind its word. */
-private const val PILL_TINT = 0.16f
+/** The Record pill's fill in dark mode: strong record red under a white word. */
+private const val PILL_TINT_DARK = 0.55f
+
+/** The Record pill's fill in light mode: a breath of record red under a deep red word. */
+private const val PILL_TINT_LIGHT = 0.16f
 
 /** How far the Record pill swells under a finger: a tiny spring, the record button's own ([rememberPressSwell]). */
 private const val PILL_SWELL = 1.06f
@@ -114,6 +118,9 @@ private fun RecordButton(minutes: Int?, onStart: (Long) -> Unit) {
     val interaction = remember { MutableInteractionSource() }
     val swell = rememberPressSwell(interaction, PILL_SWELL)
     val on = minutes != null
+    val dark = isSystemInDarkTheme()
+    val word = if (dark) Color.White else RecordRedDeep
+    val tint = if (dark) PILL_TINT_DARK else PILL_TINT_LIGHT
     Text(
         stringResource(R.string.timer_start),
         Modifier
@@ -123,12 +130,12 @@ private fun RecordButton(minutes: Int?, onStart: (Long) -> Unit) {
                 scaleY = swell()
             }
             .clip(CircleShape)
-            .background(RecordRed.copy(alpha = if (on) PILL_TINT else PILL_TINT * PILL_OFF_ALPHA))
-            .clickable(interaction, ripple(color = RecordRed), enabled = on, role = Role.Button) {
+            .background(RecordRed.copy(alpha = if (on) tint else tint * PILL_OFF_ALPHA))
+            .clickable(interaction, ripple(color = word), enabled = on, role = Role.Button) {
                 minutes?.let { onStart(it * 60_000L) }
             }
             .padding(horizontal = 28.dp, vertical = 10.dp),
-        color = if (on) RecordRed else RecordRed.copy(alpha = PILL_OFF_ALPHA),
+        color = if (on) word else word.copy(alpha = PILL_OFF_ALPHA),
         style = NameType,
     )
 }
