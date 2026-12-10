@@ -43,8 +43,14 @@ internal const val PART_OVER_BACKING = 8f
  */
 private const val BAND_FLOOR = 1e-3
 
-/** A sung part ([sung]) comes down this much, in dB, nothing else touched (Serj, 4.71: "even 3 db further down")... */
-private const val SUNG_DOWN_DB = 3f
+/**
+ * A part not sung (an instrument) stands this much further over the backing, in dB, the backing coming down so
+ * nothing clips (Serj, 4.79: "Instrument+5")...
+ */
+internal const val PLAYED_OVER_DB = 5f
+
+/** ...and a sung one ([sung]) comes down this much, nothing else touched (4.71: 3 dB, 4.79: "vocal -3")... */
+private const val SUNG_DOWN_DB = 6f
 
 /**
  * ...and by up to this more when it also sits in the song's gaps (Serj, after a flat 5 dB in 4.69: "4.68 sounded
@@ -337,7 +343,8 @@ internal class Mixer(
 /**
  * The voice's and the backing's gains ([gains]), from [chunks] spread over the take, mixed by [mixer] (the voice
  * alone, its speaker's copy out): the backing's level counted where the voice sounds, and by how far the voice stands
- * over it there in its own pitches ([standsOver]); a [sung] part under that, further in the song's gaps ([sungTrimDb]).
+ * over it there in its own pitches ([standsOver]); a played part further over ([PLAYED_OVER_DB]), a [sung] one under,
+ * further in the song's gaps ([sungTrimDb]).
  */
 internal fun balance(chunks: List<Chunk>, mixer: Mixer, sung: Boolean = false): Pair<Float, Float> {
     if (chunks.isEmpty()) return gains(0f, 0f)
@@ -350,7 +357,7 @@ internal fun balance(chunks: List<Chunk>, mixer: Mixer, sung: Boolean = false): 
     if (voice == 0f) return gains(0f, backingLevel)
     val over = standsOver(sounding.bands(part), sounding.bands(played))
     val (voiceGain, backingGain) = gains(voice, voice / 10f.pow(over / 20))
-    if (!sung) return voiceGain to backingGain
+    if (!sung) return voiceGain to backingGain * 10f.pow(-PLAYED_OVER_DB / 20)
     val plain = 20 * log10(voice / backingLevel)
     return voiceGain * 10f.pow(-sungTrimDb(over - plain) / 20) to backingGain
 }

@@ -434,7 +434,7 @@ private class ListFilter(bookmarks: Boolean, search: String?, categories: Boolea
         return tagged.filter {
             (it.bookmarked || !bookmarks) &&
                 it.name.contains(words, ignoreCase = true) &&
-                (category == null || it.heard == category)
+                (category == null || it.category == category)
         }
     }
 
@@ -474,7 +474,7 @@ private fun rememberListFilter(arrival: Arrival, search: String?, category: Soun
  */
 @Composable
 private fun CategoryRow(filter: ListFilter, all: List<Recording>, modifier: Modifier) {
-    val counts = remember(all) { all.mapNotNull { it.heard }.groupingBy { it }.eachCount() }
+    val counts = remember(all) { all.mapNotNull { it.category }.groupingBy { it }.eachCount() }
     Row(modifier.padding(start = CardInset).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Row(
             Modifier.weight(1f).horizontalScroll(rememberScrollState()),
@@ -500,10 +500,14 @@ private fun CategoryRow(filter: ListFilter, all: List<Recording>, modifier: Modi
     }
 }
 
-/** One category: its three pink letters and how many recordings sound like it, lit while [chosen]. */
+/** A recording's category: an overdub's own, or what it sounds like. */
+private val Recording.category get() = if (overdub) SoundTag.OVERDUB else heard
+
+/** One category: its three letters, pink (an overdub's cyan), and how many recordings are in it, lit while [chosen]. */
 @Composable
 private fun CategoryChip(tag: SoundTag, count: Int, chosen: Boolean, onClick: () -> Unit) {
-    val fill = if (chosen) HeardPink.copy(alpha = CHOSEN_ALPHA) else MaterialTheme.colorScheme.surfaceContainerHigh
+    val color = if (tag == SoundTag.OVERDUB) MaterialTheme.colorScheme.tertiary else HeardPink
+    val fill = if (chosen) color.copy(alpha = CHOSEN_ALPHA) else MaterialTheme.colorScheme.surfaceContainerHigh
     Row(
         Modifier
             .clip(CircleShape)
@@ -512,7 +516,7 @@ private fun CategoryChip(tag: SoundTag, count: Int, chosen: Boolean, onClick: ()
             .padding(ChipPadding),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(stringResource(tag.mark), color = HeardPink, style = BodyType.copy(fontWeight = FontWeight.Medium))
+        Text(stringResource(tag.mark), color = color, style = BodyType.copy(fontWeight = FontWeight.Medium))
         Text(
             text = count.toString(),
             color = MaterialTheme.colorScheme.onSurfaceVariant,

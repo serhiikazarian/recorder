@@ -73,7 +73,7 @@ private val sampleRecordings = listOf(
         wav = true,
         heard = SoundTag.VOICE,
     ),
-    Recording(2, Uri.parse("content://x/2"), "2026-12-01 18.42", 312_000, NOW - 62_000_000, heard = SoundTag.VOICE),
+    Recording(2, Uri.parse("content://x/2"), "2026-12-01 18.42", 312_000, NOW - 62_000_000, heard = SoundTag.MUSIC),
     Recording(
         3,
         Uri.parse("content://x/3"),
@@ -82,7 +82,6 @@ private val sampleRecordings = listOf(
         NOW - 190_000_000,
         wav = true,
         overdub = true,
-        heard = SoundTag.MUSIC,
     ),
     Recording(4, Uri.parse("content://x/4"), "2026-11-28 09.05", 48_000, NOW - 380_000_000, overdub = true),
 )
@@ -261,8 +260,8 @@ fun SelectingLight() = Screen(selection = setOf(1, 3))
 fun Categories() = CompositionLocalProvider(LocalClock provides { NOW }) {
     RecorderTheme {
         Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-            val music = SoundTag.MUSIC
-            LibraryPane(sampleRecordings, PlaybackUi(), BackgroundStatus(), noActions, initialCategory = music)
+            val overdubs = SoundTag.OVERDUB
+            LibraryPane(sampleRecordings, PlaybackUi(), BackgroundStatus(), noActions, initialCategory = overdubs)
         }
     }
 }

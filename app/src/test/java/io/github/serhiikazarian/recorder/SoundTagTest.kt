@@ -2,7 +2,6 @@ package io.github.serhiikazarian.recorder
 
 import java.io.File
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
@@ -67,11 +66,12 @@ class SoundTagTest {
     }
 
     @Test
-    fun aWhistleOrAViolinIsPlayedButNotWithAVoiceInIt() {
-        assertTrue(hearing(slice("Whistling" to 0.5f)).played())
-        assertTrue(hearing(slice("Violin, fiddle" to 0.4f, "Music" to 0.9f)).played())
-        assertFalse(hearing(slice("Violin, fiddle" to 0.4f, "Singing" to 0.2f)).played())
-        assertFalse(hearing(slice("Music" to 0.9f)).played())
+    fun aPartIsSungOrPlayedOnlyWhenTheOtherIsNotThere() {
+        assertEquals(false, hearing(slice("Whistling" to 0.5f)).sungOrPlayed())
+        assertEquals(false, hearing(slice("Violin, fiddle" to 0.4f, "Music" to 0.9f)).sungOrPlayed())
+        assertEquals(true, hearing(slice("Singing" to 0.3f, "Music" to 0.9f)).sungOrPlayed())
+        assertNull(hearing(slice("Violin, fiddle" to 0.4f, "Singing" to 0.2f)).sungOrPlayed())
+        assertNull(hearing(slice("Music" to 0.9f)).sungOrPlayed())
     }
 
     @Test

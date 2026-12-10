@@ -93,12 +93,12 @@ class MixTest {
     }
 
     @Test
-    fun aSungPartComesDownThreeDecibelsAndUpToFiveMoreInTheSongsGaps() {
-        assertEquals(3f, sungTrimDb(2f), 0f)
-        assertEquals(5.5f, sungTrimDb(6f), 1e-4f)
-        assertEquals(8f, sungTrimDb(12f), 0f)
+    fun aSungPartComesDownSixDecibelsAndUpToFiveMoreInTheSongsGaps() {
+        assertEquals(6f, sungTrimDb(2f), 0f)
+        assertEquals(8.5f, sungTrimDb(6f), 1e-4f)
+        assertEquals(11f, sungTrimDb(12f), 0f)
         // Over a song silent where the part sounds: no gaps to tell, so never "not a number", which stops a save.
-        assertEquals(3f, sungTrimDb(Float.POSITIVE_INFINITY - Float.POSITIVE_INFINITY), 0f)
+        assertEquals(6f, sungTrimDb(Float.POSITIVE_INFINITY - Float.POSITIVE_INFINITY), 0f)
     }
 
     @Test
@@ -129,12 +129,12 @@ class MixTest {
             heard(FloatArray(frames) { size * tone(it, hz).toFloat() }, 1, 48_000).bands
         }
         val over = standsOver(bands(1_250.0, 0.1f * voiceGain), bands(440.0, 0.5f * backingGain))
-        assertEquals(20 * log10(PART_OVER_BACKING), over, 0.2f)
-        // Sung, in the backing's gaps (a pitch it lacks): the part comes down 3 to 8 dB, and nothing else moves.
+        assertEquals(20 * log10(PART_OVER_BACKING) + PLAYED_OVER_DB, over, 0.2f)
+        // Sung, in the backing's gaps (a pitch it lacks): the part comes down 6 to 11 dB, the backing as it was.
         val (sungGain, sungBacking) = balance(chunks, part, sung = true)
         val down = 20 * log10(voiceGain / sungGain)
-        assertTrue(down >= 3f - 1e-4f && down <= 8f + 1e-4f)
-        assertEquals(backingGain, sungBacking, 0f)
+        assertTrue(down >= 6f - 1e-4f && down <= 11f + 1e-4f)
+        assertEquals(PLAYED_OVER_DB, 20 * log10(sungBacking / backingGain), 1e-3f)
     }
 
     @Test

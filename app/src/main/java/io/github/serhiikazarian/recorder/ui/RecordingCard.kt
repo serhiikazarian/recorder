@@ -449,6 +449,7 @@ internal val SoundTag.mark: Int
         SoundTag.MUSIC -> R.string.heard_music
         SoundTag.NOISE -> R.string.heard_noise
         SoundTag.SILENCE -> R.string.heard_silence
+        SoundTag.OVERDUB -> R.string.overdub_mark
     }
 
 /**

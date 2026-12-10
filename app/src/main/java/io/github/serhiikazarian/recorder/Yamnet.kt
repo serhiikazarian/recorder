@@ -62,11 +62,8 @@ internal class Yamnet private constructor(private val interpreter: Interpreter, 
             null
         }
 
-        /**
-         * Whether the overdub's part, [stretches] mono at [rate] a second, is clearly played, not sung
-         * ([Hearing.played]); false when it cannot tell.
-         */
-        fun played(context: Context, stretches: List<FloatArray>, rate: Int): Boolean =
-            open(context)?.use { it.hear(stretches, rate).played() } ?: false
+        /** Whether the overdub's part, [stretches] mono at [rate] a second, is sung ([Hearing.sungOrPlayed]). */
+        fun sungOrPlayed(context: Context, stretches: List<FloatArray>, rate: Int): Boolean? =
+            open(context)?.use { it.hear(stretches, rate).sungOrPlayed() }
     }
 }

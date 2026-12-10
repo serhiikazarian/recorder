@@ -177,10 +177,10 @@ internal object Mixdown {
         val bleeds =
             if (backing != null && heard != null) fitBleeds(sampled, layout.channels, backing, heard) else emptyList()
         val part = Mixer(layout.channels, backing, clock, 1f to 0f, bleeds)
-        // A voice by its pitch ([sung]), unless YAMNet clearly hears an instrument or a whistle instead.
+        // A voice as YAMNet hears it, or by its pitch ([sung]) when YAMNet cannot tell.
         val voice = backing != null &&
             listen(from, layout, part).let { stretches ->
-                sung(stretches, layout.sampleRate) && !Yamnet.played(context, stretches, layout.sampleRate)
+                Yamnet.sungOrPlayed(context, stretches, layout.sampleRate) ?: sung(stretches, layout.sampleRate)
             }
         android.util.Log.i(TAG, "The part sounds sung: $voice")
         return part.at(balance(sampled, part, sung = voice))

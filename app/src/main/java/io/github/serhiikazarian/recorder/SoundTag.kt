@@ -19,14 +19,14 @@ private const val SHORTEST_SLICE = 0.5
 /** A voice or an instrument is a recording's tag once it scores this many times over its [Family.bar]. */
 private const val OVER_BAR = 1f
 
-/** The overdub's part is clearly played, not sung, when an instrument scores this much... */
-private const val PLAYED = 0.2f
+/** The overdub's part is clearly sung, or clearly played, when a voice, or an instrument, scores this much... */
+private const val CLEAR = 0.2f
 
-/** ...and no voice this much. */
-private const val NO_VOICE = 0.1f
+/** ...and the other one less than this. */
+private const val ABSENT = 0.1f
 
-/** A recording's tag, from what it sounds like most. */
-enum class SoundTag { VOICE, MUSIC, NOISE, SILENCE }
+/** A recording's tag, from what it sounds like most; or [OVERDUB], never heard, an overdub's own category (Serj). */
+enum class SoundTag { VOICE, MUSIC, NOISE, SILENCE, OVERDUB }
 
 /**
  * Kinds of sound heard as one, each by its AudioSet name, the [tag] they give a recording, and how much the family
@@ -109,9 +109,19 @@ internal class Hearing(scores: List<FloatArray>, labels: List<String>) {
         ?: listOf(Family.MUSIC, Family.NOISE, Family.SILENCE).firstOrNull { this[it] >= it.bar }
         ?: Family.entries.filter { it.tag != null && this[it] > 0f }.maxByOrNull { this[it] / it.bar }
 
-    /** Clearly an instrument or a whistle and no voice: the overdub's word against [sung]'s, which mistakes them. */
-    fun played(): Boolean =
-        (INSTRUMENTS + Family.WHISTLING).maxOf { this[it] } >= PLAYED && VOICES.maxOf { this[it] } < NO_VOICE
+    /**
+     * The overdub's part: sung (true) when clearly a voice and no instrument or whistle, played (false) the other way
+     * round, null when not clear (a song's copy left in it, say): then its pitch tells ([sung]).
+     */
+    fun sungOrPlayed(): Boolean? {
+        val voice = VOICES.maxOf { this[it] }
+        val played = (INSTRUMENTS + Family.WHISTLING).maxOf { this[it] }
+        return when {
+            voice >= CLEAR && played < ABSENT -> true
+            played >= CLEAR && voice < ABSENT -> false
+            else -> null
+        }
+    }
 
     private fun over(families: List<Family>): Family? =
         families.maxBy { this[it] / it.bar }.takeIf { this[it] >= it.bar * OVER_BAR }
