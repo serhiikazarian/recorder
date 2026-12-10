@@ -1,0 +1,1 @@
+- About 1.4 MB smaller: YAMNet's link to Play services is left out for the 64-bit emulator again (there the app runs without tags, as before 4.81).

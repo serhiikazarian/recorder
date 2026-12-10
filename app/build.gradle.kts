@@ -137,6 +137,15 @@ android {
                 "/DebugProbesKt.bin",
             )
         }
+        // YAMNet's link to Play services for the 64-bit emulator (1.4 MB): the phone test and the app there go
+        // without tags (Yamnet.open), as before 4.81.
+        jniLibs {
+            excludes += setOf(
+                "lib/x86_64/liblitert_jni.so",
+                "lib/x86_64/liblitert_compiledmodel_gms_client.so",
+                "lib/x86_64/libtensorflowlite_jni_gms_client.so",
+            )
+        }
     }
 
     // Renders the @PreviewTest composables in src/screenshotTest to PNG files.
