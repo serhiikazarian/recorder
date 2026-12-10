@@ -47,11 +47,12 @@ private const val BAND_FLOOR = 1e-3
 private const val SUNG_DOWN_DB = 3f
 
 /**
- * ...and by up to this more when it also sits in the song's gaps: from this much further out in its own pitches than
- * over all ([standsOver] against plain loudness)... Serj, after a flat 5 dB in 4.69: "4.68 sounded better ... keep
- * that gap rule with stronger lowering of vocals".
+ * ...and by up to this more when it also sits in the song's gaps (Serj, after a flat 5 dB in 4.69: "4.68 sounded
+ * better ... keep that gap rule with stronger lowering of vocals")...
  */
-private const val SUNG_TRIM_DB = 5f
+private const val SUNG_GAPS_DB = 5f
+
+/** ...from when it stands this much further out in its own pitches than over all ([standsOver] against loudness)... */
 private const val GAPS_FROM_DB = 3f
 
 /** ...all of it from this much. A guitar over guitars stays at 0 to 2 dB, a voice over them 5 to 12. */
@@ -285,17 +286,15 @@ internal class Mixer(
     private val backing: Backing?,
     private val clock: BackingClock,
     private val gains: Pair<Float, Float>,
-    private val bleeds: List<Bleed?> = emptyList(),
+    private val bleeds: List<Bleed> = emptyList(),
 ) {
     val channels = maxOf(voiceChannels, backing?.channels ?: 1)
 
-    private val copies = bleeds.filterNotNull()
-
     /** The backing the speaker's copies reach under a chunk, against its first frame: from here... */
-    private val copyFrom = copies.minOfOrNull { it.start } ?: 0
+    private val copyFrom = bleeds.minOfOrNull { it.start } ?: 0
 
     /** ...to just before this many frames past its last. */
-    private val copyPast = copies.maxOfOrNull { it.end } ?: 0
+    private val copyPast = bleeds.maxOfOrNull { it.end } ?: 0
 
     /** Mixes [chunk] into [out], interleaved. Keeps nothing, so chunks mix on several cores at once ([onCores]). */
     fun mix(chunk: Chunk, out: FloatArray) {
@@ -314,7 +313,7 @@ internal class Mixer(
     }
 
     /** What the backing played under [chunk], from [copyFrom] on, for its speaker's copy; null without one. */
-    private fun reference(chunk: Chunk) = if (copies.isEmpty()) {
+    private fun reference(chunk: Chunk) = if (bleeds.isEmpty()) {
         null
     } else {
         backing?.reference(clock, chunk.first + copyFrom, chunk.frames + copyPast - copyFrom)
@@ -323,7 +322,7 @@ internal class Mixer(
     /** The voice's channel [v] at frame [f] of [chunk], -1..1, its speaker's copy taken out. */
     private fun voiceAt(chunk: Chunk, reference: FloatArray?, f: Int, v: Int): Float =
         chunk.samples.get(f * voiceChannels + v) / 32768f -
-            (reference?.let { bleeds[v]?.at(it, f, copyFrom) } ?: 0f)
+            (reference?.let { bleeds[v].at(it, f, copyFrom) } ?: 0f)
 }
 
 /**
@@ -336,7 +335,7 @@ internal fun balance(
     voiceChannels: Int,
     backing: Backing?,
     clock: BackingClock,
-    bleeds: List<Bleed?>,
+    bleeds: List<Bleed>,
     sung: Boolean = false,
 ): Pair<Float, Float> {
     if (chunks.isEmpty()) return gains(0f, 0f)
@@ -347,11 +346,12 @@ internal fun balance(
     backing ?: return gains(voice, 0f)
     val played = Mixer(voiceChannels, backing, clock, 0f to 1f).heard(chunks, rate)
     val sounding = sounding(powers)
-    if (voice == 0f) return gains(0f, sqrt(sounding.map { played[it].power }.average()).toFloat())
+    val backingLevel = sqrt(sounding.map { played[it].power }.average()).toFloat()
+    if (voice == 0f) return gains(0f, backingLevel)
     val over = standsOver(sounding.bands(part), sounding.bands(played))
     val (voiceGain, backingGain) = gains(voice, voice / 10f.pow(over / 20))
     if (!sung) return voiceGain to backingGain
-    val plain = 20 * log10(voice / sqrt(sounding.map { played[it].power }.average()).toFloat())
+    val plain = 20 * log10(voice / backingLevel)
     return voiceGain * 10f.pow(-sungTrimDb(over - plain) / 20) to backingGain
 }
 
@@ -359,7 +359,7 @@ internal fun balance(
 internal fun sungTrimDb(gaps: Float): Float {
     // A song silent wherever the part sounds tells of no gaps (endless less endless): the plain step only.
     val share = if (gaps.isNaN()) 0f else ((gaps - GAPS_FROM_DB) / (GAPS_FULL_DB - GAPS_FROM_DB)).coerceIn(0f, 1f)
-    return SUNG_DOWN_DB + SUNG_TRIM_DB * share
+    return SUNG_DOWN_DB + SUNG_GAPS_DB * share
 }
 
 /** The power in each octave band of these chunks of [heard], added up. */

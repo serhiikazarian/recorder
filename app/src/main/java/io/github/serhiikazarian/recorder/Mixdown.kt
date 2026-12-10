@@ -172,11 +172,10 @@ internal object Mixdown {
         }
         val told = BackingClock(note.anchors, layout.sampleRate, backing?.rate ?: layout.sampleRate, note.volumes)
         val sampled = sample(from, layout)
-        val heard = backing?.let { b ->
-            heardClock(sampled, layout.channels, b, told)?.let { it to fitBleeds(sampled, layout.channels, b, it) }
-        }
-        val clock = heard?.first ?: told
-        val bleeds = heard?.second.orEmpty()
+        val heard = backing?.let { heardClock(sampled, layout.channels, it, told) }
+        val clock = heard ?: told
+        val bleeds =
+            if (backing != null && heard != null) fitBleeds(sampled, layout.channels, backing, heard) else emptyList()
         val part = Mixer(layout.channels, backing, clock, 1f to 0f, bleeds)
         val voice = backing != null && sung(listen(from, layout, part), layout.sampleRate)
         android.util.Log.i(TAG, "The part sounds sung: $voice")
@@ -307,7 +306,7 @@ internal object Mixdown {
     }
 
     /** The speaker's copy in each channel of the voice ([fitBleed]), from [sampled] chunks, heard as [clock] says. */
-    private fun fitBleeds(sampled: List<Chunk>, channels: Int, backing: Backing, clock: BackingClock): List<Bleed?> {
+    private fun fitBleeds(sampled: List<Chunk>, channels: Int, backing: Backing, clock: BackingClock): List<Bleed> {
         val chunks = sampled.spread(FIT_STRETCHES)
         return (0 until channels).toList().onCores { c ->
             val stretches = chunks.map { chunk ->
