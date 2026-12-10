@@ -1,5 +1,8 @@
+import java.net.URI
+import java.security.MessageDigest
 import java.util.Base64
 import java.util.Properties
+import java.util.zip.ZipFile
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -63,15 +66,21 @@ android {
         applicationId = "io.github.serhiikazarian.recorder"
         minSdk = 31
         targetSdk = 36
-        versionCode = 279
-        versionName = "4.73"
+        versionCode = 280
+        versionName = "4.74"
 
         // The app speaks English and Ukrainian; leave out the libraries' other translations.
         resourceConfigurations += listOf("en", "uk")
 
         // The GitHub updater (Check for updates); off in the Google Play build.
         buildConfigField("boolean", "SELF_UPDATE", "true")
+
+        // YAMNet's engine (LiteRT) is native code: only for 64-bit phones and the 64-bit emulator, half its size.
+        ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
     }
+
+    // YAMNet's model is read straight from the APK, so it stays as it is, uncompressed (see Yamnet.open).
+    androidResources { noCompress += "tflite" }
 
     signingConfigs {
         if (releaseStoreFile != null) {
@@ -154,7 +163,57 @@ ktlint {
     android.set(true)
 }
 
+// YAMNet, Google's sound recogniser (Apache-2.0, AudioSet's 521 kinds of sound), for SoundTags and the overdub's voice
+// check: fetched when the app is built rather than kept in git, checked against its known hash, and its names of
+// sounds taken from inside it (a .tflite carries them as a zip at its end).
+abstract class FetchYamnet : DefaultTask() {
+    @get:Input abstract val url: Property<String>
+
+    @get:Input abstract val sha256: Property<String>
+
+    @get:OutputDirectory abstract val outputDir: DirectoryProperty
+
+    @TaskAction
+    fun fetch() {
+        val bytes = URI(url.get()).toURL().openStream().use { it.readBytes() }
+        val digest = MessageDigest.getInstance("SHA-256").digest(bytes)
+        val hash = digest.joinToString("") { "%02x".format(it) }
+        check(hash == sha256.get()) { "YAMNet's model is not the one expected: sha256 $hash" }
+        val dir = outputDir.get().asFile.apply { mkdirs() }
+        val model = File(dir, "yamnet.tflite").apply { writeBytes(bytes) }
+        val labels = ZipFile(model).use { zip ->
+            val entry = zip.entries().asSequence().firstOrNull { it.name.endsWith(".txt") }
+                ?: throw GradleException("YAMNet's model carries no names of sounds")
+            zip.getInputStream(entry).bufferedReader().readText()
+        }
+        File(dir, "yamnet_labels.txt").writeText(labels)
+    }
+}
+
+val fetchYamnet = tasks.register<FetchYamnet>("fetchYamnet") {
+    url.set(
+        "https://huggingface.co/litert-community/MediaPipe-AudioClassifier-YAMNet/resolve/" +
+            "fcd63e19bd0a7a0d3d8c9c070af1898f7dd29675/yamnet.tflite",
+    )
+    sha256.set("4d8b4a53282dc83ef04e3e7dbc4fbc98082e34e44ed798e16c3a0cdd4c584faf")
+    outputDir.set(layout.buildDirectory.dir("generated/yamnet"))
+}
+
+androidComponents {
+    onVariants { it.sources.assets?.addGeneratedSourceDirectory(fetchYamnet, FetchYamnet::outputDir) }
+}
+
+// The unit tests check SoundTag's names of sounds against YAMNet's own.
+tasks.withType<Test>().configureEach {
+    val labels = fetchYamnet.flatMap { it.outputDir.file("yamnet_labels.txt") }
+    inputs.file(labels)
+    jvmArgumentProviders += CommandLineArgumentProvider { listOf("-Dyamnet.labels=${labels.get().asFile}") }
+}
+
 dependencies {
+    // Runs YAMNet (Yamnet.kt): LiteRT's Interpreter line, plain and CPU only.
+    implementation("com.google.ai.edge.litert:litert:1.4.2")
+
     implementation(platform("androidx.compose:compose-bom:2026.04.01"))
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.foundation:foundation")

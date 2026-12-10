@@ -53,6 +53,7 @@ class MainViewModel(private val app: Application, private val kept: SavedStateHa
 
     private var refreshJob: Job? = null
     private var preloadJob: Job? = null
+    private var hearingJob: Job? = null
 
     /**
      * Whether the screen is in view. Out of view, other apps' audio files coming and going are not followed:
@@ -79,6 +80,10 @@ class MainViewModel(private val app: Application, private val kept: SavedStateHa
                     if (writing != null) player.close()
                     refresh(debounce = false)
                 }
+        }
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { SoundTags.load(app) }
+            SoundTags.heard.collect { show() }
         }
         viewModelScope.launch {
             Recordings.saving.collect { now ->
@@ -112,7 +117,7 @@ class MainViewModel(private val app: Application, private val kept: SavedStateHa
     /** Puts the list on screen: a bookmark still being written shows as asked, not as the file still has it. */
     private fun show() {
         recordings = saved?.let { all ->
-            withSaving(all.filterNot { deletes.hides(it.id) }, beingSaved.values).withWishes()
+            withSaving(all.filterNot { deletes.hides(it.id) }, beingSaved.values).withWishes().withHeard()
         }
     }
 
@@ -155,15 +160,19 @@ class MainViewModel(private val app: Application, private val kept: SavedStateHa
 
     /**
      * Prepares the Trim window's waveforms quietly, a moment after the list has loaded, so Trim
-     * rarely has to wait for one. One pass at a time; a pass picks up recordings that arrive meanwhile.
+     * rarely has to wait for one, and hears what each new recording sounds like ([SoundTags]).
+     * One pass of each at a time; a pass picks up recordings that arrive meanwhile.
      */
     private fun preloadWaveforms() {
-        if (preloadJob?.isActive == true) return
-        preloadJob = viewModelScope.launch {
-            delay(PRELOAD_DELAY_MS)
-            Waveforms.preload(app) { saved.orEmpty() }
-        }
+        preloadJob = quietly(preloadJob) { Waveforms.preload(app) { saved.orEmpty() } }
+        hearingJob = quietly(hearingJob) { SoundTags.listen(app) { saved.orEmpty() } }
     }
+
+    private fun quietly(running: Job?, pass: suspend () -> Unit): Job = running?.takeIf { it.isActive }
+        ?: viewModelScope.launch {
+            delay(PRELOAD_DELAY_MS)
+            pass()
+        }
 
     fun rename(recording: Recording, name: String) {
         if (!usable(recording)) return
@@ -203,6 +212,10 @@ class MainViewModel(private val app: Application, private val kept: SavedStateHa
     /** This list as the user asked it to be, bookmarks not yet written included. */
     private fun List<Recording>.withWishes() =
         map { r -> bookmarkWrites.wish(r.id)?.let { r.copy(bookmarked = it) } ?: r }
+
+    private fun List<Recording>.withHeard() = SoundTags.heard.value.let { heard ->
+        map { r -> heard[waveformKey(r.id, r.durationMs)]?.let { r.copy(heard = it) } ?: r }
+    }
 
     /**
      * False, with a word to the user, while [recording] is being trimmed or is still being saved: playing,

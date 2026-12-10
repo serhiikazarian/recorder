@@ -1,6 +1,7 @@
 package io.github.serhiikazarian.recorder.ui
 
 import android.content.Context
+import android.content.res.Resources
 import android.text.format.DateUtils
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.VisibilityThreshold
@@ -59,6 +60,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -160,7 +162,8 @@ internal fun LibraryPane(
     // first. Kept only while still listed (the delete failed); a leaving row must never change.
     var leaving by remember { mutableStateOf(emptyMap<Long, PlaybackUi>()) }
     val filter = rememberListFilter(arrival, initialSearch)
-    val list = remember(recordings, filter.bookmarks, filter.search) { filter.shown(recordings.orEmpty()) }
+    val resources = LocalResources.current
+    val list = remember(recordings, filter.bookmarks, filter.search) { filter.shown(recordings.orEmpty(), resources) }
 
     // A recording deleted, renamed elsewhere or filtered out leaves the selection; a failed delete frees its row.
     LaunchedEffect(list) {
@@ -377,7 +380,7 @@ private fun FadingHeader(hidden: Boolean, space: Dp, actions: RecorderActions, f
 
 /**
  * What the list shows, from the ⋮ menu: only the bookmarked recordings while [bookmarks] is on, and only those with
- * [search]'s words in their name while it is open (not null).
+ * [search]'s words in their name, or in the word for what they sound like, while it is open (not null).
  */
 @Stable
 private class ListFilter(bookmarks: Boolean, search: String?) {
@@ -395,10 +398,13 @@ private class ListFilter(bookmarks: Boolean, search: String?) {
             else -> null
         }
 
-    fun shown(list: List<Recording>): List<Recording> {
+    fun shown(list: List<Recording>, resources: Resources): List<Recording> {
         val words = search.orEmpty().trim()
         if (!bookmarks && words.isEmpty()) return list
-        return list.filter { (it.bookmarked || !bookmarks) && it.name.contains(words, ignoreCase = true) }
+        return list.filter { r ->
+            val heard = r.heard?.let { resources.getString(it.word) }.orEmpty()
+            (r.bookmarked || !bookmarks) && (r.name.contains(words, ignoreCase = true) || heard.contains(words, true))
+        }
     }
 
     fun openSearch() {

@@ -63,8 +63,16 @@ import io.github.serhiikazarian.recorder.ui.rememberTimerDial
 private const val NOW = 1_796_200_000_000L // 2 Dec 2026
 
 private val sampleRecordings = listOf(
-    Recording(1, Uri.parse("content://x/1"), "Інтерв’ю з міським головою", 2_734_000, NOW - 3_600_000, wav = true),
-    Recording(2, Uri.parse("content://x/2"), "2026-12-01 18.42", 312_000, NOW - 62_000_000),
+    Recording(
+        1,
+        Uri.parse("content://x/1"),
+        "Інтерв’ю з міським головою",
+        2_734_000,
+        NOW - 3_600_000,
+        wav = true,
+        heard = SoundTag.SPEECH,
+    ),
+    Recording(2, Uri.parse("content://x/2"), "2026-12-01 18.42", 312_000, NOW - 62_000_000, heard = SoundTag.SINGING),
     Recording(
         3,
         Uri.parse("content://x/3"),
@@ -73,6 +81,7 @@ private val sampleRecordings = listOf(
         NOW - 190_000_000,
         wav = true,
         overdub = true,
+        heard = SoundTag.GUITAR,
     ),
     Recording(4, Uri.parse("content://x/4"), "2026-11-28 09.05", 48_000, NOW - 380_000_000, overdub = true),
 )

@@ -31,6 +31,16 @@
     <string name="search_empty">Нічого не знайдено.</string>
     <string name="wav_mark" translatable="false">wav</string>
     <string name="overdub_mark" translatable="false">odb</string>
+    <string name="heard_speech">мовлення</string>
+    <string name="heard_singing">спів</string>
+    <string name="heard_guitar">гітара</string>
+    <string name="heard_keys">клавішні</string>
+    <string name="heard_drums">ударні</string>
+    <string name="heard_strings">струнні</string>
+    <string name="heard_winds">духові</string>
+    <string name="heard_music">музика</string>
+    <string name="heard_noise">шум</string>
+    <string name="heard_silence">тиша</string>
     <string name="bookmarked">У закладках</string>
     <string name="action_overdub">Овердаб</string>
     <string name="action_trim">Обрізати</string>

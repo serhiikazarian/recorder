@@ -66,14 +66,16 @@ private suspend fun decodeAudioPeaks(context: Context, uri: Uri, count: Int): Fl
 
 /**
  * Decodes the sound of [uri] into 16-bit samples. [stride] reads the track's format and says how far to step through
- * its frames: 1 decodes every one, 3 every third ([frameStride]). [onSound] hears each piece: its time, its samples and
- * the decoder's format, which says their rate and channels; false stops there. Throws if the file cannot be decoded,
- * also when the decoder goes [DECODER_STALL_MS] without answering, so a file it stalls on never holds its thread.
+ * its frames: 1 decodes every one, 3 every third ([frameStride]); with [run] over 1, runs of that many frames in a row,
+ * every third run. [onSound] hears each piece: its time, its samples and the decoder's format, which says their rate
+ * and channels; false stops there. Throws if the file cannot be decoded, also when the decoder goes [DECODER_STALL_MS]
+ * without answering, so a file it stalls on never holds its thread.
  */
 internal inline fun decodeAudio(
     context: Context,
     uri: Uri,
     stride: (MediaFormat) -> Int,
+    run: Int = 1,
     onSound: (timeUs: Long, samples: ShortBuffer, format: MediaFormat) -> Boolean,
 ) {
     val extractor = MediaExtractor()
@@ -88,6 +90,7 @@ internal inline fun decodeAudio(
         codec.start()
         val info = MediaCodec.BufferInfo()
         var inputDone = false
+        var read = 0
         var answeredAt = SystemClock.elapsedRealtime()
         while (true) {
             // Hands the decoder every frame it has room for, without waiting. Feeding one frame and
@@ -106,7 +109,7 @@ internal inline fun decodeAudio(
                     // Skipped frames are never decoded. The next one decodes without its neighbour,
                     // slightly off at its edges, which a picture this coarse never shows. Stepping,
                     // never seeking: a seek can land behind where it started and go round in circles.
-                    repeat(step) { extractor.advance() }
+                    repeat(if (++read % run == 0) 1 + (step - 1) * run else 1) { extractor.advance() }
                 }
             }
             // Waits only when there was nothing to hand over: the decoder is busy and answers shortly.

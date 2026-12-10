@@ -38,8 +38,11 @@ object Waveforms {
     /** Waveforms [preload] has seen to in this run, by key: on disk, the newest in memory too. */
     private val ready = Collections.synchronizedSet(HashSet<String>())
 
-    /** Gentle on the phone: one recording at a time, on a thread that gives way to everything else. */
-    private val quiet = Executors.newSingleThreadExecutor { task ->
+    /**
+     * Gentle on the phone: one recording at a time, on a thread that gives way to everything else. Also where
+     * [SoundTags] listens, so the two never read at once.
+     */
+    internal val quiet = Executors.newSingleThreadExecutor { task ->
         Thread(task, "waveforms").apply {
             priority = Thread.MIN_PRIORITY
             isDaemon = true

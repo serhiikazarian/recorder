@@ -47,6 +47,8 @@ data class Recording(
      * changing it needs the user's yes first ([Recordings.locked]).
      */
     val owned: Boolean = true,
+    /** What it sounds like, once heard ([SoundTags]). */
+    val heard: SoundTag? = null,
 )
 
 /**

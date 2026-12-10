@@ -1,0 +1,110 @@
+package io.github.serhiikazarian.recorder
+
+/*
+ * What a recording sounds like, as YAMNet hears it ([Yamnet]): its 521 kinds of sound (AudioSet's names) gathered into
+ * a few tags a list can show, and the overdub's second opinion on a part [sung] calls a voice. Each kind scores 0 to 1
+ * in every slice of about a second; a family scores its best kind, averaged over the slices. Pure, so tests run it.
+ * The bars are first guesses, to be tuned by ear on real takes.
+ */
+
+/** YAMNet listens at this rate (Hz)... */
+internal const val YAMNET_RATE = 16_000
+
+/** ...to slices of this many samples, 0.975 s. */
+internal const val YAMNET_SLICE = 15_600
+
+/** A slice shorter than this share of [YAMNET_SLICE] is too short to hear; a longer one is filled out with silence. */
+private const val SHORTEST_SLICE = 0.5
+
+/** A voice or an instrument is a recording's tag once it scores this many times over its [Family.bar]. */
+private const val OVER_BAR = 1f
+
+/** The overdub's part is clearly played, not sung, when an instrument scores this much... */
+private const val PLAYED = 0.2f
+
+/** ...and no voice this much. */
+private const val NO_VOICE = 0.1f
+
+/** A recording's tag, from what it sounds like most. */
+enum class SoundTag { SPEECH, SINGING, GUITAR, KEYS, DRUMS, STRINGS, WINDS, MUSIC, NOISE, SILENCE }
+
+/** Kinds of sound heard as one, each by its AudioSet name, and how much the family must score to count. */
+internal enum class Family(val bar: Float, vararg val kinds: String) {
+    SPEECH(0.5f, "Speech", "Child speech, kid speaking", "Conversation", "Narration, monologue", "Whispering"),
+    SINGING(
+        0.2f, "Singing", "Choir", "Child singing", "Humming", "Rapping", "Chant", "Yodeling", "A capella",
+        "Vocal music",
+    ),
+    GUITAR(
+        0.2f, "Guitar", "Electric guitar", "Bass guitar", "Acoustic guitar", "Steel guitar, slide guitar",
+        "Tapping (guitar technique)", "Strum", "Plucked string instrument", "Banjo", "Mandolin", "Ukulele", "Sitar",
+        "Zither",
+    ),
+    KEYS(
+        0.2f, "Keyboard (musical)", "Piano", "Electric piano", "Organ", "Electronic organ", "Hammond organ",
+        "Synthesizer", "Harpsichord",
+    ),
+    DRUMS(0.2f, "Percussion", "Drum kit", "Drum machine", "Drum", "Snare drum", "Bass drum", "Cymbal", "Hi-hat"),
+    STRINGS(0.2f, "Bowed string instrument", "String section", "Violin, fiddle", "Cello", "Double bass"),
+    WINDS(
+        0.2f, "Wind instrument, woodwind instrument", "Flute", "Saxophone", "Clarinet", "Brass instrument",
+        "French horn", "Trumpet", "Trombone", "Harmonica", "Accordion", "Bagpipes",
+    ),
+
+    /** Not a tag: only for the overdub, where a whistled tune is played, not sung. */
+    WHISTLING(0.2f, "Whistling"),
+    MUSIC(0.3f, "Music", "Musical instrument"),
+    NOISE(
+        0.1f, "Rustle", "Rub", "Scratch", "Wind noise (microphone)", "Static", "White noise", "Pink noise", "Hum",
+        "Thump, thud", "Tap", "Clicking",
+    ),
+    SILENCE(0.3f, "Silence"),
+}
+
+private val VOICES = listOf(Family.SPEECH, Family.SINGING)
+private val INSTRUMENTS = listOf(Family.GUITAR, Family.KEYS, Family.DRUMS, Family.STRINGS, Family.WINDS)
+
+/** What YAMNet heard in a recording: each [Family]'s score, averaged over its slices. */
+internal class Hearing(scores: List<FloatArray>, labels: List<String>) {
+    private val of: Map<Family, Float> = Family.entries.associateWith { family ->
+        val kinds = family.kinds.map(labels::indexOf).filter { it >= 0 }
+        if (scores.isEmpty() || kinds.isEmpty()) 0f else scores.map { s -> kinds.maxOf { s[it] } }.average().toFloat()
+    }
+
+    operator fun get(family: Family): Float = of.getValue(family)
+
+    /**
+     * The recording's tag: a voice first, then an instrument, each the family furthest over its bar; then music,
+     * noise or silence. Null when nothing is clear.
+     */
+    fun tag(): SoundTag? {
+        val plain = listOf(Family.MUSIC, Family.NOISE, Family.SILENCE)
+        val family = over(VOICES) ?: over(INSTRUMENTS) ?: plain.firstOrNull { this[it] >= it.bar }
+        return family?.let { SoundTag.valueOf(it.name) }
+    }
+
+    /** Clearly an instrument or a whistle and no voice: the overdub's word against [sung]'s, which mistakes them. */
+    fun played(): Boolean =
+        (INSTRUMENTS + Family.WHISTLING).maxOf { this[it] } >= PLAYED && VOICES.maxOf { this[it] } < NO_VOICE
+
+    private fun over(families: List<Family>): Family? =
+        families.maxBy { this[it] / it.bar }.takeIf { this[it] >= it.bar * OVER_BAR }
+}
+
+/** [sound], mono at [rate] a second, at [YAMNET_RATE]: each new sample the average of the ones it stands for. */
+internal fun atYamnetRate(sound: FloatArray, rate: Int): FloatArray {
+    if (rate == YAMNET_RATE) return sound
+    val step = rate.toDouble() / YAMNET_RATE
+    return FloatArray((sound.size / step).toInt()) { i ->
+        val from = (i * step).toInt()
+        val to = ((i + 1) * step).toInt().coerceIn(from + 1, sound.size)
+        var sum = 0f
+        for (j in from until to) sum += sound[j]
+        sum / (to - from)
+    }
+}
+
+/** [sound], at [YAMNET_RATE], cut into YAMNet's slices; a short end is filled out with silence or left off. */
+internal fun yamnetSlices(sound: FloatArray): List<FloatArray> = (sound.indices step YAMNET_SLICE)
+    .filter { sound.size - it >= YAMNET_SLICE * SHORTEST_SLICE }
+    .map { from -> FloatArray(YAMNET_SLICE) { sound.getOrElse(from + it) { 0f } } }

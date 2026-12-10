@@ -1,0 +1,89 @@
+package io.github.serhiikazarian.recorder
+
+import java.io.File
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
+import org.junit.Test
+
+/** What a recording sounds like, from YAMNet's scores (SoundTag.kt). */
+class SoundTagTest {
+    private val labels = Family.entries.flatMap { it.kinds.toList() } + "Inside, small room"
+
+    /** One slice's scores: [heard] kinds at their score, every other kind 0. */
+    private fun slice(vararg heard: Pair<String, Float>) =
+        FloatArray(labels.size).also { s -> heard.forEach { (kind, score) -> s[labels.indexOf(kind)] = score } }
+
+    private fun hearing(vararg slices: FloatArray) = Hearing(slices.toList(), labels)
+
+    @Test
+    fun everyKindIsOneOfYamnetsOwn() {
+        val path = System.getProperty("yamnet.labels")
+        assumeTrue("YAMNet's names are fetched by the build", path != null && File(path).exists())
+        val own = File(path!!).readLines().map { it.trim() }.toSet()
+        val missing = Family.entries.flatMap { it.kinds.toList() }.filter { it !in own }
+        assertTrue("Not among YAMNet's ${own.size} names: $missing", missing.isEmpty())
+    }
+
+    @Test
+    fun aVoiceComesBeforeTheInstrumentUnderIt() {
+        val song = slice("Music" to 0.9f, "Singing" to 0.4f, "Acoustic guitar" to 0.5f)
+        assertEquals(SoundTag.SINGING, hearing(song, song).tag())
+    }
+
+    @Test
+    fun theFamilyFurthestOverItsBarWins() {
+        // Speech's bar is 0.5, singing's 0.2: speech at 0.6 is 1.2 times over, singing at 0.3 is 1.5 times.
+        assertEquals(SoundTag.SINGING, hearing(slice("Speech" to 0.6f, "Singing" to 0.3f)).tag())
+        assertEquals(SoundTag.SPEECH, hearing(slice("Speech" to 0.9f, "Humming" to 0.2f)).tag())
+    }
+
+    @Test
+    fun aFamilyScoresItsBestKindAveragedOverTheSlices() {
+        val h = hearing(slice("Guitar" to 0.1f, "Strum" to 0.3f), slice("Guitar" to 0.1f))
+        assertEquals(0.2f, h[Family.GUITAR], 1e-6f)
+        assertEquals(SoundTag.GUITAR, h.tag())
+    }
+
+    @Test
+    fun withNoVoiceOrInstrumentItFallsToMusicNoiseThenSilence() {
+        assertEquals(SoundTag.MUSIC, hearing(slice("Music" to 0.5f, "Piano" to 0.1f)).tag())
+        assertEquals(SoundTag.NOISE, hearing(slice("Rustle" to 0.3f, "Silence" to 0.5f)).tag())
+        assertEquals(SoundTag.SILENCE, hearing(slice("Silence" to 0.8f)).tag())
+    }
+
+    @Test
+    fun nothingClearHasNoTag() {
+        assertNull(hearing(slice("Inside, small room" to 0.9f, "Speech" to 0.2f)).tag())
+        assertNull(hearing().tag())
+    }
+
+    @Test
+    fun aWhistleOrAViolinIsPlayedButNotWithAVoiceInIt() {
+        assertTrue(hearing(slice("Whistling" to 0.5f)).played())
+        assertTrue(hearing(slice("Violin, fiddle" to 0.4f, "Music" to 0.9f)).played())
+        assertFalse(hearing(slice("Violin, fiddle" to 0.4f, "Singing" to 0.2f)).played())
+        assertFalse(hearing(slice("Music" to 0.9f)).played())
+    }
+
+    @Test
+    fun soundIsBroughtToYamnetsRateByAveraging() {
+        val at48 = FloatArray(48_000) { if (it % 3 == 0) 0.3f else 0f }
+        val at16 = atYamnetRate(at48, 48_000)
+        assertEquals(16_000, at16.size)
+        assertTrue(at16.all { kotlin.math.abs(it - 0.1f) < 1e-6f })
+        assertEquals(22_050 * 16_000 / 44_100, atYamnetRate(FloatArray(22_050), 44_100).size)
+    }
+
+    @Test
+    fun soundIsCutIntoWholeSlicesAndAShortEndIsFilledOrLeftOff() {
+        assertEquals(2, yamnetSlices(FloatArray(YAMNET_SLICE + YAMNET_SLICE / 2)).size)
+        assertEquals(1, yamnetSlices(FloatArray(YAMNET_SLICE + YAMNET_SLICE / 3)).size)
+        val short = yamnetSlices(FloatArray(YAMNET_SLICE * 3 / 4) { 1f }).single()
+        assertEquals(YAMNET_SLICE, short.size)
+        assertEquals(0f, short.last())
+        assertTrue(yamnetSlices(FloatArray(100)).isEmpty())
+    }
+}
