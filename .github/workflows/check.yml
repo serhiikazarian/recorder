@@ -246,7 +246,8 @@ jobs:
           if [ -z "$name" ]; then
             echo "::error::Could not read versionName from app/build.gradle.kts"; exit 1
           fi
-          if gh release view "v$name" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+          # Published only: a draft (one GitHub left half-made by an error) has no tag yet.
+          if gh api "repos/$GITHUB_REPOSITORY/releases/tags/v$name" >/dev/null 2>&1; then
             echo "Recorder $name is already released: nothing to publish."; exit 0
           fi
           if [ ! -f "release-notes/$name.md" ]; then
@@ -357,9 +358,11 @@ jobs:
       # A newer commit of the same version may have published it first.
       - name: Publish the release
         run: |
-          if gh release view "v$VERSION" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+          if gh api "repos/$GITHUB_REPOSITORY/releases/tags/v$VERSION" >/dev/null 2>&1; then
             echo "Recorder $VERSION is already released: nothing to publish."; exit 0
           fi
+          # A draft an earlier try left half-made (GitHub error) goes first.
+          gh release delete "v$VERSION" --yes --repo "$GITHUB_REPOSITORY" 2>/dev/null || true
           gh release create "v$VERSION" "Recorder-$VERSION.apk" "Recorder-$VERSION-play.aab" \
             --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" \
