@@ -527,14 +527,14 @@ private fun Modifier.fadeEnd(more: Boolean) = if (!more) {
     }
 }
 
-/** A category's name on its chip: a whole word (Serj: "full words ... з маленьких літер"), an overdub's Овердаб. */
+/** A category's name on its chip: a whole word (Serj: "full words ... з маленьких літер"), an overdub's овердаб. */
 private val SoundTag.word: Int
     get() = when (this) {
         SoundTag.VOICE -> R.string.category_voice
         SoundTag.MUSIC -> R.string.category_music
         SoundTag.NOISE -> R.string.category_noise
         SoundTag.SILENCE -> R.string.category_silence
-        SoundTag.OVERDUB -> R.string.action_overdub
+        SoundTag.OVERDUB -> R.string.category_overdub
     }
 
 /** One category: its [word], pink (an overdub's cyan), and how many recordings are in it, lit while [chosen]. */

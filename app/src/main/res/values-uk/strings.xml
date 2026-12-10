@@ -39,6 +39,7 @@
     <string name="category_music">музика</string>
     <string name="category_noise">шум</string>
     <string name="category_silence">тиша</string>
+    <string name="category_overdub">овердаб</string>
     <string name="action_categories">Категорії</string>
     <string name="action_close_categories">Закрити категорії</string>
     <string name="categories_empty">Ще нічого не почуто</string>

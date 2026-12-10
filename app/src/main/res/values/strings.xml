@@ -39,6 +39,7 @@
     <string name="category_music">music</string>
     <string name="category_noise">noise</string>
     <string name="category_silence">silence</string>
+    <string name="category_overdub">overdub</string>
     <string name="action_categories">Categories</string>
     <string name="action_close_categories">Close categories</string>
     <string name="categories_empty">Nothing heard yet</string>
