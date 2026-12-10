@@ -9,8 +9,9 @@ import kotlin.math.sqrt
  * The speaker's sound still in an instrument part once [Bleed] took out its first millisecond: the room's echo of the
  * song, which a soft guitar half a metre away cannot cover, raised with the part as if it were the part (Serj, 4.84:
  * "barely heard new part"). Worked out pitch by pitch from the last [TAIL] windows of what the speaker played, and
- * taken out. Nothing is turned down: the part played over the song is unlike it moment to moment, so it stays whole,
- * even where it plays the song's notes. A sung part keeps 4.84's sound. Pure, so tests run it.
+ * taken out. Nothing is turned down: the part played over the song is unlike it moment to moment, so it stays whole.
+ * Where the part plays the song's own note, only [UNISON_TAKEN] of the echo there goes, so the part is surely kept
+ * (Serj's pick, 4.86). A sung part keeps 4.84's sound. Pure, so tests run it.
  */
 
 /** Sound is looked at in windows of this many frames, 21 ms at 48 kHz... */
@@ -30,6 +31,13 @@ private const val ECHO_RIDGE = 1e-2
 
 /** ...and where it has nothing at all. */
 private const val TINY = 1e-9
+
+/** A note: a pitch with this many times the mean power of the pitches around it ([AROUND] each side, 375 Hz)... */
+private const val NOTE = 3f
+private const val AROUND = 8
+
+/** ...and where the part and the song both have one, only this share of the echo is taken out there. */
+private const val UNISON_TAKEN = 0.5f
 
 /** Frames of the voice a chunk is read with on either side: its first and last windows reach past it. */
 internal const val ECHO_MARGIN = HOP
@@ -62,6 +70,7 @@ internal class Echo(private val paths: List<FloatArray>) {
         val out = FloatArray(voice.size)
         val re = FloatArray(WINDOW)
         val im = FloatArray(WINDOW)
+        val echo = FloatArray(2 * BINS)
         for (j in 0 until count) {
             spectrum(voice, j * HOP, re, im)
             for (k in 0 until BINS) {
@@ -73,8 +82,14 @@ internal class Echo(private val paths: List<FloatArray>) {
                     er += path[h] * x[2 * k] - path[h + 1] * x[2 * k + 1]
                     ei += path[h] * x[2 * k + 1] + path[h + 1] * x[2 * k]
                 }
-                re[k] -= er
-                im[k] -= ei
+                echo[2 * k] = er
+                echo[2 * k + 1] = ei
+            }
+            val unison = unison(re, im, echo)
+            for (k in 0 until BINS) {
+                val taken = if (unison[k]) UNISON_TAKEN else 1f
+                re[k] -= taken * echo[2 * k]
+                im[k] -= taken * echo[2 * k + 1]
             }
             for (k in BINS until WINDOW) {
                 re[k] = re[WINDOW - k]
@@ -86,6 +101,21 @@ internal class Echo(private val paths: List<FloatArray>) {
         return out
     }
 }
+
+/** The pitches where the part (the window [re], [im], less its [echo]) and the song's [echo] both have a note. */
+private fun unison(re: FloatArray, im: FloatArray, echo: FloatArray): BooleanArray {
+    val part = notes(FloatArray(BINS) { k -> squared(re[k] - echo[2 * k], im[k] - echo[2 * k + 1]) })
+    val song = notes(FloatArray(BINS) { k -> squared(echo[2 * k], echo[2 * k + 1]) })
+    return BooleanArray(BINS) { part[it] && song[it] }
+}
+
+/** Where [power], one per pitch, has a note ([NOTE]); none in silence. */
+private fun notes(power: FloatArray): BooleanArray = BooleanArray(BINS) { k ->
+    val around = maxOf(0, k - AROUND)..minOf(BINS - 1, k + AROUND)
+    power[k] * (around.last - around.first + 1) > NOTE * around.sumOf { power[it].toDouble() }
+}
+
+private fun squared(re: Float, im: Float) = re * re + im * im
 
 /**
  * The echo's path into each channel, from [stretches]: by least squares, pitch by pitch, over the windows wholly in
