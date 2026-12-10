@@ -404,7 +404,7 @@ private fun FadingHeader(hidden: Boolean, space: Dp, actions: RecorderActions, f
 /**
  * What the list shows, from the ⋮ menu: only the bookmarked recordings while [bookmarks] is on, only those with
  * [search]'s words in their name while it is open (not null), and only those that sound like [category] while
- * [categories] is open and one is chosen.
+ * [categories] is open and one is chosen. What each sounds like shows on its card only while [categories] is open.
  */
 @Stable
 private class ListFilter(bookmarks: Boolean, search: String?, categories: Boolean, category: SoundTag?) {
@@ -425,12 +425,13 @@ private class ListFilter(bookmarks: Boolean, search: String?, categories: Boolea
         }
 
     /** Everything [shown] goes by. */
-    val choices get() = listOf(bookmarks, search, category)
+    val choices get() = listOf(bookmarks, search, categories, category)
 
     fun shown(list: List<Recording>): List<Recording> {
         val words = search.orEmpty().trim()
-        if (!bookmarks && words.isEmpty() && category == null) return list
-        return list.filter {
+        val tagged = if (categories) list else list.map { it.copy(heard = null) }
+        if (!bookmarks && words.isEmpty() && category == null) return tagged
+        return tagged.filter {
             (it.bookmarked || !bookmarks) &&
                 it.name.contains(words, ignoreCase = true) &&
                 (category == null || it.heard == category)
