@@ -35,6 +35,10 @@
     <string name="heard_music" translatable="false">mus</string>
     <string name="heard_noise" translatable="false">nse</string>
     <string name="heard_silence" translatable="false">slc</string>
+    <string name="category_voice">voice</string>
+    <string name="category_music">music</string>
+    <string name="category_noise">noise</string>
+    <string name="category_silence">silence</string>
     <string name="action_categories">Categories</string>
     <string name="action_close_categories">Close categories</string>
     <string name="categories_empty">Nothing heard yet</string>

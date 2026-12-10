@@ -502,10 +502,20 @@ private fun CategoryRow(filter: ListFilter, all: List<Recording>, modifier: Modi
     }
 }
 
+/** A category's name on its chip: a whole word (Serj: "full words ... з маленьких літер"); an overdub's stays odb. */
+private val SoundTag.word: Int
+    get() = when (this) {
+        SoundTag.VOICE -> R.string.category_voice
+        SoundTag.MUSIC -> R.string.category_music
+        SoundTag.NOISE -> R.string.category_noise
+        SoundTag.SILENCE -> R.string.category_silence
+        SoundTag.OVERDUB -> R.string.overdub_mark
+    }
+
 /** A recording's category: an overdub's own, or what it sounds like. */
 private val Recording.category get() = if (overdub) SoundTag.OVERDUB else heard
 
-/** One category: its three letters, pink (an overdub's cyan), and how many recordings are in it, lit while [chosen]. */
+/** One category: its [word], pink (an overdub's cyan), and how many recordings are in it, lit while [chosen]. */
 @Composable
 private fun CategoryChip(tag: SoundTag, count: Int, chosen: Boolean, onClick: () -> Unit) {
     val color = if (tag == SoundTag.OVERDUB) MaterialTheme.colorScheme.tertiary else HeardPink
@@ -518,7 +528,7 @@ private fun CategoryChip(tag: SoundTag, count: Int, chosen: Boolean, onClick: ()
             .padding(ChipPadding),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(stringResource(tag.mark), color = color, style = BodyType.copy(fontWeight = FontWeight.Medium))
+        Text(stringResource(tag.word), color = color, style = BodyType.copy(fontWeight = FontWeight.Medium))
         Text(
             text = count.toString(),
             color = MaterialTheme.colorScheme.onSurfaceVariant,

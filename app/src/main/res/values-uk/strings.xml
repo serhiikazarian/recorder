@@ -35,6 +35,10 @@
     <string name="heard_music" translatable="false">mus</string>
     <string name="heard_noise" translatable="false">nse</string>
     <string name="heard_silence" translatable="false">slc</string>
+    <string name="category_voice">голос</string>
+    <string name="category_music">музика</string>
+    <string name="category_noise">шум</string>
+    <string name="category_silence">тиша</string>
     <string name="action_categories">Категорії</string>
     <string name="action_close_categories">Закрити категорії</string>
     <string name="categories_empty">Ще нічого не почуто</string>
