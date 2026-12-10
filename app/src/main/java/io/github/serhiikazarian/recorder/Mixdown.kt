@@ -45,6 +45,9 @@ private const val LAG_STRETCHES = 4
 /** ...and in each run of it between pauses, near the whole take's, so a run heard off is put right. */
 private const val RUN_STRETCHES = 2
 
+/** Of the chunks sampled, at most how many an instrument's room echo is worked out from ([Echo]): some 5 s. */
+private const val ECHO_CHUNKS = 64
+
 /** How many stretches of the part, spread over it, are listened to for a voice ([Yamnet.sungOrPlayed], [sung])... */
 private const val LISTEN_STRETCHES = 3
 
@@ -185,7 +188,10 @@ internal object Mixdown {
                 heard ?: sung(stretches, layout.sampleRate)
             }
         android.util.Log.i(TAG, "The part sounds sung: $voice")
-        return part.at(balance(sampled, part, sung = voice))
+        // An instrument over the speaker loses the room's echo too; a sung part stays as it was (Serj: "vocal ratio
+        // is okay now in overdub").
+        val cleaned = if (voice || bleeds.isEmpty()) part else part.withEcho(sampled.spread(ECHO_CHUNKS))
+        return cleaned.at(balance(sampled, cleaned, sung = voice))
     }
 
     /**
@@ -335,7 +341,7 @@ internal object Mixdown {
 
     /**
      * Reads the voice a chunk at a time from the [first] on, before the [last], every [every]th one only, handing each,
-     * its own to keep, to [onChunk].
+     * its own to keep, to [onChunk]: with [ECHO_MARGIN] more each end ([Chunk.around]).
      */
     private inline fun chunks(
         voice: FileChannel,
@@ -349,18 +355,28 @@ internal object Mixdown {
         var chunk = first
         while (frame < layout.frames && chunk < last) {
             val frames = minOf(MIX_FRAMES.toLong(), layout.frames - frame).toInt()
-            if (chunk++ % every == 0) {
-                val bytes = ByteBuffer.allocate(frames * layout.frameBytes).order(ByteOrder.LITTLE_ENDIAN)
-                while (bytes.hasRemaining()) {
-                    check(voice.read(bytes, layout.dataStart + frame * layout.frameBytes + bytes.position()) > 0) {
-                        "The voice ended early"
-                    }
-                }
-                bytes.flip()
-                onChunk(Chunk(frame, frames, bytes.asShortBuffer()))
-            }
+            if (chunk++ % every == 0) onChunk(readChunk(voice, layout, frame, frames))
             frame += frames
         }
+    }
+
+    /** The voice's [frames] from [frame] on, and around them [ECHO_MARGIN] more each end, silence past its ends. */
+    private fun readChunk(voice: FileChannel, layout: WavLayout, frame: Long, frames: Int): Chunk {
+        val start = frame - ECHO_MARGIN
+        val bytes = ByteBuffer.allocate((frames + 2 * ECHO_MARGIN) * layout.frameBytes).order(ByteOrder.LITTLE_ENDIAN)
+        bytes.limit(((minOf(frame + frames + ECHO_MARGIN, layout.frames) - start) * layout.frameBytes).toInt())
+        bytes.position(((maxOf(start, 0) - start) * layout.frameBytes).toInt())
+        while (bytes.hasRemaining()) {
+            check(voice.read(bytes, layout.dataStart + start * layout.frameBytes + bytes.position()) > 0) {
+                "The voice ended early"
+            }
+        }
+        bytes.clear()
+        val around = bytes.asShortBuffer()
+        val own = around.duplicate()
+        own.position(ECHO_MARGIN * layout.channels)
+        own.limit((ECHO_MARGIN + frames) * layout.channels)
+        return Chunk(frame, frames, own.slice(), around)
     }
 
     /** Decodes [uri] into the WAV [to], whole or until [more] says no at a piece's time (µs). Throws if it cannot. */

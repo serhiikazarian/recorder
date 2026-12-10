@@ -17,9 +17,9 @@ import kotlin.math.tanh
  * An overdub's mix, kept apart from Android so tests can run it. The voice is recorded alone, on the clean path, and
  * the backing is mixed in afterwards from its file, under the very moment of the voice it was heard with ([Anchor]).
  * The backing stays as it was, sample for sample, only louder or quieter; what was played (a voice, a second guitar),
- * the speaker's copy taken out of it (Bleed.kt), is brought to a normal take's loudness, the backing under it at
- * Serj's balance, and only true overs are rounded off. Both gains are worked out from a share of the take
- * ([balance]); [Mixdown] does the files.
+ * the speaker's copy taken out of it (Bleed.kt; an instrument's room echo too, Echo.kt), is brought to a normal
+ * take's loudness, the backing under it at Serj's balance, and only true overs are rounded off. Both gains are worked
+ * out from a share of the take ([balance]); [Mixdown] does the files.
  */
 
 /**
@@ -45,9 +45,9 @@ private const val BAND_FLOOR = 1e-3
 
 /**
  * A part not sung (an instrument) stands this much further over the backing, in dB, the backing coming down so
- * nothing clips (Serj, 4.79: "Instrument+5")...
+ * nothing clips (Serj, 4.79: "Instrument+5"; 4.85: "drastically shift the ratio in favor of the new part")...
  */
-internal const val PLAYED_OVER_DB = 5f
+internal const val PLAYED_OVER_DB = 15f
 
 /**
  * ...and a sung one ([Hearing.sungOrPlayed], else [sung]) comes down this much, nothing else touched (4.71: 3 dB,
@@ -282,13 +282,16 @@ internal class Backing(
     }
 }
 
-/** A chunk of the voice read ahead: [frames] frames of interleaved [samples], the voice's from frame [first] on. */
-internal class Chunk(val first: Long, val frames: Int, val samples: ShortBuffer)
+/**
+ * A chunk of the voice read ahead: [frames] frames of interleaved [samples], the voice's from frame [first] on; and
+ * [around], the same with [ECHO_MARGIN] more each end, silence past the voice's own ends ([Echo]).
+ */
+internal class Chunk(val first: Long, val frames: Int, val samples: ShortBuffer, val around: ShortBuffer = samples)
 
 /**
- * Mixes the voice, [voiceChannels] 16-bit samples a frame, each channel without its speaker's copy ([bleeds]), with
- * the [backing] where [clock] puts it, at [gains] (voice, backing); [channels] out, the larger of the two, a mono part
- * heard on both.
+ * Mixes the voice, [voiceChannels] 16-bit samples a frame, each channel without its speaker's copy ([bleeds]) and, for
+ * an instrument, its room's [echo], with the [backing] where [clock] puts it, at [gains] (voice, backing); [channels]
+ * out, the larger of the two, a mono part heard on both.
  */
 internal class Mixer(
     private val voiceChannels: Int,
@@ -296,6 +299,7 @@ internal class Mixer(
     private val clock: BackingClock,
     private val gains: Pair<Float, Float>,
     private val bleeds: List<Bleed> = emptyList(),
+    private val echo: Echo? = null,
 ) {
     val channels = maxOf(voiceChannels, backing?.channels ?: 1)
 
@@ -306,7 +310,14 @@ internal class Mixer(
     val backingAlone get() = backing?.let { Mixer(voiceChannels, it, clock, 0f to 1f) }
 
     /** This mix at [gains] (voice, backing) instead. */
-    fun at(gains: Pair<Float, Float>) = Mixer(voiceChannels, backing, clock, gains, bleeds)
+    fun at(gains: Pair<Float, Float>) = Mixer(voiceChannels, backing, clock, gains, bleeds, echo)
+
+    /** This mix with the room's echo ([Echo]) worked out from [chunks] (read with [Chunk.around]) and taken out too. */
+    fun withEcho(chunks: List<Chunk>): Mixer {
+        val backing = backing ?: return this
+        val echo = fitEcho(chunks.onCores { EchoStretch(voices(it, ECHO_MARGIN), backing.song(it)) })
+        return Mixer(voiceChannels, backing, clock, gains, bleeds, echo)
+    }
 
     /** The backing the speaker's copies reach under a chunk, against its first frame: from here... */
     private val copyFrom = bleeds.minOfOrNull { it.start } ?: 0
@@ -317,11 +328,11 @@ internal class Mixer(
     /** Mixes [chunk] into [out], interleaved. Keeps nothing, so chunks mix on several cores at once ([onCores]). */
     fun mix(chunk: Chunk, out: FloatArray) {
         val (voiceGain, backingGain) = gains
-        val reference = reference(chunk)
+        val voices = voices(chunk)
         val voice = FloatArray(voiceChannels)
         for (f in 0 until chunk.frames) {
             val gain = voiceGain * clock.kept(chunk.first + f)
-            for (v in 0 until voiceChannels) voice[v] = voiceAt(chunk, reference, f, v) * gain
+            for (v in 0 until voiceChannels) voice[v] = voices[v][f] * gain
             val at = clock.at(chunk.first + f)
             for (c in 0 until channels) {
                 val played = backing?.sample(at, c) ?: 0f
@@ -330,17 +341,33 @@ internal class Mixer(
         }
     }
 
-    /** What the backing played under [chunk], from [copyFrom] on, for its speaker's copy; null without one. */
-    private fun reference(chunk: Chunk) = if (bleeds.isEmpty()) {
-        null
-    } else {
-        backing?.reference(clock, chunk.first + copyFrom, chunk.frames + copyPast - copyFrom)
+    /** Each channel of the voice under [chunk], -1..1, its speaker's copy taken out, and its [echo] with one. */
+    private fun voices(chunk: Chunk): List<FloatArray> {
+        val backing = backing
+        if (echo == null || backing == null) return voices(chunk, 0)
+        val cleaned = echo.clean(EchoStretch(voices(chunk, ECHO_MARGIN), backing.song(chunk)))
+        return cleaned.map { it.copyOfRange(ECHO_MARGIN, ECHO_MARGIN + chunk.frames) }
     }
 
-    /** The voice's channel [v] at frame [f] of [chunk], -1..1, its speaker's copy taken out. */
-    private fun voiceAt(chunk: Chunk, reference: FloatArray?, f: Int, v: Int): Float =
-        chunk.samples.get(f * voiceChannels + v) / 32768f -
-            (reference?.let { bleeds[v].at(it, f, copyFrom) } ?: 0f)
+    /** Each channel of the voice under [chunk] and [lead] frames more each end ([Chunk.around]), its copy taken out. */
+    private fun voices(chunk: Chunk, lead: Int): List<FloatArray> {
+        val frames = chunk.frames + 2 * lead
+        val samples = if (lead == 0) chunk.samples else chunk.around
+        val reference = if (bleeds.isEmpty()) {
+            null
+        } else {
+            backing?.reference(clock, chunk.first - lead + copyFrom, frames + copyPast - copyFrom)
+        }
+        return List(voiceChannels) { v ->
+            FloatArray(frames) { f ->
+                samples.get(f * voiceChannels + v) / 32768f - (reference?.let { bleeds[v].at(it, f, copyFrom) } ?: 0f)
+            }
+        }
+    }
+
+    /** What the speaker played under [chunk] with [ECHO_MARGIN] more each end, from [ECHO_REACH] before ([Echo]). */
+    private fun Backing.song(chunk: Chunk) =
+        reference(clock, chunk.first - ECHO_MARGIN - ECHO_REACH, chunk.frames + 2 * ECHO_MARGIN + ECHO_REACH)
 }
 
 /**

@@ -164,7 +164,7 @@ private fun flattening(stretches: List<Stretch>): (FloatArray) -> FloatArray {
 }
 
 /** Solves [size] equations, [a] times x = [b], symmetric and positive as least squares give, by elimination. */
-private fun solve(size: Int, a: (Int, Int) -> Double, b: DoubleArray): FloatArray {
+internal fun solve(size: Int, a: (Int, Int) -> Double, b: DoubleArray): FloatArray {
     val m = Array(size) { i -> DoubleArray(size + 1) { j -> if (j < size) a(i, j) else b[i] } }
     for (p in 0 until size) {
         for (i in p + 1 until size) {
