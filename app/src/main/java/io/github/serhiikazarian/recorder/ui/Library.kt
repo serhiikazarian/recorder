@@ -51,11 +51,14 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
@@ -94,6 +97,9 @@ import kotlinx.coroutines.delay
 
 /** Space between the category chips. */
 private val ChipGap = 8.dp
+
+/** How wide the soft edge is where the category chips scroll out before the × (Serj: "a little softer"). */
+private val ChipFade = 32.dp
 
 /**
  * How far the title's ⋮ and the categories' × stand from the edge: the card's 16 dp inset + its row's 4 dp,
@@ -484,8 +490,9 @@ private fun CategoryRow(filter: ListFilter, all: List<Recording>, modifier: Modi
     // A chosen category whose last recording is gone (deleted) is let go, so the whole list is back.
     LaunchedEffect(counts) { if (all.isNotEmpty() && filter.category !in counts) filter.category = null }
     Row(modifier.padding(start = CardInset).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        val scroll = rememberScrollState()
         Row(
-            Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+            Modifier.weight(1f).fadeEnd(scroll.canScrollForward).horizontalScroll(scroll),
             horizontalArrangement = Arrangement.spacedBy(ChipGap),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -508,14 +515,26 @@ private fun CategoryRow(filter: ListFilter, all: List<Recording>, modifier: Modi
     }
 }
 
-/** A category's name on its chip: a whole word (Serj: "full words ... з маленьких літер"); an overdub's stays odb. */
+/** Chips cut off at the end dissolve over [ChipFade] instead of a hard edge, while there are more to scroll to. */
+private fun Modifier.fadeEnd(more: Boolean) = if (!more) {
+    this
+} else {
+    graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen).drawWithContent {
+        drawContent()
+        val start = size.width - ChipFade.toPx()
+        val fade = Brush.horizontalGradient(listOf(Color.Black, Color.Transparent), start, size.width)
+        drawRect(fade, blendMode = BlendMode.DstIn)
+    }
+}
+
+/** A category's name on its chip: a whole word (Serj: "full words ... з маленьких літер"), an overdub's Овердаб. */
 private val SoundTag.word: Int
     get() = when (this) {
         SoundTag.VOICE -> R.string.category_voice
         SoundTag.MUSIC -> R.string.category_music
         SoundTag.NOISE -> R.string.category_noise
         SoundTag.SILENCE -> R.string.category_silence
-        SoundTag.OVERDUB -> R.string.overdub_mark
+        SoundTag.OVERDUB -> R.string.action_overdub
     }
 
 /** One category: its [word], pink (an overdub's cyan), and how many recordings are in it, lit while [chosen]. */
