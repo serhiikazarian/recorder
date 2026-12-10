@@ -30,6 +30,10 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Hands the downloaded update to Android's installer. Android asks the user once. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Play services' LiteRT asks for it for its own downloads, which the app leaves out: no service here syncs. -->
+    <uses-permission
+        android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC"
+        tools:node="remove" />
 
     <uses-feature
         android:name="android.hardware.microphone"

@@ -1,0 +1,1 @@
+- The data-sync permission that Play services still brought into 4.83 is left out too (Serj: "Did we break online only for update check").
