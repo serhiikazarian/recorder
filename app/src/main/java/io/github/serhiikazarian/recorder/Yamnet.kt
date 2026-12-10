@@ -11,11 +11,10 @@ import java.io.Closeable
 import java.util.concurrent.TimeUnit
 
 /**
- * YAMNet, Google's sound recogniser (Apache-2.0), on the phone: how much each kind of sound in [labels] is heard in a
- * slice of sound ([YAMNET_SLICE] samples at [YAMNET_RATE], -1 to 1). The model and its names come with the app, fetched
- * when it is built and cut from its 521 kinds to the ones [Family] lists (app/build.gradle.kts); the engine that runs
- * it is Google Play services' own (LiteRT), which tells Google how it is used, never what it hears (PRIVACY.md).
- * Close it when done: it holds the model.
+ * YAMNet, Google's sound recogniser (Apache-2.0), on the phone: how much each of its 521 kinds of sound ([labels]) is
+ * heard in a slice of sound ([YAMNET_SLICE] samples at [YAMNET_RATE], -1 to 1). The model and its names come with the
+ * app, fetched when it is built (app/build.gradle.kts); the engine that runs it is Google Play services' own (LiteRT),
+ * which tells Google how it is used, never what it hears (PRIVACY.md). Close it when done: it holds the model.
  */
 internal class Yamnet private constructor(
     private val environment: Environment,

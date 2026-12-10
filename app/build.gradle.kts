@@ -1,6 +1,4 @@
 import java.net.URI
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
 import java.security.MessageDigest
 import java.util.Base64
 import java.util.Properties
@@ -68,8 +66,8 @@ android {
         applicationId = "io.github.serhiikazarian.recorder"
         minSdk = 31
         targetSdk = 36
-        versionCode = 289
-        versionName = "4.83"
+        versionCode = 290
+        versionName = "4.84"
 
         // The app speaks English and Ukrainian; leave out the libraries' other translations.
         resourceConfigurations += listOf("en", "uk")
@@ -175,14 +173,12 @@ ktlint {
 }
 
 // YAMNet, Google's sound recogniser (Apache-2.0, AudioSet's 521 kinds of sound), for SoundTags and the overdub's voice
-// check: fetched when the app is built rather than kept in git, checked against its known hash, its names of sounds
-// taken from inside it (a .tflite carries them as a zip at its end), and cut to the kinds SoundTag.kt's Family lists.
+// check: fetched when the app is built rather than kept in git, checked against its known hash, and its names of
+// sounds taken from inside it (a .tflite carries them as a zip at its end).
 abstract class FetchYamnet : DefaultTask() {
     @get:Input abstract val url: Property<String>
 
     @get:Input abstract val sha256: Property<String>
-
-    @get:InputFile abstract val families: RegularFileProperty
 
     @get:OutputDirectory abstract val outputDir: DirectoryProperty
 
@@ -192,55 +188,14 @@ abstract class FetchYamnet : DefaultTask() {
         val digest = MessageDigest.getInstance("SHA-256").digest(bytes)
         val hash = digest.joinToString("") { "%02x".format(it) }
         check(hash == sha256.get()) { "YAMNet's model is not the one expected: sha256 $hash" }
-        val names = ZipFile(File(temporaryDir, "yamnet.tflite").apply { writeBytes(bytes) }).use { zip ->
+        val dir = outputDir.get().asFile.apply { mkdirs() }
+        val model = File(dir, "yamnet.tflite").apply { writeBytes(bytes) }
+        val labels = ZipFile(model).use { zip ->
             val entry = zip.entries().asSequence().firstOrNull { it.name.endsWith(".txt") }
                 ?: throw GradleException("YAMNet's model carries no names of sounds")
-            zip.getInputStream(entry).bufferedReader().readLines().filter { it.isNotBlank() }
+            zip.getInputStream(entry).bufferedReader().readText()
         }
-        val family = families.get().asFile.readText().substringAfter("enum class Family").substringBefore("\n}")
-        val kinds = Regex("\"([^\"]+)\"").findAll(family).map { it.groupValues[1] }.toSet()
-        check(kinds.all { it in names }) { "Not among YAMNet's names of sounds: ${kinds - names.toSet()}" }
-        val keep = names.indices.filter { names[it] in kinds }
-        val dir = outputDir.get().asFile.apply { mkdirs() }
-        File(dir, "yamnet.tflite").writeBytes(keepSounds(bytes, names.size, keep))
-        File(dir, "yamnet_labels.txt").writeText(keep.joinToString("\n", postfix = "\n") { names[it] })
-    }
-
-    /**
-     * [model] (a .tflite) cut to the sounds at [keep], indexes into its [sounds] in their order: their rows of the last
-     * layer move to the front, the rest are zeroed (they pack to nearly nothing in the APK), and every size of [sounds]
-     * becomes keep.size. The kept sounds score exactly as before: the layer has one scale for all its rows.
-     */
-    private fun keepSounds(model: ByteArray, sounds: Int, keep: List<Int>): ByteArray {
-        val b = ByteBuffer.wrap(model).order(ByteOrder.LITTLE_ENDIAN)
-
-        fun ref(at: Int) = at + b.getInt(at)
-
-        fun field(table: Int, i: Int): Int? {
-            val vtable = table - b.getInt(table)
-            val at = 4 + 2 * i
-            val off = if (at < b.getShort(vtable)) b.getShort(vtable + at).toInt() else 0
-            return if (off == 0) null else table + off
-        }
-
-        fun items(vector: Int) = (0 until b.getInt(vector)).map { vector + 4 + 4 * it }
-
-        // The .tflite (a flatbuffer): Model field 2 subgraphs, 4 buffers; Tensor 0 shape, 2 buffer; Buffer 0 data
-        val root = ref(0)
-        val buffers = items(ref(field(root, 4)!!)).map(::ref)
-        val tensors = items(ref(field(ref(items(ref(field(root, 2)!!)).first()), 0)!!)).map(::ref)
-        for (tensor in tensors) {
-            val dims = items(ref(field(tensor, 0) ?: continue)).filter { b.getInt(it) == sounds }
-            dims.forEach { b.putInt(it, keep.size) }
-            if (dims.isEmpty()) continue
-            val data = field(buffers[field(tensor, 2)?.let(b::getInt) ?: 0], 0)?.let(::ref) ?: continue
-            val row = b.getInt(data) / sounds
-            val rows = ByteArray(row * sounds)
-            keep.forEachIndexed { i, s -> System.arraycopy(model, data + 4 + row * s, rows, row * i, row) }
-            b.putInt(data, row * keep.size)
-            System.arraycopy(rows, 0, model, data + 4, rows.size)
-        }
-        return model
+        File(dir, "yamnet_labels.txt").writeText(labels)
     }
 }
 
@@ -250,12 +205,18 @@ val fetchYamnet = tasks.register<FetchYamnet>("fetchYamnet") {
             "fcd63e19bd0a7a0d3d8c9c070af1898f7dd29675/yamnet.tflite",
     )
     sha256.set("4d8b4a53282dc83ef04e3e7dbc4fbc98082e34e44ed798e16c3a0cdd4c584faf")
-    families.set(layout.projectDirectory.file("src/main/java/io/github/serhiikazarian/recorder/SoundTag.kt"))
     outputDir.set(layout.buildDirectory.dir("generated/yamnet"))
 }
 
 androidComponents {
     onVariants { it.sources.assets?.addGeneratedSourceDirectory(fetchYamnet, FetchYamnet::outputDir) }
+}
+
+// The unit tests check SoundTag's names of sounds against YAMNet's own.
+tasks.withType<Test>().configureEach {
+    val labels = fetchYamnet.flatMap { it.outputDir.file("yamnet_labels.txt") }
+    inputs.file(labels)
+    jvmArgumentProviders += CommandLineArgumentProvider { listOf("-Dyamnet.labels=${labels.get().asFile}") }
 }
 
 dependencies {
