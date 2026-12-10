@@ -213,8 +213,12 @@ class MainViewModel(private val app: Application, private val kept: SavedStateHa
     private fun List<Recording>.withWishes() =
         map { r -> bookmarkWrites.wish(r.id)?.let { r.copy(bookmarked = it) } ?: r }
 
+    /** Each recording's tag: an overdub's own, or what it was heard as. */
     private fun List<Recording>.withHeard() = SoundTags.heard.value.let { heard ->
-        map { r -> heard[waveformKey(r.id, r.durationMs)]?.takeUnless { r.overdub }?.let { r.copy(heard = it) } ?: r }
+        map { r ->
+            val tag = if (r.overdub) SoundTag.OVERDUB else heard[waveformKey(r.id, r.durationMs)]
+            tag?.let { r.copy(heard = it) } ?: r
+        }
     }
 
     /**

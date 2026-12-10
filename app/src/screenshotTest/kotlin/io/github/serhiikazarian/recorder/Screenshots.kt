@@ -82,8 +82,17 @@ private val sampleRecordings = listOf(
         NOW - 190_000_000,
         wav = true,
         overdub = true,
+        heard = SoundTag.OVERDUB,
     ),
-    Recording(4, Uri.parse("content://x/4"), "2026-11-28 09.05", 48_000, NOW - 380_000_000, overdub = true),
+    Recording(
+        4,
+        Uri.parse("content://x/4"),
+        "2026-11-28 09.05",
+        48_000,
+        NOW - 380_000_000,
+        overdub = true,
+        heard = SoundTag.OVERDUB,
+    ),
 )
 
 /**

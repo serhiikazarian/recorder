@@ -1,0 +1,1 @@
+- The cyan odb is off the main list: like the pink voice and music words, it shows on cards only while Категорії is open (Serj: "Remove odb label from the main page, it is enough that you can open it from Категорії").

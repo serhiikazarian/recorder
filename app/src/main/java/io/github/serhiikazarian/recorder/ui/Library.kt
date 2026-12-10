@@ -434,7 +434,7 @@ private class ListFilter(bookmarks: Boolean, search: String?, categories: Boolea
         return tagged.filter {
             (it.bookmarked || !bookmarks) &&
                 it.name.contains(words, ignoreCase = true) &&
-                (category == null || it.category == category)
+                (category == null || it.heard == category)
         }
     }
 
@@ -474,7 +474,7 @@ private fun rememberListFilter(arrival: Arrival, search: String?, category: Soun
  */
 @Composable
 private fun CategoryRow(filter: ListFilter, all: List<Recording>, modifier: Modifier) {
-    val counts = remember(all) { all.mapNotNull { it.category }.groupingBy { it }.eachCount() }
+    val counts = remember(all) { all.mapNotNull { it.heard }.groupingBy { it }.eachCount() }
     // A chosen category whose last recording is gone (deleted) is let go, so the whole list is back.
     LaunchedEffect(counts) { if (all.isNotEmpty() && filter.category !in counts) filter.category = null }
     Row(modifier.padding(start = CardInset).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -512,13 +512,10 @@ private val SoundTag.word: Int
         SoundTag.OVERDUB -> R.string.overdub_mark
     }
 
-/** A recording's category: an overdub's own, or what it sounds like. */
-private val Recording.category get() = if (overdub) SoundTag.OVERDUB else heard
-
 /** One category: its [word], pink (an overdub's cyan), and how many recordings are in it, lit while [chosen]. */
 @Composable
 private fun CategoryChip(tag: SoundTag, count: Int, chosen: Boolean, onClick: () -> Unit) {
-    val color = if (tag == SoundTag.OVERDUB) MaterialTheme.colorScheme.tertiary else HeardPink
+    val color = tag.color
     val fill = if (chosen) color.copy(alpha = CHOSEN_ALPHA) else MaterialTheme.colorScheme.surfaceContainerHigh
     Row(
         Modifier
