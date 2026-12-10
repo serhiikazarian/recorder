@@ -75,7 +75,7 @@ android {
         // The GitHub updater (Check for updates); off in the Google Play build.
         buildConfigField("boolean", "SELF_UPDATE", "true")
 
-        // YAMNet's engine (LiteRT) is native code: only for 64-bit phones and the 64-bit emulator, half its size.
+        // YAMNet's engine (LiteRT) is native code: only for 64-bit phones (the emulator's is left out, see packaging).
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
     }
 
@@ -137,6 +137,8 @@ android {
                 "/DebugProbesKt.bin",
             )
         }
+        // YAMNet's engine for the 64-bit emulator (6 MB): the phone test runs without it, the app then without tags.
+        jniLibs { excludes += "lib/x86_64/libtensorflowlite_jni.so" }
     }
 
     // Renders the @PreviewTest composables in src/screenshotTest to PNG files.

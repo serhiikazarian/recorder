@@ -1,0 +1,1 @@
+- **A smaller app.** 4.74 carried YAMNet's engine twice, once for computers that pretend to be phones; that copy is gone, about 6 MB less (17.8 to roughly 11.5 MB).
