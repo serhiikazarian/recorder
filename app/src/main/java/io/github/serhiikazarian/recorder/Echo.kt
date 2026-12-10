@@ -32,11 +32,15 @@ private const val ECHO_RIDGE = 1e-2
 /** ...and where it has nothing at all. */
 private const val TINY = 1e-9
 
-/** A note: a pitch with this many times the mean power of the pitches around it ([AROUND] each side, 375 Hz)... */
-private const val NOTE = 3f
+/**
+ * A note: a pitch with more power than the mean of the pitches around it ([AROUND] each side, 375 Hz), from
+ * [NOTE_FROM] times (none) to [NOTE_FULL] (a clear one), in between in part, so nothing flips on and off...
+ */
+private const val NOTE_FROM = 2f
+private const val NOTE_FULL = 6f
 private const val AROUND = 8
 
-/** ...and where the part and the song both have one, only this share of the echo is taken out there. */
+/** ...and where the part and the song both clearly have one, only this share of the echo is taken out there. */
 private const val UNISON_TAKEN = 0.5f
 
 /** Frames of the voice a chunk is read with on either side: its first and last windows reach past it. */
@@ -87,7 +91,7 @@ internal class Echo(private val paths: List<FloatArray>) {
             }
             val unison = unison(re, im, echo)
             for (k in 0 until BINS) {
-                val taken = if (unison[k]) UNISON_TAKEN else 1f
+                val taken = 1f - (1f - UNISON_TAKEN) * unison[k]
                 re[k] -= taken * echo[2 * k]
                 im[k] -= taken * echo[2 * k + 1]
             }
@@ -102,17 +106,18 @@ internal class Echo(private val paths: List<FloatArray>) {
     }
 }
 
-/** The pitches where the part (the window [re], [im], less its [echo]) and the song's [echo] both have a note. */
-private fun unison(re: FloatArray, im: FloatArray, echo: FloatArray): BooleanArray {
+/** How clearly, 0 to 1, the part (the window [re], [im], less its [echo]) and the song's [echo] share each note. */
+private fun unison(re: FloatArray, im: FloatArray, echo: FloatArray): FloatArray {
     val part = notes(FloatArray(BINS) { k -> squared(re[k] - echo[2 * k], im[k] - echo[2 * k + 1]) })
     val song = notes(FloatArray(BINS) { k -> squared(echo[2 * k], echo[2 * k + 1]) })
-    return BooleanArray(BINS) { part[it] && song[it] }
+    return FloatArray(BINS) { part[it] * song[it] }
 }
 
-/** Where [power], one per pitch, has a note ([NOTE]); none in silence. */
-private fun notes(power: FloatArray): BooleanArray = BooleanArray(BINS) { k ->
+/** How clearly, 0 to 1, [power], one per pitch, has a note at each ([NOTE_FROM], [NOTE_FULL]); none in silence. */
+internal fun notes(power: FloatArray): FloatArray = FloatArray(BINS) { k ->
     val around = maxOf(0, k - AROUND)..minOf(BINS - 1, k + AROUND)
-    power[k] * (around.last - around.first + 1) > NOTE * around.sumOf { power[it].toDouble() }
+    val mean = around.sumOf { power[it].toDouble() } / (around.last - around.first + 1)
+    if (mean > 0) ((power[k] / mean - NOTE_FROM) / (NOTE_FULL - NOTE_FROM)).toFloat().coerceIn(0f, 1f) else 0f
 }
 
 private fun squared(re: Float, im: Float) = re * re + im * im

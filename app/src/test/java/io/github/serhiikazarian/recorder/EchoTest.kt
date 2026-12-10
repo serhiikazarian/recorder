@@ -4,6 +4,7 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.log10
+import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.random.Random
 import org.junit.Assert.assertEquals
@@ -72,6 +73,19 @@ class EchoTest {
         val (echo, guitar) = cleaned(note = true)
         assertEquals(-8.0, echo, 2.0)
         assertTrue(guitar > -2.0)
+    }
+
+    @Test
+    fun aNoteFadingOutCountsLessAndLessNeverFlipping() {
+        // A note at one pitch over an even floor, fading 1 dB a step: how clearly it is a note moves in small steps.
+        val weights = (0..20).map { step ->
+            val power = FloatArray(513) { 1f }
+            power[100] = 10f * 10f.pow(-step / 10f)
+            notes(power)[100]
+        }
+        assertEquals(1f, weights.first(), 0f)
+        assertEquals(0f, weights.last(), 0f)
+        for (i in 1 until weights.size) assertTrue(weights[i] <= weights[i - 1] && weights[i - 1] - weights[i] < 0.3f)
     }
 
     @Test
