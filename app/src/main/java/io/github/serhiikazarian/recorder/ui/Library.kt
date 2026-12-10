@@ -475,6 +475,8 @@ private fun rememberListFilter(arrival: Arrival, search: String?, category: Soun
 @Composable
 private fun CategoryRow(filter: ListFilter, all: List<Recording>, modifier: Modifier) {
     val counts = remember(all) { all.mapNotNull { it.category }.groupingBy { it }.eachCount() }
+    // A chosen category whose last recording is gone (deleted) is let go, so the whole list is back.
+    LaunchedEffect(counts) { if (all.isNotEmpty() && filter.category !in counts) filter.category = null }
     Row(modifier.padding(start = CardInset).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Row(
             Modifier.weight(1f).horizontalScroll(rememberScrollState()),
