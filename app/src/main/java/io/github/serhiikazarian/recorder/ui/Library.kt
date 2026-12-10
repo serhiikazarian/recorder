@@ -92,8 +92,14 @@ import java.time.LocalDate
 import java.time.ZoneId
 import kotlinx.coroutines.delay
 
-/** Space between the category chips, and from the last to the × that closes them. */
+/** Space between the category chips. */
 private val ChipGap = 8.dp
+
+/**
+ * How far the title's ⋮ and the categories' × stand from the edge: the card's 16 dp inset + its row's 4 dp,
+ * so they line up with the cards' ⋮.
+ */
+private val EndColumn = 20.dp
 
 /** Room inside a category chip around its letters and count. */
 private val ChipPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
@@ -492,7 +498,7 @@ private fun CategoryRow(filter: ListFilter, all: List<Recording>, modifier: Modi
                 }
             }
         }
-        IconButton(onClick = filter::closeCategories, Modifier.padding(end = ChipGap)) {
+        IconButton(onClick = filter::closeCategories, Modifier.padding(end = EndColumn)) {
             Icon(
                 painterResource(R.drawable.ic_close),
                 stringResource(R.string.action_close_categories),
@@ -742,9 +748,8 @@ private fun Header(
     filter: ListFilter,
     modifier: Modifier = Modifier,
 ) {
-    // end = the card's 16 dp inset + its row's 4 dp, so this ⋮ lines up with the cards' ⋮.
     Row(
-        modifier.padding(start = 24.dp, end = 20.dp, bottom = 10.dp),
+        modifier.padding(start = 24.dp, end = EndColumn, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
