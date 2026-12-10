@@ -59,8 +59,10 @@ class SoundTagTest {
     }
 
     @Test
-    fun nothingClearHasNoTag() {
-        assertNull(hearing(slice("Inside, small room" to 0.9f, "Speech" to 0.2f)).tag())
+    fun withNothingClearTheBestGuessWins() {
+        assertEquals(SoundTag.VOICE, hearing(slice("Speech" to 0.2f, "Rustle" to 0.03f)).tag())
+        assertEquals(SoundTag.SILENCE, hearing(slice("Inside, small room" to 0.9f, "Silence" to 0.1f)).tag())
+        assertNull(hearing(slice("Inside, small room" to 0.9f)).tag())
         assertNull(hearing().tag())
     }
 
@@ -88,6 +90,7 @@ class SoundTagTest {
         val short = yamnetSlices(FloatArray(YAMNET_SLICE * 3 / 4) { 1f }).single()
         assertEquals(YAMNET_SLICE, short.size)
         assertEquals(0f, short.last())
-        assertTrue(yamnetSlices(FloatArray(100)).isEmpty())
+        assertEquals(1, yamnetSlices(FloatArray(100)).size)
+        assertTrue(yamnetSlices(FloatArray(0)).isEmpty())
     }
 }

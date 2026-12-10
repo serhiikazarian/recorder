@@ -1,0 +1,1 @@
+- Every take gets a tag: when YAMNet is not sure, its best guess (the tag nearest its bar) is used. Takes heard before with nothing clear, and very short ones, are heard again.

@@ -13,7 +13,7 @@ internal const val YAMNET_RATE = 16_000
 /** ...to slices of this many samples, 0.975 s. */
 internal const val YAMNET_SLICE = 15_600
 
-/** A slice shorter than this share of [YAMNET_SLICE] is too short to hear; a longer one is filled out with silence. */
+/** A later slice shorter than this share of [YAMNET_SLICE] is left off; a longer one, or the first, is filled out. */
 private const val SHORTEST_SLICE = 0.5
 
 /** A voice or an instrument is a recording's tag once it scores this many times over its [Family.bar]. */
@@ -101,10 +101,13 @@ internal class Hearing(scores: List<FloatArray>, labels: List<String>) {
 
     /**
      * What the recording sounds like most: a voice first, then an instrument, each the family furthest over its bar;
-     * then music, noise or silence. Null when nothing is clear. Its [Family.tag] is the recording's tag.
+     * then music, noise or silence. When nothing is clear, the best guess: the tagged family nearest its bar (Serj:
+     * "if Yamnet is not sure make it use its best guess"). Null only when nothing was heard. Its [Family.tag] is the
+     * recording's tag.
      */
     fun family(): Family? = over(VOICES) ?: over(INSTRUMENTS)
         ?: listOf(Family.MUSIC, Family.NOISE, Family.SILENCE).firstOrNull { this[it] >= it.bar }
+        ?: Family.entries.filter { it.tag != null && this[it] > 0f }.maxByOrNull { this[it] / it.bar }
 
     /** Clearly an instrument or a whistle and no voice: the overdub's word against [sung]'s, which mistakes them. */
     fun played(): Boolean =
@@ -129,5 +132,5 @@ internal fun atYamnetRate(sound: FloatArray, rate: Int): FloatArray {
 
 /** [sound], at [YAMNET_RATE], cut into YAMNet's slices; a short end is filled out with silence or left off. */
 internal fun yamnetSlices(sound: FloatArray): List<FloatArray> = (sound.indices step YAMNET_SLICE)
-    .filter { sound.size - it >= YAMNET_SLICE * SHORTEST_SLICE }
+    .filter { it == 0 || sound.size - it >= YAMNET_SLICE * SHORTEST_SLICE }
     .map { from -> FloatArray(YAMNET_SLICE) { sound.getOrElse(from + it) { 0f } } }

@@ -35,9 +35,6 @@ object SoundTags {
     private const val TAG = "SoundTags"
     private const val FILE = "sound-tags"
 
-    /** Kept for a recording heard with nothing clear in it, so it is not heard again. */
-    private const val NOTHING = "-"
-
     private val kept = MutableStateFlow<Map<String, String>?>(null)
     private val tags = MutableStateFlow<Map<String, SoundTag>>(emptyMap())
 
@@ -56,7 +53,9 @@ object SoundTags {
             Log.w(TAG, "Could not read the tags", e)
             emptyList()
         }
-        keep(context, lines.mapNotNull { it.split(' ').takeIf { p -> p.size == 2 }?.let { (k, v) -> k to v } }.toMap())
+        val families = Family.entries.mapTo(HashSet()) { it.name } // an older run's "-" (nothing clear) is heard again
+        val pairs = lines.map { it.split(' ') }.filter { it.size == 2 && it[1] in families }
+        keep(context, pairs.associate { it[0] to it[1] })
     }
 
     /**
@@ -86,7 +85,7 @@ object SoundTags {
                 val ear = yamnet ?: Yamnet.open(context)?.also { yamnet = it } ?: break
                 try {
                     val family = ear.hear(sound(context, next.uri), YAMNET_RATE).family()
-                    keep(context, kept.value.orEmpty() + (key to (family?.name ?: NOTHING)))
+                    if (family == null) failed += key else keep(context, kept.value.orEmpty() + (key to family.name))
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -102,9 +101,7 @@ object SoundTags {
     private fun keep(context: Context, now: Map<String, String>) {
         val before = kept.value
         kept.value = now
-        tags.value = now.mapNotNull { (key, family) ->
-            Family.entries.firstOrNull { it.name == family }?.tag?.let { key to it }
-        }.toMap()
+        tags.value = now.mapNotNull { (key, family) -> Family.valueOf(family).tag?.let { key to it } }.toMap()
         if (before == null) return
         try {
             file(context).writeText(now.entries.joinToString("") { "${it.key} ${it.value}\n" })
