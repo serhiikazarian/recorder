@@ -45,7 +45,7 @@ private const val LAG_STRETCHES = 4
 /** ...and in each run of it between pauses, near the whole take's, so a run heard off is put right. */
 private const val RUN_STRETCHES = 2
 
-/** How many stretches of the part, spread over it, are listened to for a voice ([sung])... */
+/** How many stretches of the part, spread over it, are listened to for a voice ([Yamnet.sungOrPlayed], [sung])... */
 private const val LISTEN_STRETCHES = 3
 
 /** ...each this many chunks long, some 3 s. */
@@ -180,7 +180,9 @@ internal object Mixdown {
         // A voice as YAMNet hears it, or by its pitch ([sung]) when YAMNet cannot tell.
         val voice = backing != null &&
             listen(from, layout, part).let { stretches ->
-                Yamnet.sungOrPlayed(context, stretches, layout.sampleRate) ?: sung(stretches, layout.sampleRate)
+                val heard = Yamnet.sungOrPlayed(context, stretches, layout.sampleRate)
+                android.util.Log.i(TAG, "YAMNet hears the part sung: $heard (null: its pitch decides)")
+                heard ?: sung(stretches, layout.sampleRate)
             }
         android.util.Log.i(TAG, "The part sounds sung: $voice")
         return part.at(balance(sampled, part, sung = voice))

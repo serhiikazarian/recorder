@@ -49,7 +49,10 @@ private const val BAND_FLOOR = 1e-3
  */
 internal const val PLAYED_OVER_DB = 5f
 
-/** ...and a sung one ([sung]) comes down this much, nothing else touched (4.71: 3 dB, 4.79: "vocal -3")... */
+/**
+ * ...and a sung one ([Hearing.sungOrPlayed], else [sung]) comes down this much, nothing else touched (4.71: 3 dB,
+ * 4.79: "vocal -3")...
+ */
 private const val SUNG_DOWN_DB = 6f
 
 /**

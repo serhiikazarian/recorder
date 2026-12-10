@@ -61,11 +61,12 @@ object SoundTags {
     /**
      * Listens to each listed recording not yet heard, newest first, and keeps its tag. [recordings] is asked again
      * after each one, so recordings that arrive meanwhile come first. Stops the moment a recording starts, so it never
-     * competes with the microphone. Tags of recordings no longer listed are dropped.
+     * competes with the microphone. Tags of recordings no longer listed are dropped. Overdubs are skipped: their
+     * category is their own (odb).
      */
     suspend fun listen(context: Context, recordings: () -> List<Recording>) = withContext(Waveforms.quiet) {
         load(context)
-        val first = recordings().mapTo(HashSet()) { waveformKey(it.id, it.durationMs) }
+        val first = recordings().filterNot { it.overdub }.mapTo(HashSet()) { waveformKey(it.id, it.durationMs) }
         val all = kept.value.orEmpty()
         if (first.isNotEmpty() && !first.containsAll(all.keys)) keep(context, all.filterKeys { it in first })
         var yamnet: Yamnet? = null
@@ -81,7 +82,7 @@ object SoundTags {
                 }
                 val next = listed.getOrNull(at++) ?: break
                 val key = waveformKey(next.id, next.durationMs)
-                if (key in kept.value.orEmpty() || key in failed) continue
+                if (next.overdub || key in kept.value.orEmpty() || key in failed) continue
                 val ear = yamnet ?: Yamnet.open(context)?.also { yamnet = it } ?: break
                 try {
                     val family = ear.hear(sound(context, next.uri), YAMNET_RATE).family()

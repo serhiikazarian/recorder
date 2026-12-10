@@ -72,6 +72,8 @@ class SoundTagTest {
         assertEquals(true, hearing(slice("Singing" to 0.3f, "Music" to 0.9f)).sungOrPlayed())
         assertNull(hearing(slice("Violin, fiddle" to 0.4f, "Singing" to 0.2f)).sungOrPlayed())
         assertNull(hearing(slice("Music" to 0.9f)).sungOrPlayed())
+        // Talk under its tag's bar is not clearly a voice either: its pitch decides.
+        assertNull(hearing(slice("Speech" to 0.3f)).sungOrPlayed())
     }
 
     @Test

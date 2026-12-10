@@ -2,7 +2,7 @@ package io.github.serhiikazarian.recorder
 
 /*
  * What a recording sounds like, as YAMNet hears it ([Yamnet]): its 521 kinds of sound (AudioSet's names) gathered into
- * a few tags a list can show, and the overdub's second opinion on a part [sung] calls a voice. Each kind scores 0 to 1
+ * a few tags a list can show, and whether an overdub's part is sung or played. Each kind scores 0 to 1
  * in every slice of about a second; a family scores its best kind, averaged over the slices. Pure, so tests run it.
  * The bars are first guesses, to be tuned by ear on real takes.
  */
@@ -19,10 +19,7 @@ private const val SHORTEST_SLICE = 0.5
 /** A voice or an instrument is a recording's tag once it scores this many times over its [Family.bar]. */
 private const val OVER_BAR = 1f
 
-/** The overdub's part is clearly sung, or clearly played, when a voice, or an instrument, scores this much... */
-private const val CLEAR = 0.2f
-
-/** ...and the other one less than this. */
+/** The overdub's part is clearly sung, or clearly played, when the other scores less than this. */
 private const val ABSENT = 0.1f
 
 /** A recording's tag, from what it sounds like most; or [OVERDUB], never heard, an overdub's own category (Serj). */
@@ -90,6 +87,9 @@ internal enum class Family(val tag: SoundTag?, val bar: Float, vararg val kinds:
 private val VOICES = listOf(Family.SPEECH, Family.SINGING)
 private val INSTRUMENTS = listOf(Family.GUITAR, Family.KEYS, Family.DRUMS, Family.STRINGS, Family.WINDS)
 
+/** What an overdub's part is played on: an instrument, or a whistle. */
+private val PLAYS = INSTRUMENTS + Family.WHISTLING
+
 /** What YAMNet heard in a recording: each [Family]'s score, averaged over its slices. */
 internal class Hearing(scores: List<FloatArray>, labels: List<String>) {
     private val of: Map<Family, Float> = Family.entries.associateWith { family ->
@@ -110,17 +110,14 @@ internal class Hearing(scores: List<FloatArray>, labels: List<String>) {
         ?: Family.entries.filter { it.tag != null && this[it] > 0f }.maxByOrNull { this[it] / it.bar }
 
     /**
-     * The overdub's part: sung (true) when clearly a voice and no instrument or whistle, played (false) the other way
-     * round, null when not clear (a song's copy left in it, say): then its pitch tells ([sung]).
+     * The overdub's part: sung (true) when a voice is over its bar, as for a tag, and no instrument or whistle is
+     * there; played (false) the other way round; null when not clear (a song's copy left in it, say): then its pitch
+     * tells ([sung]).
      */
-    fun sungOrPlayed(): Boolean? {
-        val voice = VOICES.maxOf { this[it] }
-        val played = (INSTRUMENTS + Family.WHISTLING).maxOf { this[it] }
-        return when {
-            voice >= CLEAR && played < ABSENT -> true
-            played >= CLEAR && voice < ABSENT -> false
-            else -> null
-        }
+    fun sungOrPlayed(): Boolean? = when {
+        over(VOICES) != null && PLAYS.maxOf { this[it] } < ABSENT -> true
+        over(PLAYS) != null && VOICES.maxOf { this[it] } < ABSENT -> false
+        else -> null
     }
 
     private fun over(families: List<Family>): Family? =
