@@ -66,8 +66,8 @@ android {
         applicationId = "io.github.serhiikazarian.recorder"
         minSdk = 31
         targetSdk = 36
-        versionCode = 286
-        versionName = "4.80"
+        versionCode = 287
+        versionName = "4.81"
 
         // The app speaks English and Ukrainian; leave out the libraries' other translations.
         resourceConfigurations += listOf("en", "uk")
@@ -137,8 +137,6 @@ android {
                 "/DebugProbesKt.bin",
             )
         }
-        // YAMNet's engine for the 64-bit emulator (6 MB): the phone test runs without it, the app then without tags.
-        jniLibs { excludes += "lib/x86_64/libtensorflowlite_jni.so" }
     }
 
     // Renders the @PreviewTest composables in src/screenshotTest to PNG files.
@@ -213,8 +211,12 @@ tasks.withType<Test>().configureEach {
 }
 
 dependencies {
-    // Runs YAMNet (Yamnet.kt): LiteRT's Interpreter line, plain and CPU only.
-    implementation("com.google.ai.edge.litert:litert:1.4.2")
+    // Runs YAMNet (Yamnet.kt) on Google Play services' own LiteRT engine, so the app carries none (Serj, 4.81).
+    implementation("com.google.android.gms:play-services-litert:17.0.0")
+    constraints {
+        // Play services brings an old Fragment, which breaks activity-compose's result launchers (lint).
+        implementation("androidx.fragment:fragment:1.8.9")
+    }
 
     implementation(platform("androidx.compose:compose-bom:2026.04.01"))
     implementation("androidx.compose.ui:ui")

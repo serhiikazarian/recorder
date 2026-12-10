@@ -29,7 +29,7 @@ Privacy policy URL: https://github.com/serhiikazarian/recorder/blob/main/PRIVACY
 • Повтор, швидкість відтворення, пошук.
 
 ВАШІ ФАЙЛИ ЛИШАЮТЬСЯ ВАШИМИ
-Записи зберігаються в папці Recordings/Recorder на телефоні: їх видно в будь-якому файловому менеджері, і вони лишаються, навіть якщо видалити застосунок. Застосунок нічого не збирає й нікуди не надсилає.
+Записи зберігаються в папці Recordings/Recorder на телефоні: їх видно в будь-якому файловому менеджері, і вони лишаються, навіть якщо видалити застосунок. Застосунок нічого не збирає; лише сервіси Google Play, на яких працюють теги звуку, надсилають Google власну статистику, без жодного звуку.
 
 Українська та англійська, світла й темна теми. Android 12 і новіші.
 
@@ -58,6 +58,6 @@ YOUR RECORDINGS
 • Loop, playback speed, search.
 
 YOUR FILES STAY YOURS
-Recordings are saved to the Recordings/Recorder folder on your phone: any file manager sees them, and they stay if you uninstall the app. The app collects nothing and sends nothing anywhere.
+Recordings are saved to the Recordings/Recorder folder on your phone: any file manager sees them, and they stay if you uninstall the app. The app collects nothing; only Google Play services, which runs its sound tags, sends Google statistics of its own, with no sound in them.
 
 Ukrainian and English, light and dark. Android 12 or newer.

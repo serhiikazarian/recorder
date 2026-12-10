@@ -1,18 +1,24 @@
 # Політика конфіденційності · Privacy policy
 
-**Krafty Recorder** (на телефоні: «Диктофон» / Recorder), Android. Чинна з 7 грудня 2026 року.
-Effective 7 December 2026. [English below](#english).
+**Krafty Recorder** (на телефоні: «Диктофон» / Recorder), Android. Чинна з 10 грудня 2026 року.
+Effective 10 December 2026. [English below](#english).
 
 ## Українською
 
-**Коротко: застосунок не збирає, не надсилає і нікому не передає жодних ваших даних.** Немає акаунтів,
-реклами, аналітики чи сторонніх бібліотек, що стежать за користувачем.
+**Коротко: застосунок не збирає і нікому не передає жодних ваших даних. Лише сервіси Google Play, на яких
+працює розпізнавач звуку, надсилають Google власну статистику, без жодного звуку.** Немає акаунтів, реклами
+чи аналітики.
 
 - **Мікрофон.** Застосунок записує звук лише тоді, коли ви самі починаєте запис (у застосунку, з віджета чи
   з ярлика), і поки запис триває, показує сповіщення.
 - **Записи** зберігаються лише на вашому телефоні, у папці `Recordings/Recorder`. Вони нікуди не
   надсилаються. Видалити запис можна в застосунку або будь-яким файловим менеджером. Після видалення
   застосунку записи лишаються в цій папці, доки ви їх не видалите.
+- **Розпізнавач звуку.** YAMNet на телефоні слухає кілька секунд кожного запису, щоб дати йому тег (vox, mus…),
+  і нову партію накладання, щоб почути, голос це чи інструмент. Звук нікуди не надсилається. YAMNet працює на
+  рушії сервісів Google Play (LiteRT), який надсилає Google статистику своєї роботи й використання, коди
+  помилок та ідентифікатор пристрою, згідно з [політикою конфіденційності Google](https://policies.google.com/privacy?hl=uk).
+  Без сервісів Google Play застосунок працює так само, лише без тегів.
 - **Поширення.** Запис потрапляє в інший застосунок лише тоді, коли ви натискаєте «Поширити» і самі
   обираєте, куди.
 - **Інтернет.** Версія з Google Play не має дозволу на доступ до інтернету. Версія з GitHub звертається до
@@ -31,14 +37,19 @@ Effective 7 December 2026. [English below](#english).
 
 ## English
 
-**In short: the app does not collect, send or share any of your data.** No accounts, no ads, no analytics,
-no third-party libraries that track you.
+**In short: the app does not collect or share any of your data. Only Google Play services, which runs its
+sound recogniser, sends Google statistics of its own, with no sound in them.** No accounts, no ads, no analytics.
 
 - **Microphone.** The app records sound only when you start a recording yourself (in the app, from the
   widget or from the shortcut), and shows a notification for as long as it records.
 - **Recordings** stay on your phone, in the `Recordings/Recorder` folder. They are never uploaded. Delete a
   recording in the app or with any file manager. Uninstalling the app leaves the recordings in that folder
   until you delete them.
+- **Sound recogniser.** YAMNet, on the phone, listens to a few seconds of each recording to tag it (vox,
+  mus...), and to an overdub's new part to hear whether it is a voice or an instrument. The sound never leaves
+  the phone. YAMNet runs on Google Play services' engine (LiteRT), which sends Google statistics on how it
+  performs and is used, error codes and a device identifier, under [Google's privacy policy](https://policies.google.com/privacy).
+  Without Google Play services the app works the same, without tags.
 - **Sharing.** A recording goes to another app only when you tap Share and choose where it goes.
 - **Internet.** The Google Play version has no permission to use the internet. The GitHub version contacts
   GitHub only when you tap ⋮ > Check for updates; GitHub then sees ordinary request data (such as your IP

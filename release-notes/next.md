@@ -1,1 +1,0 @@
-- Категорії: deleting the last recording of the chosen chip lets the chip go, so the whole list is back (Serj: "Ok").
