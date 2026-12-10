@@ -28,7 +28,8 @@ private const val RUN_GAP_US = 10_000L
 /**
  * What each recording sounds like ([SoundTag]), for its card: heard by YAMNet ([Yamnet]) quietly in the background,
  * newest recordings first, and kept in a small file so each is heard once. A tag belongs to a recording's id and
- * length, like its waveform ([waveformKey]), so a trimmed one is heard again.
+ * length, like its waveform ([waveformKey]), so a trimmed one is heard again. The file keeps the [Family] heard, so
+ * families can be regrouped into other tags without hearing anything again.
  */
 object SoundTags {
     private const val TAG = "SoundTags"
@@ -84,8 +85,8 @@ object SoundTags {
                 if (key in kept.value.orEmpty() || key in failed) continue
                 val ear = yamnet ?: Yamnet.open(context)?.also { yamnet = it } ?: break
                 try {
-                    val tag = ear.hear(sound(context, next.uri), YAMNET_RATE).tag()
-                    keep(context, kept.value.orEmpty() + (key to (tag?.name ?: NOTHING)))
+                    val family = ear.hear(sound(context, next.uri), YAMNET_RATE).family()
+                    keep(context, kept.value.orEmpty() + (key to (family?.name ?: NOTHING)))
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -101,7 +102,9 @@ object SoundTags {
     private fun keep(context: Context, now: Map<String, String>) {
         val before = kept.value
         kept.value = now
-        tags.value = now.mapNotNull { (k, v) -> SoundTag.entries.firstOrNull { it.name == v }?.let { k to it } }.toMap()
+        tags.value = now.mapNotNull { (key, family) ->
+            Family.entries.firstOrNull { it.name == family }?.tag?.let { key to it }
+        }.toMap()
         if (before == null) return
         try {
             file(context).writeText(now.entries.joinToString("") { "${it.key} ${it.value}\n" })

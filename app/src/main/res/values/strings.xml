@@ -31,13 +31,7 @@
     <string name="search_empty">Nothing found.</string>
     <string name="wav_mark" translatable="false">wav</string>
     <string name="overdub_mark" translatable="false">odb</string>
-    <string name="heard_speech" translatable="false">tlk</string>
-    <string name="heard_singing" translatable="false">vox</string>
-    <string name="heard_guitar" translatable="false">gtr</string>
-    <string name="heard_keys" translatable="false">kys</string>
-    <string name="heard_drums" translatable="false">drm</string>
-    <string name="heard_strings" translatable="false">str</string>
-    <string name="heard_winds" translatable="false">wnd</string>
+    <string name="heard_voice" translatable="false">vox</string>
     <string name="heard_music" translatable="false">mus</string>
     <string name="heard_noise" translatable="false">nse</string>
     <string name="heard_silence" translatable="false">slc</string>

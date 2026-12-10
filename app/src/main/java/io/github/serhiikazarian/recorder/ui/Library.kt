@@ -101,7 +101,7 @@ private val ChipPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
 /** Space between a chip's letters and its count. */
 private val ChipCountGap = 6.dp
 
-/** How strongly a chosen chip is filled with the violet (1 = solid). */
+/** How strongly a chosen chip is filled with the pink (1 = solid). */
 private const val CHOSEN_ALPHA = 0.22f
 
 /** How fast the title fades out under the selection bar and back in. */
@@ -499,10 +499,10 @@ private fun CategoryRow(filter: ListFilter, all: List<Recording>, modifier: Modi
     }
 }
 
-/** One category: its three violet letters and how many recordings sound like it, lit while [chosen]. */
+/** One category: its three pink letters and how many recordings sound like it, lit while [chosen]. */
 @Composable
 private fun CategoryChip(tag: SoundTag, count: Int, chosen: Boolean, onClick: () -> Unit) {
-    val fill = if (chosen) HeardViolet.copy(alpha = CHOSEN_ALPHA) else MaterialTheme.colorScheme.surfaceContainerHigh
+    val fill = if (chosen) HeardPink.copy(alpha = CHOSEN_ALPHA) else MaterialTheme.colorScheme.surfaceContainerHigh
     Row(
         Modifier
             .clip(CircleShape)
@@ -511,7 +511,7 @@ private fun CategoryChip(tag: SoundTag, count: Int, chosen: Boolean, onClick: ()
             .padding(ChipPadding),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(stringResource(tag.mark), color = HeardViolet, style = BodyType.copy(fontWeight = FontWeight.Medium))
+        Text(stringResource(tag.mark), color = HeardPink, style = BodyType.copy(fontWeight = FontWeight.Medium))
         Text(
             text = count.toString(),
             color = MaterialTheme.colorScheme.onSurfaceVariant,

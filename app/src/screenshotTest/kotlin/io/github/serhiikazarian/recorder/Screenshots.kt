@@ -71,9 +71,9 @@ private val sampleRecordings = listOf(
         2_734_000,
         NOW - 3_600_000,
         wav = true,
-        heard = SoundTag.SPEECH,
+        heard = SoundTag.VOICE,
     ),
-    Recording(2, Uri.parse("content://x/2"), "2026-12-01 18.42", 312_000, NOW - 62_000_000, heard = SoundTag.SINGING),
+    Recording(2, Uri.parse("content://x/2"), "2026-12-01 18.42", 312_000, NOW - 62_000_000, heard = SoundTag.VOICE),
     Recording(
         3,
         Uri.parse("content://x/3"),
@@ -82,7 +82,7 @@ private val sampleRecordings = listOf(
         NOW - 190_000_000,
         wav = true,
         overdub = true,
-        heard = SoundTag.GUITAR,
+        heard = SoundTag.MUSIC,
     ),
     Recording(4, Uri.parse("content://x/4"), "2026-11-28 09.05", 48_000, NOW - 380_000_000, overdub = true),
 )
@@ -254,15 +254,15 @@ fun Selecting() = Screen(selection = setOf(1, 3))
 @Composable
 fun SelectingLight() = Screen(selection = setOf(1, 3))
 
-/** ⋮ > Categories with "gtr" chosen: only the recordings that sound like guitar (the list alone, no record ●). */
+/** ⋮ > Categories with "mus" chosen: only the recordings that sound like music (the list alone, no record ●). */
 @PreviewTest
 @PhoneDark
 @Composable
 fun Categories() = CompositionLocalProvider(LocalClock provides { NOW }) {
     RecorderTheme {
         Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-            val guitar = SoundTag.GUITAR
-            LibraryPane(sampleRecordings, PlaybackUi(), BackgroundStatus(), noActions, initialCategory = guitar)
+            val music = SoundTag.MUSIC
+            LibraryPane(sampleRecordings, PlaybackUi(), BackgroundStatus(), noActions, initialCategory = music)
         }
     }
 }

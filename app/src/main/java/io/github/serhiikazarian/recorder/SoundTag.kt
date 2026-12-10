@@ -26,39 +26,65 @@ private const val PLAYED = 0.2f
 private const val NO_VOICE = 0.1f
 
 /** A recording's tag, from what it sounds like most. */
-enum class SoundTag { SPEECH, SINGING, GUITAR, KEYS, DRUMS, STRINGS, WINDS, MUSIC, NOISE, SILENCE }
+enum class SoundTag { VOICE, MUSIC, NOISE, SILENCE }
 
-/** Kinds of sound heard as one, each by its AudioSet name, and how much the family must score to count. */
-internal enum class Family(val bar: Float, vararg val kinds: String) {
-    SPEECH(0.5f, "Speech", "Child speech, kid speaking", "Conversation", "Narration, monologue", "Whispering"),
+/**
+ * Kinds of sound heard as one, each by its AudioSet name, the [tag] they give a recording, and how much the family
+ * must score to count.
+ */
+internal enum class Family(val tag: SoundTag?, val bar: Float, vararg val kinds: String) {
+    SPEECH(
+        SoundTag.VOICE,
+        0.5f,
+        "Speech",
+        "Child speech, kid speaking",
+        "Conversation",
+        "Narration, monologue",
+        "Whispering",
+    ),
     SINGING(
-        0.2f, "Singing", "Choir", "Child singing", "Humming", "Rapping", "Chant", "Yodeling", "A capella",
-        "Vocal music",
+        SoundTag.VOICE, 0.2f,
+        "Singing", "Choir", "Child singing", "Humming", "Rapping", "Chant", "Yodeling", "A capella", "Vocal music",
     ),
     GUITAR(
-        0.2f, "Guitar", "Electric guitar", "Bass guitar", "Acoustic guitar", "Steel guitar, slide guitar",
+        SoundTag.MUSIC, 0.2f,
+        "Guitar", "Electric guitar", "Bass guitar", "Acoustic guitar", "Steel guitar, slide guitar",
         "Tapping (guitar technique)", "Strum", "Plucked string instrument", "Banjo", "Mandolin", "Ukulele", "Sitar",
         "Zither",
     ),
     KEYS(
-        0.2f, "Keyboard (musical)", "Piano", "Electric piano", "Organ", "Electronic organ", "Hammond organ",
-        "Synthesizer", "Harpsichord",
+        SoundTag.MUSIC, 0.2f,
+        "Keyboard (musical)", "Piano", "Electric piano", "Organ", "Electronic organ", "Hammond organ", "Synthesizer",
+        "Harpsichord",
     ),
-    DRUMS(0.2f, "Percussion", "Drum kit", "Drum machine", "Drum", "Snare drum", "Bass drum", "Cymbal", "Hi-hat"),
-    STRINGS(0.2f, "Bowed string instrument", "String section", "Violin, fiddle", "Cello", "Double bass"),
+    DRUMS(
+        SoundTag.MUSIC, 0.2f,
+        "Percussion", "Drum kit", "Drum machine", "Drum", "Snare drum", "Bass drum", "Cymbal", "Hi-hat",
+    ),
+    STRINGS(
+        SoundTag.MUSIC,
+        0.2f,
+        "Bowed string instrument",
+        "String section",
+        "Violin, fiddle",
+        "Cello",
+        "Double bass",
+    ),
     WINDS(
-        0.2f, "Wind instrument, woodwind instrument", "Flute", "Saxophone", "Clarinet", "Brass instrument",
-        "French horn", "Trumpet", "Trombone", "Harmonica", "Accordion", "Bagpipes",
+        SoundTag.MUSIC, 0.2f,
+        "Wind instrument, woodwind instrument", "Flute", "Saxophone", "Clarinet", "Brass instrument", "French horn",
+        "Trumpet", "Trombone", "Harmonica", "Accordion", "Bagpipes",
     ),
 
     /** Not a tag: only for the overdub, where a whistled tune is played, not sung. */
-    WHISTLING(0.2f, "Whistling"),
-    MUSIC(0.3f, "Music", "Musical instrument"),
+    WHISTLING(null, 0.2f, "Whistling"),
+    MUSIC(SoundTag.MUSIC, 0.3f, "Music", "Musical instrument"),
     NOISE(
-        0.1f, "Rustle", "Rub", "Scratch", "Wind noise (microphone)", "Static", "White noise", "Pink noise", "Hum",
+        SoundTag.NOISE, 0.1f,
+        "Rustle", "Rub", "Scratch", "Wind noise (microphone)", "Static", "White noise", "Pink noise", "Hum",
         "Thump, thud", "Tap", "Clicking",
     ),
-    SILENCE(0.3f, "Silence"),
+    SILENCE(SoundTag.SILENCE, 0.3f, "Silence"),
 }
 
 private val VOICES = listOf(Family.SPEECH, Family.SINGING)
@@ -74,14 +100,11 @@ internal class Hearing(scores: List<FloatArray>, labels: List<String>) {
     operator fun get(family: Family): Float = of.getValue(family)
 
     /**
-     * The recording's tag: a voice first, then an instrument, each the family furthest over its bar; then music,
-     * noise or silence. Null when nothing is clear.
+     * What the recording sounds like most: a voice first, then an instrument, each the family furthest over its bar;
+     * then music, noise or silence. Null when nothing is clear. Its [Family.tag] is the recording's tag.
      */
-    fun tag(): SoundTag? {
-        val plain = listOf(Family.MUSIC, Family.NOISE, Family.SILENCE)
-        val family = over(VOICES) ?: over(INSTRUMENTS) ?: plain.firstOrNull { this[it] >= it.bar }
-        return family?.let { SoundTag.valueOf(it.name) }
-    }
+    fun family(): Family? = over(VOICES) ?: over(INSTRUMENTS)
+        ?: listOf(Family.MUSIC, Family.NOISE, Family.SILENCE).firstOrNull { this[it] >= it.bar }
 
     /** Clearly an instrument or a whistle and no voice: the overdub's word against [sung]'s, which mistakes them. */
     fun played(): Boolean =

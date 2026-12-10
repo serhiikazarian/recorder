@@ -18,6 +18,8 @@ class SoundTagTest {
 
     private fun hearing(vararg slices: FloatArray) = Hearing(slices.toList(), labels)
 
+    private fun Hearing.tag() = family()?.tag
+
     @Test
     fun everyKindIsOneOfYamnetsOwn() {
         val path = System.getProperty("yamnet.labels")
@@ -30,21 +32,23 @@ class SoundTagTest {
     @Test
     fun aVoiceComesBeforeTheInstrumentUnderIt() {
         val song = slice("Music" to 0.9f, "Singing" to 0.4f, "Acoustic guitar" to 0.5f)
-        assertEquals(SoundTag.SINGING, hearing(song, song).tag())
+        assertEquals(Family.SINGING, hearing(song, song).family())
+        assertEquals(SoundTag.VOICE, hearing(song, song).tag())
     }
 
     @Test
     fun theFamilyFurthestOverItsBarWins() {
         // Speech's bar is 0.5, singing's 0.2: speech at 0.6 is 1.2 times over, singing at 0.3 is 1.5 times.
-        assertEquals(SoundTag.SINGING, hearing(slice("Speech" to 0.6f, "Singing" to 0.3f)).tag())
-        assertEquals(SoundTag.SPEECH, hearing(slice("Speech" to 0.9f, "Humming" to 0.2f)).tag())
+        assertEquals(Family.SINGING, hearing(slice("Speech" to 0.6f, "Singing" to 0.3f)).family())
+        assertEquals(Family.SPEECH, hearing(slice("Speech" to 0.9f, "Humming" to 0.2f)).family())
     }
 
     @Test
     fun aFamilyScoresItsBestKindAveragedOverTheSlices() {
         val h = hearing(slice("Guitar" to 0.1f, "Strum" to 0.3f), slice("Guitar" to 0.1f))
         assertEquals(0.2f, h[Family.GUITAR], 1e-6f)
-        assertEquals(SoundTag.GUITAR, h.tag())
+        assertEquals(Family.GUITAR, h.family())
+        assertEquals(SoundTag.MUSIC, h.tag())
     }
 
     @Test

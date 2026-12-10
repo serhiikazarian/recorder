@@ -22,8 +22,8 @@ val BookmarkYellow = Color(0xFFF4B400)
 /** Between the bookmark yellow and the record red: the middle step of a loud bar in the live waveform. */
 val LoudOrange = Color(0xFFEE7D1C)
 
-/** What a recording sounds like (its "gtr", "vox"...): a violet apart from the wav orange and the odb cyan. */
-val HeardViolet = Color(0xFF9B6CFF)
+/** What a recording sounds like (its "vox", "mus"...): Serj's pink, apart from the wav orange and the odb cyan. */
+val HeardPink = Color(0xFFE8387B)
 
 private val Dark = darkColorScheme(
     primary = RecordRed,
