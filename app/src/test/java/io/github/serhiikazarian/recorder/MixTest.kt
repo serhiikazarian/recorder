@@ -122,7 +122,8 @@ class MixTest {
             }
             Chunk(SECOND + c.toLong() * frames, frames, ShortBuffer.wrap(voice))
         }
-        val (voiceGain, backingGain) = balance(chunks, 1, backing, late, listOf(Bleed(0, floatArrayOf(0.3f))))
+        val part = Mixer(1, backing, late, 1f to 0f, listOf(Bleed(0, floatArrayOf(0.3f))))
+        val (voiceGain, backingGain) = balance(chunks, part)
         // The part, where it sounds (its empty chunk left out), over the backing there, each in its own pitches.
         val bands = { hz: Double, size: Float ->
             heard(FloatArray(frames) { size * tone(it, hz).toFloat() }, 1, 48_000).bands
@@ -130,8 +131,7 @@ class MixTest {
         val over = standsOver(bands(1_250.0, 0.1f * voiceGain), bands(440.0, 0.5f * backingGain))
         assertEquals(20 * log10(PART_OVER_BACKING), over, 0.2f)
         // Sung, in the backing's gaps (a pitch it lacks): the part comes down 3 to 8 dB, and nothing else moves.
-        val bleeds = listOf(Bleed(0, floatArrayOf(0.3f)))
-        val (sungGain, sungBacking) = balance(chunks, 1, backing, late, bleeds, sung = true)
+        val (sungGain, sungBacking) = balance(chunks, part, sung = true)
         val down = 20 * log10(voiceGain / sungGain)
         assertTrue(down >= 3f - 1e-4f && down <= 8f + 1e-4f)
         assertEquals(backingGain, sungBacking, 0f)

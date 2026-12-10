@@ -179,8 +179,7 @@ internal object Mixdown {
         val part = Mixer(layout.channels, backing, clock, 1f to 0f, bleeds)
         val voice = backing != null && sung(listen(from, layout, part), layout.sampleRate)
         android.util.Log.i(TAG, "The part sounds sung: $voice")
-        val gains = balance(sampled, layout.channels, backing, clock, bleeds, sung = voice)
-        return Mixer(layout.channels, backing, clock, gains, bleeds)
+        return part.at(balance(sampled, part, sung = voice))
     }
 
     /**
