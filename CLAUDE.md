@@ -9,7 +9,7 @@ Plain voice recorder for Android (OnePlus 15, ColorOS 17). Kotlin + Compose, mod
 
 ## Working with Serj
 - Serj does not code (he/him). Plain, concise, step-by-step. Say before anything slow what runs and how long.
-- If what he asked reads more than one way (look, sound, behaviour), ask once with options, best first; for looks, draw previews. Other ideas go separately, in one line.
+- Before building anything, offer how to build it as options on a card (best first, "Other" included; for looks, draw previews) and wait for his pick. Other ideas go separately, in one line.
 - He wants a simple workflow, automation and interactive controls wherever possible.
 - Quote his feedback in his own words, never in words he did not use.
 - Report in four lines: `<version> is out: <link>` (a small fix: `On main, out with the next version`; or what failed), `Changed:`, `Checked:`, `Try on the phone:` (after ⋮ > Check for updates, once released).
