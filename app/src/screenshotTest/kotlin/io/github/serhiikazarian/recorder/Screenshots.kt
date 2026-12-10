@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import com.android.tools.screenshot.PreviewTest
 import io.github.serhiikazarian.recorder.ui.BackgroundActions
 import io.github.serhiikazarian.recorder.ui.BackgroundSetupDialog
+import io.github.serhiikazarian.recorder.ui.LibraryPane
 import io.github.serhiikazarian.recorder.ui.LocalClock
 import io.github.serhiikazarian.recorder.ui.MenuItem
 import io.github.serhiikazarian.recorder.ui.MicrophoneActions
@@ -253,6 +254,19 @@ fun Selecting() = Screen(selection = setOf(1, 3))
 @Composable
 fun SelectingLight() = Screen(selection = setOf(1, 3))
 
+/** ⋮ > Categories with "gtr" chosen: only the recordings that sound like guitar (the list alone, no record ●). */
+@PreviewTest
+@PhoneDark
+@Composable
+fun Categories() = CompositionLocalProvider(LocalClock provides { NOW }) {
+    RecorderTheme {
+        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+            val guitar = SoundTag.GUITAR
+            LibraryPane(sampleRecordings, PlaybackUi(), BackgroundStatus(), noActions, initialCategory = guitar)
+        }
+    }
+}
+
 /** ⋮ > Search, narrowing the list to the names with "2026" in them. */
 @PreviewTest
 @PhoneDark
@@ -353,6 +367,7 @@ fun MenuMusicOn() {
                     MenuItem(R.string.mic_title, R.drawable.ic_mic) {}
                     MenuItem(R.string.music_mode, R.drawable.ic_music, lit = true) {}
                     MenuItem(R.string.action_search, R.drawable.ic_search) {}
+                    MenuItem(R.string.action_categories, R.drawable.ic_category, checked = false) {}
                     MenuItem(R.string.action_bookmarked_only, R.drawable.ic_bookmark_menu, checked = false) {}
                     MenuItem(R.string.action_updates, R.drawable.ic_update) {}
                     MenuItem(R.string.action_tips, R.drawable.ic_bulb) {}

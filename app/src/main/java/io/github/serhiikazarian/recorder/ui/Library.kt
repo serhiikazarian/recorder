@@ -1,7 +1,6 @@
 package io.github.serhiikazarian.recorder.ui
 
 import android.content.Context
-import android.content.res.Resources
 import android.text.format.DateUtils
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.VisibilityThreshold
@@ -10,6 +9,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -24,6 +24,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -47,6 +50,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
@@ -60,11 +64,11 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -81,11 +85,24 @@ import io.github.serhiikazarian.recorder.AudioInput
 import io.github.serhiikazarian.recorder.BackgroundStatus
 import io.github.serhiikazarian.recorder.R
 import io.github.serhiikazarian.recorder.Recording
+import io.github.serhiikazarian.recorder.SoundTag
 import io.github.serhiikazarian.recorder.Updater
 import io.github.serhiikazarian.recorder.epochDay
 import java.time.LocalDate
 import java.time.ZoneId
 import kotlinx.coroutines.delay
+
+/** Space between the category chips, and from the last to the × that closes them. */
+private val ChipGap = 8.dp
+
+/** Room inside a category chip around its letters and count. */
+private val ChipPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
+
+/** Space between a chip's letters and its count. */
+private val ChipCountGap = 6.dp
+
+/** How strongly a chosen chip is filled with the violet (1 = solid). */
+private const val CHOSEN_ALPHA = 0.22f
 
 /** How fast the title fades out under the selection bar and back in. */
 private const val HEADER_FADE_MS = 180
@@ -154,6 +171,7 @@ internal fun LibraryPane(
     arrival: Arrival = remember { Arrival() },
     initialSelection: Set<Long> = emptySet(),
     initialSearch: String? = null,
+    initialCategory: SoundTag? = null,
 ) {
     var dialog by rememberSaveable(stateSaver = DialogSaver) { mutableStateOf<ListDialog?>(null) }
     // Long-pressing a recording starts selection mode; it ends when nothing is selected.
@@ -161,10 +179,8 @@ internal fun LibraryPane(
     // A deleted playing recording keeps its open row, so it leaves in one move instead of folding up
     // first. Kept only while still listed (the delete failed); a leaving row must never change.
     var leaving by remember { mutableStateOf(emptyMap<Long, PlaybackUi>()) }
-    val filter = rememberListFilter(arrival, initialSearch)
-    val resources = LocalResources.current
-    val list = remember(recordings, filter.bookmarks, filter.search) { filter.shown(recordings.orEmpty(), resources) }
-
+    val filter = rememberListFilter(arrival, initialSearch, initialCategory)
+    val list = remember(recordings, filter.choices) { filter.shown(recordings.orEmpty()) }
     // A recording deleted, renamed elsewhere or filtered out leaves the selection; a failed delete frees its row.
     LaunchedEffect(list) {
         if (recordings == null) return@LaunchedEffect
@@ -178,6 +194,7 @@ internal fun LibraryPane(
         val title = rememberTitleSpace(maxWidth, maxHeight)
         RecordingList(
             list = list,
+            all = recordings.orEmpty(),
             title = title,
             playback = playback,
             leaving = leaving,
@@ -215,14 +232,18 @@ internal fun LibraryPane(
 }
 
 /**
- * Back leaves selection mode ([onEndSelection]) while [selecting], else closes the search. The list, drawn with the
- * answered modifier, shrinks a little with the swipe and grows back.
+ * Back leaves selection mode ([onEndSelection]) while [selecting], else closes the search, else the categories. The
+ * list, drawn with the answered modifier, shrinks a little with the swipe and grows back.
  */
 @Composable
 private fun rememberListBack(selecting: Boolean, filter: ListFilter, onEndSelection: () -> Unit): Modifier {
     val back = remember { BackPreview(leaves = false) }
-    back.Follow(enabled = selecting || filter.search != null) {
-        if (selecting) onEndSelection() else filter.search = null
+    back.Follow(enabled = selecting || filter.search != null || filter.categories) {
+        when {
+            selecting -> onEndSelection()
+            filter.search != null -> filter.search = null
+            else -> filter.closeCategories()
+        }
     }
     return back.modifier
 }
@@ -234,6 +255,7 @@ private fun rememberListBack(selecting: Boolean, filter: ListFilter, onEndSelect
 @Composable
 private fun RecordingList(
     list: List<Recording>,
+    all: List<Recording>,
     title: TitleSpace,
     playback: PlaybackUi,
     leaving: Map<Long, PlaybackUi>,
@@ -275,6 +297,7 @@ private fun RecordingList(
             }
         }
         if (filter.search != null) item(key = "search") { SearchField(filter, listItem()) }
+        if (filter.categories) item(key = "categories") { CategoryRow(filter, all, listItem()) }
         filter.emptyNote?.takeIf { list.isEmpty() }?.let { note -> item(key = "empty") { EmptyNote(note, listItem()) } }
         days.entries.forEachIndexed { index, (day, group) ->
             item(key = "day $day", contentType = DAY_ROW) {
@@ -379,13 +402,16 @@ private fun FadingHeader(hidden: Boolean, space: Dp, actions: RecorderActions, f
 }
 
 /**
- * What the list shows, from the ⋮ menu: only the bookmarked recordings while [bookmarks] is on, and only those with
- * [search]'s words in their name, or in the word for what they sound like, while it is open (not null).
+ * What the list shows, from the ⋮ menu: only the bookmarked recordings while [bookmarks] is on, only those with
+ * [search]'s words in their name while it is open (not null), and only those that sound like [category] while
+ * [categories] is open and one is chosen.
  */
 @Stable
-private class ListFilter(bookmarks: Boolean, search: String?) {
+private class ListFilter(bookmarks: Boolean, search: String?, categories: Boolean, category: SoundTag?) {
     var bookmarks by mutableStateOf(bookmarks)
     var search by mutableStateOf(search)
+    var categories by mutableStateOf(categories)
+    var category by mutableStateOf(category)
 
     /** Search was just chosen in the menu: its field takes the keyboard once. */
     var typing by mutableStateOf(false)
@@ -393,23 +419,32 @@ private class ListFilter(bookmarks: Boolean, search: String?) {
     /** Why an empty list is empty, said in its place; nothing when there are no recordings at all. */
     val emptyNote: Int?
         get() = when {
-            !search.isNullOrBlank() -> R.string.search_empty
+            !search.isNullOrBlank() || category != null -> R.string.search_empty
             bookmarks -> R.string.bookmarks_empty
             else -> null
         }
 
-    fun shown(list: List<Recording>, resources: Resources): List<Recording> {
+    /** Everything [shown] goes by. */
+    val choices get() = listOf(bookmarks, search, category)
+
+    fun shown(list: List<Recording>): List<Recording> {
         val words = search.orEmpty().trim()
-        if (!bookmarks && words.isEmpty()) return list
-        return list.filter { r ->
-            val heard = r.heard?.let { resources.getString(it.word) }.orEmpty()
-            (r.bookmarked || !bookmarks) && (r.name.contains(words, ignoreCase = true) || heard.contains(words, true))
+        if (!bookmarks && words.isEmpty() && category == null) return list
+        return list.filter {
+            (it.bookmarked || !bookmarks) &&
+                it.name.contains(words, ignoreCase = true) &&
+                (category == null || it.heard == category)
         }
     }
 
     fun openSearch() {
         search = search ?: ""
         typing = true
+    }
+
+    fun closeCategories() {
+        categories = false
+        category = null
     }
 }
 
@@ -418,17 +453,72 @@ private class ListFilter(bookmarks: Boolean, search: String?) {
  * both off, so it is seen dropping in.
  */
 @Composable
-private fun rememberListFilter(arrival: Arrival, search: String?): ListFilter {
-    val saver = listSaver<ListFilter, Any?>({ listOf(it.bookmarks, it.search) }) {
-        ListFilter(it[0] as Boolean, it[1] as String?)
+private fun rememberListFilter(arrival: Arrival, search: String?, category: SoundTag?): ListFilter {
+    val saver = listSaver<ListFilter, Any?>({ listOf(it.bookmarks, it.search, it.categories, it.category?.name) }) {
+        ListFilter(it[0] as Boolean, it[1] as String?, it[2] as Boolean, (it[3] as String?)?.let(SoundTag::valueOf))
     }
-    val filter = rememberSaveable(saver = saver) { ListFilter(false, search) }
+    val filter = rememberSaveable(saver = saver) { ListFilter(false, search, categories = category != null, category) }
     LaunchedEffect(arrival.id) {
         if (arrival.id == null) return@LaunchedEffect
         filter.bookmarks = false
         filter.search = null
+        filter.closeCategories()
     }
     return filter
+}
+
+/**
+ * ⋮ > Categories: a row above the list of what the recordings sound like ([SoundTag]), each with how many there are.
+ * A tap shows only those, a second tap all again; × closes the row and the whole list is back.
+ */
+@Composable
+private fun CategoryRow(filter: ListFilter, all: List<Recording>, modifier: Modifier) {
+    val counts = remember(all) { all.mapNotNull { it.heard }.groupingBy { it }.eachCount() }
+    Row(modifier.padding(start = CardInset).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(ChipGap),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (counts.isEmpty()) {
+                Text(stringResource(R.string.categories_empty), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            SoundTag.entries.filter { it in counts }.forEach { tag ->
+                CategoryChip(tag, counts.getValue(tag), chosen = filter.category == tag) {
+                    filter.category = tag.takeIf { filter.category != tag }
+                }
+            }
+        }
+        IconButton(onClick = filter::closeCategories, Modifier.padding(end = ChipGap)) {
+            Icon(
+                painterResource(R.drawable.ic_close),
+                stringResource(R.string.action_close_categories),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+/** One category: its three violet letters and how many recordings sound like it, lit while [chosen]. */
+@Composable
+private fun CategoryChip(tag: SoundTag, count: Int, chosen: Boolean, onClick: () -> Unit) {
+    val fill = if (chosen) HeardViolet.copy(alpha = CHOSEN_ALPHA) else MaterialTheme.colorScheme.surfaceContainerHigh
+    Row(
+        Modifier
+            .clip(CircleShape)
+            .background(fill)
+            .toggleable(value = chosen, role = Role.Checkbox, onValueChange = { onClick() })
+            .padding(ChipPadding),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(stringResource(tag.mark), color = HeardViolet, style = BodyType.copy(fontWeight = FontWeight.Medium))
+        Text(
+            text = count.toString(),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = SmallType,
+            modifier = Modifier.padding(start = ChipCountGap),
+        )
+    }
 }
 
 /**
@@ -659,6 +749,10 @@ private fun Header(
                 MenuItem(R.string.action_search, R.drawable.ic_search) {
                     menuOpen = false
                     filter.openSearch()
+                }
+                MenuItem(R.string.action_categories, R.drawable.ic_category, checked = filter.categories) {
+                    menuOpen = false
+                    if (filter.categories) filter.closeCategories() else filter.categories = true
                 }
                 MenuItem(R.string.background_title, R.drawable.ic_battery) {
                     menuOpen = false

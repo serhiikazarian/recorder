@@ -418,14 +418,14 @@ private fun CardTitle(
             val baseline = Modifier.alignByBaseline()
             if (recording.wav) Mark(R.string.wav_mark, LoudOrange, baseline)
             if (recording.overdub) Mark(R.string.overdub_mark, MaterialTheme.colorScheme.tertiary, baseline)
-            recording.heard?.let { Mark(it.word, MaterialTheme.colorScheme.onSurfaceVariant, baseline) }
+            recording.heard?.let { Mark(it.mark, HeardViolet, baseline) }
         }
     }
 }
 
 /**
- * A small word after a recording's length, the orange "wav", the cyan "odb" or what it sounds like, with a faint glow
- * of its colour.
+ * A small word after a recording's length, the orange "wav", the cyan "odb" or the violet of what it sounds like
+ * ("gtr", "vox"...), with a faint glow of its colour.
  */
 @Composable
 private fun Mark(text: Int, color: Color, modifier: Modifier) {
@@ -442,8 +442,8 @@ private fun Mark(text: Int, color: Color, modifier: Modifier) {
     )
 }
 
-/** The word for what a recording sounds like. */
-internal val SoundTag.word: Int
+/** The three letters for what a recording sounds like. */
+internal val SoundTag.mark: Int
     get() = when (this) {
         SoundTag.SPEECH -> R.string.heard_speech
         SoundTag.SINGING -> R.string.heard_singing
