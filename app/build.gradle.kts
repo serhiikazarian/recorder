@@ -81,6 +81,9 @@ android {
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
     }
 
+    // YAMNet's model is read straight from the APK, so it stays as it is, uncompressed (see Yamnet.open).
+    androidResources { noCompress += "tflite" }
+
     signingConfigs {
         if (releaseStoreFile != null) {
             create("release") {
@@ -139,8 +142,6 @@ android {
         // YAMNet's link to Play services for the 64-bit emulator (1.4 MB): the phone test and the app there go
         // without tags (Yamnet.open), as before 4.81.
         jniLibs {
-            // Packed in the APK, unpacked by Android on install: a smaller download for a larger app on the phone.
-            useLegacyPackaging = true
             excludes += setOf(
                 "lib/x86_64/liblitert_jni.so",
                 "lib/x86_64/liblitert_compiledmodel_gms_client.so",
@@ -201,7 +202,7 @@ abstract class FetchYamnet : DefaultTask() {
         check(kinds.all { it in names }) { "Not among YAMNet's names of sounds: ${kinds - names.toSet()}" }
         val keep = names.indices.filter { names[it] in kinds }
         val dir = outputDir.get().asFile.apply { mkdirs() }
-        File(dir, "yamnet.bin").writeBytes(keepSounds(bytes, names.size, keep))
+        File(dir, "yamnet.tflite").writeBytes(keepSounds(bytes, names.size, keep))
         File(dir, "yamnet_labels.txt").writeText(keep.joinToString("\n", postfix = "\n") { names[it] })
     }
 

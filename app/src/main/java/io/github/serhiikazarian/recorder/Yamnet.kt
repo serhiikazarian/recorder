@@ -8,7 +8,6 @@ import com.google.ai.edge.litert.TensorBuffer
 import com.google.android.gms.litert.LiteRt
 import com.google.android.gms.tasks.Tasks
 import java.io.Closeable
-import java.io.File
 import java.util.concurrent.TimeUnit
 
 /**
@@ -45,9 +44,7 @@ internal class Yamnet private constructor(
 
     companion object {
         private const val TAG = "Yamnet"
-
-        /** Packed in the APK (where LiteRT cannot read it), unpacked to [modelFile]. */
-        private const val MODEL = "yamnet.bin"
+        private const val MODEL = "yamnet.tflite"
         private const val LABELS = "yamnet_labels.txt"
 
         /** How long Play services may take to start its engine (it may fetch it first), in seconds. */
@@ -59,8 +56,7 @@ internal class Yamnet private constructor(
          */
         fun open(context: Context): Yamnet? = try {
             val environment = Tasks.await(LiteRt.initialize(context), START_WAIT_S, TimeUnit.SECONDS)
-            val options = CompiledModel.Options(Accelerator.CPU)
-            val model = CompiledModel.create(modelFile(context).path, options, environment)
+            val model = CompiledModel.create(context.assets, MODEL, CompiledModel.Options(Accelerator.CPU), environment)
             val labels = context.assets.open(LABELS).bufferedReader().readLines().filter { it.isNotBlank() }
             val yamnet = Yamnet(environment, model, labels)
             if (yamnet.scores(FloatArray(YAMNET_SLICE)).size == labels.size) {
@@ -76,21 +72,6 @@ internal class Yamnet private constructor(
         } catch (e: LinkageError) {
             Log.w(TAG, "YAMNet cannot run on this phone", e)
             null
-        }
-
-        /**
-         * The model unpacked into the code cache once, whole or not at all; Android empties that cache when the app is
-         * updated, so the next model is unpacked in its turn.
-         */
-        private fun modelFile(context: Context): File = File(context.codeCacheDir, "yamnet.tflite").also { file ->
-            if (file.exists()) return@also
-            val part = File.createTempFile("yamnet", null, context.codeCacheDir)
-            try {
-                context.assets.open(MODEL).use { from -> part.outputStream().use { from.copyTo(it) } }
-                check(part.renameTo(file)) { "Could not unpack YAMNet's model" }
-            } finally {
-                part.delete()
-            }
         }
 
         /** Whether the overdub's part, [stretches] mono at [rate] a second, is sung ([Hearing.sungOrPlayed]). */

@@ -1,1 +1,2 @@
 - The data-sync permission that Play services still brought into 4.83 is left out too (Serj: "Did we break online only for update check").
+- YAMNet's model and engine are stored unpacked again, as before 4.83: read straight from the APK, no 5.5 MB more on the phone (Serj: "undo all these").
