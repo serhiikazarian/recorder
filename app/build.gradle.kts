@@ -173,43 +173,6 @@ ktlint {
     android.set(true)
 }
 
-/**
- * [model] (a .tflite) cut to the sounds at [keep], indexes into its [sounds] in their order: their rows of the last
- * layer move to the front, the rest are zeroed (they pack to nearly nothing in the APK), and every size of [sounds]
- * becomes keep.size. The kept sounds score exactly as before: the layer has one scale for all its rows.
- */
-fun keepSounds(model: ByteArray, sounds: Int, keep: List<Int>): ByteArray {
-    val b = ByteBuffer.wrap(model).order(ByteOrder.LITTLE_ENDIAN)
-
-    fun ref(at: Int) = at + b.getInt(at)
-
-    fun field(table: Int, i: Int): Int? {
-        val vtable = table - b.getInt(table)
-        val at = 4 + 2 * i
-        val off = if (at < b.getShort(vtable)) b.getShort(vtable + at).toInt() else 0
-        return if (off == 0) null else table + off
-    }
-
-    fun items(vector: Int) = (0 until b.getInt(vector)).map { vector + 4 + 4 * it }
-
-    // The .tflite layout (a flatbuffer): Model field 2 subgraphs, 4 buffers; Tensor 0 shape, 2 buffer; Buffer 0 data.
-    val root = ref(0)
-    val buffers = items(ref(field(root, 4)!!)).map(::ref)
-    val tensors = items(ref(field(ref(items(ref(field(root, 2)!!)).first()), 0)!!)).map(::ref)
-    for (tensor in tensors) {
-        val dims = items(ref(field(tensor, 0) ?: continue)).filter { b.getInt(it) == sounds }
-        dims.forEach { b.putInt(it, keep.size) }
-        if (dims.isEmpty()) continue
-        val data = field(buffers[field(tensor, 2)?.let(b::getInt) ?: 0], 0)?.let(::ref) ?: continue
-        val row = b.getInt(data) / sounds
-        val rows = ByteArray(row * sounds)
-        keep.forEachIndexed { i, s -> System.arraycopy(model, data + 4 + row * s, rows, row * i, row) }
-        b.putInt(data, row * keep.size)
-        System.arraycopy(rows, 0, model, data + 4, rows.size)
-    }
-    return model
-}
-
 // YAMNet, Google's sound recogniser (Apache-2.0, AudioSet's 521 kinds of sound), for SoundTags and the overdub's voice
 // check: fetched when the app is built rather than kept in git, checked against its known hash, its names of sounds
 // taken from inside it (a .tflite carries them as a zip at its end), and cut to the kinds SoundTag.kt's Family lists.
@@ -240,6 +203,43 @@ abstract class FetchYamnet : DefaultTask() {
         val dir = outputDir.get().asFile.apply { mkdirs() }
         File(dir, "yamnet.bin").writeBytes(keepSounds(bytes, names.size, keep))
         File(dir, "yamnet_labels.txt").writeText(keep.joinToString("\n", postfix = "\n") { names[it] })
+    }
+
+    /**
+     * [model] (a .tflite) cut to the sounds at [keep], indexes into its [sounds] in their order: their rows of the last
+     * layer move to the front, the rest are zeroed (they pack to nearly nothing in the APK), and every size of [sounds]
+     * becomes keep.size. The kept sounds score exactly as before: the layer has one scale for all its rows.
+     */
+    private fun keepSounds(model: ByteArray, sounds: Int, keep: List<Int>): ByteArray {
+        val b = ByteBuffer.wrap(model).order(ByteOrder.LITTLE_ENDIAN)
+
+        fun ref(at: Int) = at + b.getInt(at)
+
+        fun field(table: Int, i: Int): Int? {
+            val vtable = table - b.getInt(table)
+            val at = 4 + 2 * i
+            val off = if (at < b.getShort(vtable)) b.getShort(vtable + at).toInt() else 0
+            return if (off == 0) null else table + off
+        }
+
+        fun items(vector: Int) = (0 until b.getInt(vector)).map { vector + 4 + 4 * it }
+
+        // The .tflite (a flatbuffer): Model field 2 subgraphs, 4 buffers; Tensor 0 shape, 2 buffer; Buffer 0 data
+        val root = ref(0)
+        val buffers = items(ref(field(root, 4)!!)).map(::ref)
+        val tensors = items(ref(field(ref(items(ref(field(root, 2)!!)).first()), 0)!!)).map(::ref)
+        for (tensor in tensors) {
+            val dims = items(ref(field(tensor, 0) ?: continue)).filter { b.getInt(it) == sounds }
+            dims.forEach { b.putInt(it, keep.size) }
+            if (dims.isEmpty()) continue
+            val data = field(buffers[field(tensor, 2)?.let(b::getInt) ?: 0], 0)?.let(::ref) ?: continue
+            val row = b.getInt(data) / sounds
+            val rows = ByteArray(row * sounds)
+            keep.forEachIndexed { i, s -> System.arraycopy(model, data + 4 + row * s, rows, row * i, row) }
+            b.putInt(data, row * keep.size)
+            System.arraycopy(rows, 0, model, data + 4, rows.size)
+        }
+        return model
     }
 }
 
