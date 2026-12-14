@@ -166,6 +166,7 @@ internal fun mono(samples: ShortBuffer, channels: Int): FloatArray {
     }
 }
 
+/** [pieces] one after another, in one array. */
 internal fun joined(pieces: List<FloatArray>): FloatArray {
     val all = FloatArray(pieces.sumOf { it.size })
     var at = 0

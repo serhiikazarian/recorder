@@ -48,7 +48,7 @@ private fun sounding(yamnet: Yamnet, sound: FloatArray, fromEnd: Boolean): (Int)
     val hop = YAMNET_RATE * EDGE_HOP_MS / 1000
     val from = if (fromEnd) sound.size - i * hop - YAMNET_SLICE else i * hop
     val slice = FloatArray(YAMNET_SLICE) { sound.getOrElse(from + it) { 0f } }
-    !Hearing(listOf(yamnet.scores(slice)), yamnet.labels).heardNothing()
+    yamnet.hearsSound(slice)
 }
 
 /** [lengthMs] of the sound of [uri] from [fromMs] on, mono at [YAMNET_RATE]. Blocking. */

@@ -136,7 +136,7 @@ internal fun fitEcho(stretches: List<EchoStretch>, share: Float = 1f): Echo {
     val songs = stretches.indices.map { spectra(stretches[it].reference, whole[it] + TAIL - 1) }
     val paths = stretches.first().voices.indices.map { c ->
         val voices = stretches.indices.map { spectra(stretches[it].voices[c], whole[it]) }
-        (0 until BINS).toList().onCores { k -> fitPitch(k, voices, songs) }.reduce(FloatArray::plus)
+        joined((0 until BINS).toList().onCores { k -> fitPitch(k, voices, songs) })
     }
     return Echo(paths, share)
 }

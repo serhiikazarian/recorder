@@ -31,6 +31,9 @@ internal class Yamnet private constructor(
         return outputs[0].readFloat()
     }
 
+    /** Whether it hears a voice or music in [slice] ([Hearing.heardNothing]): a knock or hiss is not one. */
+    fun hearsSound(slice: FloatArray): Boolean = !Hearing(listOf(scores(slice)), labels).heardNothing()
+
     /** What it hears in [sound], mono at [rate] a second, slice by slice. */
     fun hear(sound: List<FloatArray>, rate: Int): Hearing =
         Hearing(sound.flatMap { yamnetSlices(atYamnetRate(it, rate)) }.map(::scores), labels)

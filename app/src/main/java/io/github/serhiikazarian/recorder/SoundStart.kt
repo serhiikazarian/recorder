@@ -4,7 +4,6 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.media.AudioFormat
 import android.media.AudioRecord
-import android.media.MediaRecorder
 import android.os.SystemClock
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -19,11 +18,12 @@ private const val BUFFER_S = 4
 
 /**
  * Waits for a voice or music on the microphone ([StartRules]), beside the take already recording, and gives the
- * [SystemClock.elapsedRealtime] the take starts from. A listener the phone refuses starts it now, and without YAMNet
+ * [SystemClock.elapsedRealtime] the take starts from. Listens on the take's own path ([music] as it was started), so
+ * the phone never switches the take's sound for it. A listener the phone refuses starts it now, and without YAMNet
  * the level alone decides: a refused part never stops a take. The caller has checked the microphone permission.
  */
-internal suspend fun awaitSound(context: Context): Long = withContext(Dispatchers.IO) {
-    val record = listener(context) ?: return@withContext SystemClock.elapsedRealtime()
+internal suspend fun awaitSound(context: Context, music: Boolean): Long = withContext(Dispatchers.IO) {
+    val record = listener(context, music) ?: return@withContext SystemClock.elapsedRealtime()
     val from = SystemClock.elapsedRealtime()
     try {
         Yamnet.open(context).use { firstSound(record, from, it) }
@@ -47,18 +47,22 @@ private suspend fun firstSound(record: AudioRecord, from: Long, yamnet: Yamnet?)
         hop.copyInto(window, YAMNET_SLICE - read, 0, read)
         val judge = rules.hop(levelDb(hop, read), at = from + heard * 1000 / YAMNET_RATE)
         heard += read
-        // Started by a loud stretch YAMNet does not hear as nothing ([Hearing.heardNothing]): a voice or music.
-        if (judge && yamnet?.let { Hearing(listOf(it.scores(window)), it.labels).heardNothing() } != true) {
-            return checkNotNull(rules.startAt)
-        }
+        // Started by a loud stretch YAMNet hears as a voice or music, or by any without it.
+        if (judge && yamnet?.hearsSound(window) != false) return checkNotNull(rules.startAt)
     }
 }
 
-/** A mono listener at YAMNet's rate on the chosen microphone, already listening; null when the phone refuses. */
+/**
+ * A mono listener at YAMNet's rate on the chosen microphone, already listening: on the first path the phone gives, in
+ * the take's own order ([AudioInput.sources]); null when it refuses them all.
+ */
+private fun listener(context: Context, music: Boolean): AudioRecord? =
+    AudioInput.sources(context, music).firstNotNullOfOrNull { listener(context, it) }
+
 @SuppressLint("MissingPermission")
-private fun listener(context: Context): AudioRecord? = try {
+private fun listener(context: Context, source: Int): AudioRecord? = try {
     val record = AudioRecord.Builder()
-        .setAudioSource(MediaRecorder.AudioSource.MIC)
+        .setAudioSource(source)
         .setAudioFormat(
             AudioFormat.Builder()
                 .setSampleRate(YAMNET_RATE)
@@ -76,6 +80,6 @@ private fun listener(context: Context): AudioRecord? = try {
     record.startRecording()
     record
 } catch (e: Exception) {
-    Log.w("SoundStart", "Cannot listen for the take's sound: it starts now", e)
+    Log.w("SoundStart", "Cannot listen for the take's sound from source $source", e)
     null
 }

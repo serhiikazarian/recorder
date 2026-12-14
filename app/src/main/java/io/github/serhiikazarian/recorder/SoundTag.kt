@@ -151,7 +151,7 @@ internal class Hearing(scores: List<FloatArray>, labels: List<String>) {
         return if (ours + theirs > 0f) ours / (ours + theirs) else 0.5f
     }
 
-    /** Nothing sung or played in an overdub's part: no voice, instrument, whistle or music over its bar. */
+    /** Nothing sung or played: no voice, instrument, whistle or music over its bar. */
     fun heardNothing(): Boolean = over(VOICES) == null && over(PLAYS) == null && this[Family.MUSIC] < Family.MUSIC.bar
 
     private fun over(families: List<Family>, share: Float = OVER_BAR): Family? =

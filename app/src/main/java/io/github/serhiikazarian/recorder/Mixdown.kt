@@ -206,14 +206,16 @@ internal object Mixdown {
         return firsts.map { it.coerceAtLeast(0) }.distinct().map { first ->
             val stretch = ArrayList<Chunk>(LISTEN_CHUNKS)
             chunks(from, layout, every = 1, first, last = first + LISTEN_CHUNKS) { stretch += it }
-            stretch.onCores { chunk ->
-                val out = FloatArray(chunk.frames * channels).also { part.mix(chunk, it) }
-                FloatArray(chunk.frames) { f ->
-                    var sum = 0f
-                    for (c in 0 until channels) sum += out[f * channels + c]
-                    sum / channels
-                }
-            }.fold(FloatArray(0), FloatArray::plus)
+            joined(
+                stretch.onCores { chunk ->
+                    val out = FloatArray(chunk.frames * channels).also { part.mix(chunk, it) }
+                    FloatArray(chunk.frames) { f ->
+                        var sum = 0f
+                        for (c in 0 until channels) sum += out[f * channels + c]
+                        sum / channels
+                    }
+                },
+            )
         }
     }
 

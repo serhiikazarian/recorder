@@ -35,6 +35,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.graphics.ColorUtils
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -250,7 +251,7 @@ class RecordingService : Service() {
         val take = jobs ?: return
         mutableState.value = active.copy(listening = true)
         scope.launch(take) {
-            val at = withTimeoutOrNull(LISTEN_MS) { awaitSound(applicationContext) }
+            val at = withTimeoutOrNull(LISTEN_MS) { awaitSound(applicationContext, music = active.music) }
             val now = state.value as? RecState.Active ?: return@launch
             if (at == null) {
                 Recorder.warn(this@RecordingService, R.string.nothing_heard)
@@ -593,12 +594,12 @@ class RecordingService : Service() {
     }
 
     /**
-     * Has the stopped recording written out and published ([Takes.finishRecording]), and keeps the service,
-     * in the foreground and awake, until that is done: left alone in the background the app may be put to sleep
-     * halfway, and the take would wait for the next start. Meanwhile the notification says that it is being saved,
-     * from Stop on, so the pill goes at once; in the app, its card comes down slowly ([Recordings.saving]). Nothing
-     * kept is silent only for a take stopped as soon as it began: a longer one with no sound in it is a loss, and is
-     * said.
+     * Has the stopped recording written out and published ([Takes.finishRecording]), and the wait before its sound
+     * cut ([listen]), and keeps the service, in the foreground and awake, until that is done: left alone in the
+     * background the app may be put to sleep halfway, and the take would wait for the next start. Meanwhile the
+     * notification says that it is being saved, from Stop on, so the pill goes at once; in the app, its card comes
+     * down slowly ([Recordings.saving]). Nothing kept is silent only for a take stopped as soon as it began: a longer
+     * one with no sound in it is a loss, and is said.
      */
     private fun save(active: RecState.Active, end: TakeEnd, how: Finish) {
         val app = applicationContext
@@ -607,9 +608,10 @@ class RecordingService : Service() {
         val head = active.headMs
         saving++
         holdCpu()
+        var cut: Deferred<Boolean>? = null
         val done = Takes.finishRecording(this, active.uri, active.elapsedMs(), end) { saved ->
             // Saved whole first; only then is the wait before its sound cut, as any trim is.
-            if (saved == Saved.YES && head > 0) Trims.trimInBackground(app, active.uri, head, Trims.TO_END_MS)
+            if (saved == Saved.YES && head > 0) cut = Trims.trimInBackground(app, active.uri, head, Trims.TO_END_MS)
             when (saved) {
                 Saved.LATER -> Recorder.warn(app, R.string.error_saving)
                 Saved.YES -> if (tell) Recorder.warn(app, R.string.error_interrupted)
@@ -619,6 +621,8 @@ class RecordingService : Service() {
         scope.launch {
             showSaving()
             done.join()
+            // The cut too, in the foreground: left in the background, the app could be stopped halfway through it.
+            if (cut?.await() == false) Recorder.notify(app, R.string.error_trim)
             saving--
             letGo()
         }
