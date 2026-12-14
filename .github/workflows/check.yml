@@ -97,8 +97,11 @@ jobs:
       - name: Name the failed pictures
         if: failure() && steps.gradle.outcome == 'failure'
         run: |
-          grep -rhoE --include='*.xml' '<testcase name="[^"]+"|<failure message="[^"]{0,400}' app/build \
-            | grep -B1 '<failure' | head -60 || true
+          grep -rhoE --include='*.xml' '<testcase name="[^"]+"|<(failure|error) message="[^"]{0,400}' app/build \
+            | grep -B1 -E '<(failure|error)' | head -60 || true
+          # A picture that could not be drawn at all leaves no XML: the report's own words then.
+          find app/build/reports/screenshotTest -name '*.html' -exec grep -hoE '(Exception|Error)[^<]{0,300}' {} + \
+            | sort -u | head -20 || true
 
       - name: Keep the reports
         if: always()
