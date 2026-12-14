@@ -9,7 +9,8 @@ class LeadTest {
 
     /** What YAMNet heard: [heard] kinds at their score, every other kind 0. */
     private fun hearing(vararg heard: Pair<String, Float>): Hearing {
-        val scores = FloatArray(labels.size).also { s -> heard.forEach { (kind, score) -> s[labels.indexOf(kind)] = score } }
+        val scores = FloatArray(labels.size)
+        heard.forEach { (kind, score) -> scores[labels.indexOf(kind)] = score }
         return Hearing(listOf(scores), labels)
     }
 
