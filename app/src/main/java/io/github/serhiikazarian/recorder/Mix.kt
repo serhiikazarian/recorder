@@ -392,11 +392,11 @@ internal fun balance(
     val voice = soundingLevel(powers)
     // Only hiss, too quiet to raise all the way: the take and the song both as they were (Serj's pick, 4.90).
     if (nothing && gainTo(voice, PART) == MAX_GAIN) return 1f to 1f
-    val played = mixer.backingAlone?.heard(chunks) ?: return gains(voice, 0f)
+    val song = mixer.backingAlone?.heard(chunks) ?: return gains(voice, 0f)
     val sounding = sounding(powers)
-    val backingLevel = sqrt(sounding.map { played[it].power }.average()).toFloat()
+    val backingLevel = sqrt(sounding.map { song[it].power }.average()).toFloat()
     if (voice == 0f) return gains(0f, backingLevel)
-    val over = standsOver(sounding.bands(part), sounding.bands(played))
+    val over = standsOver(sounding.bands(part), sounding.bands(song))
     val (voiceGain, backingGain) = gains(voice, voice / 10f.pow(over / 20))
     val plain = 20 * log10(voice / backingLevel)
     val down = sungTrimDb(over - plain) * (1 - played)
