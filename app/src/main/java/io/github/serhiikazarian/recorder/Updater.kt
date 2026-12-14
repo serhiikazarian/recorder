@@ -34,6 +34,9 @@ object Updater {
     private const val LATEST = "https://api.github.com/repos/serhiikazarian/recorder/releases/latest"
     private const val TIMEOUT_MS = 15_000
 
+    /** The most a download may run to when neither GitHub nor the server tells its size: many times the APK's. */
+    private const val MAX_APK_BYTES = 200L * 1024 * 1024
+
     fun installedVersion(context: Context): String {
         val manager = context.packageManager
         val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -84,6 +87,7 @@ object Updater {
                     throw IOException("Download answered ${connection.responseCode}")
                 }
                 val total = connection.contentLengthLong.takeIf { it > 0 } ?: release.sizeBytes
+                val limit = if (total > 0) total else MAX_APK_BYTES
                 val sha256 = MessageDigest.getInstance("SHA-256")
                 connection.inputStream.use { input ->
                     file.outputStream().use { output ->
@@ -97,6 +101,7 @@ object Updater {
                             output.write(buffer, 0, read)
                             sha256.update(buffer, 0, read)
                             done += read
+                            if (done > limit) throw IOException("Download ran past $limit bytes")
                             val percent = if (total > 0) (done * 100 / total).toInt() else -1
                             if (percent != lastShown) {
                                 lastShown = percent

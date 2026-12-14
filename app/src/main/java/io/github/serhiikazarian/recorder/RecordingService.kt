@@ -613,9 +613,7 @@ class RecordingService : Service() {
                 Saved.NOTHING -> if (tell || lasted) Recorder.warn(app, R.string.error_lost)
             }
             // Saved whole first; only then is the wait before its sound cut, as any trim is, before its card lands.
-            if (saved == Saved.YES && head > 0 && !Trims.trimInBackground(app, file, head, Trims.TO_END_MS).await()) {
-                Recorder.notify(app, R.string.error_trim)
-            }
+            if (saved == Saved.YES && head > 0) Trims.trimInBackground(app, file, head, Trims.TO_END_MS).await()
         }
         scope.launch {
             showSaving()

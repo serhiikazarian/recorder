@@ -262,8 +262,7 @@ class MainViewModel(private val app: Application, private val kept: SavedStateHa
         // Runs on, and keeps the recording shut, even if this screen closes before it is done.
         val trimmed = Trims.trimInBackground(app, recording.uri, startMs, endMs)
         viewModelScope.launch {
-            val ok = trimmed.await()
-            if (!ok) Recorder.notify(app, R.string.error_trim)
+            trimmed.await()
             refresh()
         }
     }

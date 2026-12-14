@@ -66,7 +66,7 @@ internal class EchoStretch(val voices: List<FloatArray>, val reference: FloatArr
  * The echo's path into each channel of the voice: for each pitch, how each of the last [TAIL] windows sounds now; and
  * the [share] of it taken out, 0 to 1.
  */
-internal class Echo(private val paths: List<FloatArray>, private val share: Float = 1f) {
+internal class Echo(private val paths: List<FloatArray>, private val share: Float) {
     /** [stretch]'s voices with the echo taken out; as long, each. */
     fun clean(stretch: EchoStretch): List<FloatArray> =
         clean(stretch.voices, spectra(stretch.reference, (stretch.voices.first().size - 1) / HOP + TAIL - 1))

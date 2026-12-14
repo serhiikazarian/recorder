@@ -6,9 +6,10 @@ package io.github.serhiikazarian.recorder
  * "turn this 6 rules into ratios wherever possible and create neat and straightforward system").
  *
  *   part         its lead over the song
- *   sung         -6 dB, to -11 in the song's gaps, and up to 2 dB more over a song of instruments
- *   played       +15 dB, up to 6 less the further its peaks stand over its loudness ([spikyCutDb]), and nudged
- *                by its instrument where the song has none of it ([NUDGES])
+ *   sung         down [SUNG_DOWN_DB], [SUNG_GAPS_DB] more in the song's gaps, and up to [SUNG_OVER_PLAYED_DB] more
+ *                over a song of instruments
+ *   played       up [PLAYED_OVER_DB], up to [SPIKY_CUT_DB] less the further its peaks stand over its loudness
+ *                ([spikyCutDb]), and nudged by its instrument where the song has none of it ([NUDGES])
  *   in between   the two blended by how played it is ([Lead.played]); the song's room echo taken out by as much
  *
  * Below the song the part comes down, over it the song does: neither is raised for it. How surely anything is in the

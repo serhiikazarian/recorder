@@ -1,0 +1,3 @@
+- Trim: on a long recording, letting a handle go on its empty end zooms the bar in no closer than a pinch can (8×), where the waveform still has its detail.
+- A trim that fails now always says so, even if you left the screen before it finished.
+- Check for updates stops a download that runs longer than GitHub said it would.

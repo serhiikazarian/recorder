@@ -55,7 +55,7 @@ object Trims {
 
     /**
      * [trim] in the background, marked as trimming from this moment (see [isTrimming]). It runs on
-     * even if the screen that asked for it closes. The answer: whether it was trimmed.
+     * even if the screen that asked for it closes. The answer: whether it was trimmed; if not, the user is told.
      */
     fun trimInBackground(context: Context, uri: Uri, startMs: Long, endMs: Long): Deferred<Boolean> {
         val app = context.applicationContext
@@ -65,7 +65,10 @@ object Trims {
             try {
                 // Its sound changes, so its waveform goes, before and after, in case one is being read.
                 Waveforms.forget(app, id)
-                trim(app, uri, startMs, endMs).also { Waveforms.forget(app, id) }
+                trim(app, uri, startMs, endMs).also { ok ->
+                    Waveforms.forget(app, id)
+                    if (!ok) Recorder.notify(app, R.string.error_trim)
+                }
             } finally {
                 release()
             }
