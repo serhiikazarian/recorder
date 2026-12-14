@@ -31,16 +31,16 @@ Only what a new session needs: one rule in one place, no history (that goes in c
 - Releases only for significant changes (new feature, fix Serj notices, sound change). Tweaks, cleanups and tests add a line to `release-notes/next.md` and ship with the next one; docs or CI only: no line. Unsure: no release, say so.
 - A release is yours to run, Serj never goes to GitHub: lines in `next.md`, stage, `python3 tools/release.py "<what changed>" -m "<trailers>"` (version +1/+0.01, notes renamed, one commit), push. CI publishes after the checks.
 - Pictures: refactors leave them unchanged; a meant change names them in the commit (`[new pictures: Setup]`), then `--take`, look, commit.
-- Before each push: `python3 tools/style.py` (~5 s; ktlint fixes what it can, lists the rest and long functions). `/ship` runs this section in order; `recording-safety-reviewer` checks a change to recording, saving, trim or the mix against the rules below. `.claude/settings.json` (style after each edit, push guard, Google's EGM plugin) works only in Remote Control or local sessions: cloud threads skip repo hooks and plugins.
+- Before each push: `python3 tools/style.py` (~5 s; ktlint fixes what it can, lists the rest and long functions). `/ship` runs this section in order; `recording-safety-reviewer` checks a change to recording, saving, trim or the mix, `screen-rules-reviewer` one to the screens, against the rules below. `.claude/settings.json` (style after each edit, push guard, Google's EGM plugin) works only in Remote Control or local sessions: cloud threads skip repo hooks and plugins.
 - Stalls: queued 5+ min, tell Serj and dispatch `check.yml` by hand. A failure the change can't explain: re-run failed jobs once. Never poll; `grep -m20` the log.
 
 ## Rules that bite (each one broke before; `LessonsTest` reads the source to guard the media ones)
 - **Never lose a recording.** Raw take first, file built from it after Stop or next start (`Recovery.settle`); journal before every risky step; raw take deleted last. Trim: spare + `TrimNote` first, recording locked (`usable()`). `IS_PENDING` only on new files.
-- **Flags by name.** Yes/no values side by side (`Recording`'s bookmarked/wav/overdub, `MixNote`'s loop/wav) always passed by name: swapped, they compile.
+- **Flags by name.** Yes/no values side by side (`Recording`'s bookmarked/wav/overdub, `MixNote`'s loop/wav) always passed by name: swapped, they compile (`FlagsByNameTest`).
 - **Threads.** Record start/stop on main; every other wait off it, masked by motion.
 - **Hidden app:** nothing loops; outside the app nothing animates.
 - **Seek thumb** on its own clock (`SeekGlide`), never the raw position.
-- **Audio.** Music mode and overdub voice on the clean path (`WavTake`); a refused part drops silently, never stops a take. Overdub mix sound is Serj's approved baseline: refactors must not change a sample.
+- **Audio.** Music mode and overdub voice on the clean path (`WavTake`); a refused part drops silently, never stops a take. Overdub mix sound is Serj's approved baseline: refactors must not change a sample (`SoundPrintTest`; a change Serj approved updates its print).
 - **List:** new cards bounce until saved; slide to top by pixels, never a fade or jump.
 - Waveform reader never seeks (`advance()`). UI sounds quiet, never while recording. Online only for the tapped update check.
 - **CI.** Test tasks need 2 GB (at 512 MB the picture run broke down). Dependencies from Google's copy of Maven Central first (Maven Central answers CI 429). Never make CI pass a broken picture check.

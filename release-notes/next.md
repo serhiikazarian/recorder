@@ -1,1 +1,2 @@
 - An overdub played on an instrument through the speaker is mixed a little faster after Stop: the song's sound under each moment is worked out once, not again for every next moment. The mix sounds exactly as before.
+- Behind the scenes: new checks catch any unplanned change to the overdub or Music mode sound, and a recording's yes/no settings passed in the wrong order.

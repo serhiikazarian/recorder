@@ -11,7 +11,8 @@ The rules are in CLAUDE.md ("Check and release"); this is their order. Do each s
    line around a local `fun`, every new word in both `values/` and `values-uk/`. Then `python3 tools/style.py`:
    it fixes Kotlin style in place and lists what is left.
 2. **Recording-safety review** when the diff touches recording, saving, trim or the overdub mix: run the
-   `recording-safety-reviewer` agent and fix what it finds first.
+   `recording-safety-reviewer` agent and fix what it finds first. **Screen review** when it touches `ui/`, `res/`,
+   the widget or the notification: the `screen-rules-reviewer` agent, the same way. Both at once when both apply.
 3. **Release or not.** New feature, a fix Serj notices, or any sound change: release. Tweak, cleanup, test: a line in
    `release-notes/next.md`, no release. Docs or CI only: no line, no release. Unsure: no release, and say so.
    A feature Serj asked to release after each change (see project memory) is released.
