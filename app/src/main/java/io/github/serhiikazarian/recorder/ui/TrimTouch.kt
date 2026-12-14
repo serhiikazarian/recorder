@@ -138,7 +138,7 @@ internal fun rememberTouch(
                         currentOnRangeChange(before)
                     }
                 },
-                onPush = { zoom.widen(scope, toStart = it == Grip.Start, still = currentStill) },
+                onPush = { zoom.widen(scope, toStart = it == Grip.Start, still = currentStill, onWhole = tick) },
                 onPinch = zoom::pinch,
                 onPinchEnd = { zoom.settle(scope, currentStill, tick) },
                 onSnap = tick,

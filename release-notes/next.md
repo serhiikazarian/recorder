@@ -1,0 +1,1 @@
+- Trim's zoom out from the bar's edge is a little slower and smoother, with a tick as it reaches the whole recording.

@@ -1,5 +1,6 @@
 package io.github.serhiikazarian.recorder.ui
 
+import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Stable
@@ -27,6 +28,9 @@ private const val SNAP_MS = 240
 
 /** How long the bar takes to zoom in by itself once a handle is let go on its empty end ([TrimZoom.frame]). */
 private const val FRAME_MS = 400
+
+/** How long it takes to zoom back out from a handle pushed against its side ([TrimZoom.widen]): a little slower. */
+private const val WIDEN_MS = 650
 
 /** The part of the recording the trim bar shows, from [start], [span] long, in ms. */
 internal data class TrimView(val start: Float, val span: Float) {
@@ -119,24 +123,35 @@ internal class TrimZoom(private val duration: Float) {
     fun frame(scope: CoroutineScope, to: TrimView, still: Boolean) = glide(scope, to, still, FRAME_MS)
 
     /**
-     * A handle has been pushed against the bar's side: the bar glides out to that end of the recording, [toStart] or
-     * not, as [frame] glided in (Serj: "same as zoom in work").
+     * A handle has been pushed against the bar's side: the bar eases out to that end of the recording, [toStart] or
+     * not, as [frame] glided in (Serj: "same as zoom in work"), and [onWhole] as it lands on the whole recording.
      */
-    fun widen(scope: CoroutineScope, toStart: Boolean, still: Boolean) {
+    fun widen(scope: CoroutineScope, toStart: Boolean, still: Boolean, onWhole: () -> Unit) {
         val to = view.widened(toStart, duration)
-        if (to != view && gliding?.isActive != true) glide(scope, to, still, FRAME_MS)
+        if (to == view || gliding?.isActive == true) return
+        glide(scope, to, still, WIDEN_MS, EaseSlide) { if (to == wholeView(duration)) onWhole() }
     }
 
-    /** Glides the view to [to] in [ms]; at once if [still]. */
-    private fun glide(scope: CoroutineScope, to: TrimView, still: Boolean, ms: Int) {
+    /** Glides the view to [to] in [ms], then [onDone]; at once if [still]. */
+    private fun glide(
+        scope: CoroutineScope,
+        to: TrimView,
+        still: Boolean,
+        ms: Int,
+        easing: Easing = EaseInOutSoft,
+        onDone: () -> Unit = {},
+    ) {
         gliding?.cancel()
         if (still) {
             view = to
+            onDone()
             return
         }
         val from = view
         gliding = scope.launch {
-            animate(0f, 1f, animationSpec = tween(ms, easing = EaseInOutSoft)) { t, _ -> view = from.toward(to, t) }
+            animate(0f, 1f, animationSpec = tween(ms, easing = easing)) { t, _ -> view = from.toward(to, t) }
+            view = to
+            onDone()
         }
     }
 }
