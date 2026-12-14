@@ -48,7 +48,7 @@ private const val RUN_STRETCHES = 2
 /** Of the chunks sampled, at most how many an instrument's room echo is worked out from ([Echo]): some 5 s. */
 private const val ECHO_CHUNKS = 64
 
-/** How many stretches of the part, spread over it, are listened to for a voice ([Yamnet.sungOrPlayed], [sung])... */
+/** How many stretches of the part, spread over it, are listened to for a voice ([Hearing.sungOrPlayed], [sung])... */
 private const val LISTEN_STRETCHES = 3
 
 /** ...each this many chunks long, some 3 s. */
@@ -180,18 +180,18 @@ internal object Mixdown {
         val bleeds =
             if (backing != null && heard != null) fitBleeds(sampled, layout.channels, backing, heard) else emptyList()
         val part = Mixer(layout.channels, backing, clock, 1f to 0f, bleeds)
-        // A voice as YAMNet hears it, or by its pitch ([sung]) when YAMNet cannot tell.
-        val voice = backing != null &&
-            listen(from, layout, part).let { stretches ->
-                val heard = Yamnet.sungOrPlayed(context, stretches, layout.sampleRate)
-                android.util.Log.i(TAG, "YAMNet hears the part sung: $heard (null: its pitch decides)")
-                heard ?: sung(stretches, layout.sampleRate)
-            }
-        android.util.Log.i(TAG, "The part sounds sung: $voice")
+        // A voice as YAMNet hears it, or by its pitch ([sung]) when YAMNet cannot tell; and whether it hears nothing.
+        val stretches = if (backing != null) listen(from, layout, part) else emptyList()
+        val hearing = if (backing != null) Yamnet.hear(context, stretches, layout.sampleRate) else null
+        val sungOrPlayed = hearing?.sungOrPlayed()
+        android.util.Log.i(TAG, "YAMNet hears the part sung: $sungOrPlayed (null: its pitch decides)")
+        val voice = backing != null && (sungOrPlayed ?: sung(stretches, layout.sampleRate))
+        val nothing = hearing?.heardNothing() == true
+        android.util.Log.i(TAG, "The part sounds sung: $voice, nothing played: $nothing")
         // An instrument over the speaker loses the room's echo too; a sung part stays as it was (Serj: "vocal ratio
         // is okay now in overdub").
         val cleaned = if (voice || bleeds.isEmpty()) part else part.withEcho(sampled.spread(ECHO_CHUNKS))
-        return cleaned.at(balance(sampled, cleaned, sung = voice))
+        return cleaned.at(balance(sampled, cleaned, sung = voice, nothing = nothing))
     }
 
     /**

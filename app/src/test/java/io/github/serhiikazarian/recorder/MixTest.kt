@@ -138,6 +138,22 @@ class MixTest {
     }
 
     @Test
+    fun aTakeOfOnlyHissLeavesTheSongAsItIs() {
+        // Hiss at -60 dBFS, where YAMNet hears nothing played, over a song at 0.5: both as they were.
+        val frames = 4_096
+        val tone = { n: Int, size: Double -> (size * 32_768 * sin(2 * PI * 440.0 * n / 48_000)).roundToInt().toShort() }
+        val backing = Backing(ShortBuffer.wrap(ShortArray(frames) { tone(it, 0.5) }), 1, 48_000, frames.toLong(), false)
+        val take = { size: Double ->
+            listOf(Chunk(SECOND, frames, ShortBuffer.wrap(ShortArray(frames) { tone(it * 7, size) })))
+        }
+        val part = Mixer(1, backing, late, 1f to 0f)
+        assertEquals(1f to 1f, balance(take(0.001), part, nothing = true))
+        // Without YAMNet's word it is raised all the way, as ever; loud enough to be a part, it is balanced as one.
+        assertEquals(31.6f, balance(take(0.001), part).first, 0.01f)
+        assertEquals(balance(take(0.1), part), balance(take(0.1), part, nothing = true))
+    }
+
+    @Test
     fun aPartsPausesDoNotMakeItSeemQuieter() {
         // Played all through: as loud as its average.
         assertEquals(0.1f, soundingLevel(DoubleArray(10) { 0.01 }), 0.0001f)

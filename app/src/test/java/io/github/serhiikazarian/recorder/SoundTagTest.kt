@@ -2,6 +2,7 @@ package io.github.serhiikazarian.recorder
 
 import java.io.File
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
@@ -74,6 +75,15 @@ class SoundTagTest {
         assertNull(hearing(slice("Music" to 0.9f)).sungOrPlayed())
         // Talk under its tag's bar is not clearly a voice either: its pitch decides.
         assertNull(hearing(slice("Speech" to 0.3f)).sungOrPlayed())
+    }
+
+    @Test
+    fun aPartWithOnlyHissHasNothingInIt() {
+        assertTrue(hearing(slice("White noise" to 0.6f, "Silence" to 0.4f)).heardNothing())
+        assertTrue(hearing(slice("Guitar" to 0.1f, "Hum" to 0.3f)).heardNothing())
+        assertFalse(hearing(slice("Acoustic guitar" to 0.3f, "White noise" to 0.6f)).heardNothing())
+        assertFalse(hearing(slice("Singing" to 0.3f)).heardNothing())
+        assertFalse(hearing(slice("Music" to 0.4f)).heardNothing())
     }
 
     @Test

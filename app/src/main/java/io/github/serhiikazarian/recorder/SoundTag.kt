@@ -120,6 +120,9 @@ internal class Hearing(scores: List<FloatArray>, labels: List<String>) {
         else -> null
     }
 
+    /** Nothing sung or played in an overdub's part: no voice, instrument, whistle or music over its bar. */
+    fun heardNothing(): Boolean = over(VOICES) == null && over(PLAYS) == null && this[Family.MUSIC] < Family.MUSIC.bar
+
     private fun over(families: List<Family>): Family? =
         families.maxBy { this[it] / it.bar }.takeIf { this[it] >= it.bar * OVER_BAR }
 }

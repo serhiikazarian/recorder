@@ -114,6 +114,9 @@ private const val IGNORED_SHARE = 1_000
 /** How far a Music mode take written ahead may be from the level its whole asks, in dB (Serj, after 4.01). */
 private const val LEVEL_SLACK_DB = 0.5f
 
+/** Where the part comes out, on average: with the backing [PART_OVER_BACKING] under it, at [NORMAL_TAKE] less trim. */
+private val PART = NORMAL_TAKE * OVERDUB_TRIM / hypot(1f, 1f / PART_OVER_BACKING)
+
 /** The gain that brings [level] to [to], never more than [MAX_GAIN]. */
 internal fun gainTo(level: Float, to: Float): Float = if (level * MAX_GAIN <= to) MAX_GAIN else to / level
 
@@ -126,9 +129,8 @@ internal fun gainTo(level: Float, to: Float): Float = if (level * MAX_GAIN <= to
  * comes down to its balance instead (Serj, 4.60: "the voice is still too loud").
  */
 internal fun gains(voice: Float, backing: Float): Pair<Float, Float> {
-    val part = NORMAL_TAKE * OVERDUB_TRIM / hypot(1f, 1f / PART_OVER_BACKING)
-    val voiceGain = gainTo(voice, part)
-    val heard = if (voice > 0f) voice * voiceGain else part
+    val voiceGain = gainTo(voice, PART)
+    val heard = if (voice > 0f) voice * voiceGain else PART
     val backingGain = gainTo(backing, heard / PART_OVER_BACKING)
     if (backingGain <= 1f || voice == 0f || backing == 0f) return voiceGain to backingGain.coerceAtMost(1f)
     return backing * PART_OVER_BACKING / voice to 1f
@@ -374,13 +376,21 @@ internal class Mixer(
  * The voice's and the backing's gains ([gains]), from [chunks] spread over the take, mixed by [mixer] (the voice
  * alone, its speaker's copy out): the backing's level counted where the voice sounds, and by how far the voice stands
  * over it there in its own pitches ([standsOver]); a played part further over ([PLAYED_OVER_DB]), a [sung] one under,
- * further in the song's gaps ([sungTrimDb]).
+ * further in the song's gaps ([sungTrimDb]). A take with [nothing] sung or played in it ([Hearing.heardNothing]),
+ * too quiet to raise all the way ([MAX_GAIN]), leaves both as they were: its hiss raised would bury the song.
  */
-internal fun balance(chunks: List<Chunk>, mixer: Mixer, sung: Boolean = false): Pair<Float, Float> {
+internal fun balance(
+    chunks: List<Chunk>,
+    mixer: Mixer,
+    sung: Boolean = false,
+    nothing: Boolean = false,
+): Pair<Float, Float> {
     if (chunks.isEmpty()) return gains(0f, 0f)
     val part = mixer.heard(chunks)
     val powers = DoubleArray(part.size) { part[it].power }
     val voice = soundingLevel(powers)
+    // Only hiss, too quiet to raise all the way: the take and the song both as they were (Serj's pick, 4.90).
+    if (nothing && gainTo(voice, PART) == MAX_GAIN) return 1f to 1f
     val played = mixer.backingAlone?.heard(chunks) ?: return gains(voice, 0f)
     val sounding = sounding(powers)
     val backingLevel = sqrt(sounding.map { played[it].power }.average()).toFloat()

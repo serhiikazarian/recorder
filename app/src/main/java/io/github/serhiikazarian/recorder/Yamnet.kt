@@ -73,8 +73,8 @@ internal class Yamnet private constructor(
             null
         }
 
-        /** Whether the overdub's part, [stretches] mono at [rate] a second, is sung ([Hearing.sungOrPlayed]). */
-        fun sungOrPlayed(context: Context, stretches: List<FloatArray>, rate: Int): Boolean? =
-            open(context)?.use { it.hear(stretches, rate).sungOrPlayed() }
+        /** What YAMNet hears in the overdub's part, [stretches] mono at [rate] a second; null when it cannot run. */
+        fun hear(context: Context, stretches: List<FloatArray>, rate: Int): Hearing? =
+            open(context)?.use { it.hear(stretches, rate) }
     }
 }
