@@ -67,7 +67,7 @@ private suspend fun decodeAudioPeaks(context: Context, uri: Uri, count: Int): Fl
 /**
  * Decodes the sound of [uri] into 16-bit samples. [stride] reads the track's format and says how far to step through
  * its frames: 1 decodes every one, 3 every third ([frameStride]); with [run] over 1, runs of that many frames in a row,
- * every third run. [fromUs] starts there, with one seek before the first frame, as a cut does; from 0 it never seeks.
+ * every third run. [fromUs] starts there: the frames before it are stepped over, never decoded.
  * [onSound] hears each piece: its time, its samples and the decoder's format, which says their rate and channels;
  * false stops there. Throws if the file cannot be decoded, also when the decoder goes [DECODER_STALL_MS]
  * without answering, so a file it stalls on never holds its thread.
@@ -85,7 +85,7 @@ internal inline fun decodeAudio(
     try {
         extractor.setDataSource(context, uri, null)
         val format = extractor.selectAudioTrack()
-        if (fromUs > 0) extractor.seekTo(fromUs, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
+        while (extractor.sampleTime in 0 until fromUs) extractor.advance()
         val step = stride(format)
         val codec = MediaCodec.createDecoderByType(format.getString(MediaFormat.KEY_MIME)!!)
         decoder = codec

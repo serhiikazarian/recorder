@@ -141,8 +141,10 @@ internal class Hearing(scores: List<FloatArray>, labels: List<String>) {
      * Nothing sung or played in an overdub's part: no voice, instrument, whistle or music over its bar, or over
      * [share] of it.
      */
-    fun heardNothing(share: Float = OVER_BAR): Boolean = over(VOICES, share) == null && over(PLAYS, share) == null &&
-        this[Family.MUSIC] < Family.MUSIC.bar * share
+    fun heardNothing(share: Float = OVER_BAR): Boolean =
+        over(VOICES, share) == null &&
+            over(PLAYS, share) == null &&
+            this[Family.MUSIC] < Family.MUSIC.bar * share
 
     private fun over(families: List<Family>, share: Float = OVER_BAR): Family? =
         families.maxBy { this[it] / it.bar }.takeIf { this[it] >= it.bar * share }
