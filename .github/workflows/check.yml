@@ -99,8 +99,8 @@ jobs:
         run: |
           grep -rhoE --include='*.xml' '<testcase name="[^"]+"|<(failure|error) message="[^"]{0,400}' app/build \
             | grep -B1 -E '<(failure|error)' | head -60 || true
-          # A picture that could not be drawn at all leaves no XML: the report's own words then.
-          find app/build/reports/screenshotTest -name '*.html' -exec grep -hoE '(Exception|Error)[^<]{0,300}' {} + \
+          # A test run that broke down: its reason is on the lines under the message.
+          grep -rh -A12 --include='*.xml' 'failed to execute tests' app/build | grep -E 'Caused by|Exception|Error' \
             | sort -u | head -20 || true
 
       - name: Keep the reports
