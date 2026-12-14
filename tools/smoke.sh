@@ -41,10 +41,12 @@ record() {
     for _ in $(seq 10); do
       [ -n "$(find_control "Back")" ] && { tap "Back" || true; }
       if [ -n "$(find_control "Start recording")" ]; then tap "Start recording" || true; break; fi
+      calm
       sleep 1
     done
     for _ in $(seq 10); do
       [ -n "$(find_control "Stop and save")" ] && return 0
+      calm
       sleep 1
     done
     echo "::warning::Try $try: recording did not start"
@@ -52,6 +54,12 @@ record() {
     tell
   done
   echo "::error::Recording did not start"; return 1
+}
+
+# The Android 12 emulator's own "System UI isn't responding" box, which covered the app and failed the check with
+# nothing wrong in Recorder: waited out, as a person would.
+calm() {
+  [ -z "$(find_control "Wait" text)" ] || tap "Wait" text || true
 }
 
 # Taps the on-screen control labelled $1 (with $2, as find_control).

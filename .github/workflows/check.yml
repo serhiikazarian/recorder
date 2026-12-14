@@ -1,7 +1,9 @@
-# Compiles Recorder and checks it on every push: unit tests, Android lint, code style, function
-# length and pictures of the screens. On main, a version that has no release yet (its versionName in
-# app/build.gradle.kts, with release-notes/<version>.md) is built as a signed APK and Google Play bundle
-# alongside the checks and published as soon as both pass. To publish by hand: Actions > Check > Run workflow,
+# Compiles Recorder and checks it on every push to main, in about 3 minutes: unit tests, code style, function length
+# and pictures of the screens. Other branches are checked only by hand (Actions > Check > Run workflow): threads push
+# the same commit to their branch and to main, so the branch's run was a copy. On main, a version that has no release yet (its versionName in
+# app/build.gradle.kts, with release-notes/<version>.md) also gets the slow checks (Android lint, the phone test) and is
+# built as a signed APK and Google Play bundle alongside them, then published once all pass (Serj: checks short,
+# most of them at release). To publish by hand: Actions > Check > Run workflow,
 # on main.
 #
 # Signing needs two repository secrets (Settings > Secrets and variables > Actions), see SIGNING.md:
@@ -12,6 +14,7 @@ name: Check
 
 on:
   push:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -56,14 +59,14 @@ jobs:
 
       # One Gradle run, so the tasks share a single start-up and run side by side; --continue
       # finishes every check even when one fails, so one push reports all of them.
-      - name: Unit tests, lint, a debug build, code style and the screen pictures
+      - name: Unit tests, a debug build, code style and the screen pictures
         id: gradle
         env:
           MESSAGE: ${{ github.event.head_commit.message }}
         run: |
           set -o pipefail
           status=0
-          ./gradlew testDebugUnitTest lintDebug assembleDebug ktlintCheck validateDebugScreenshotTest \
+          ./gradlew testDebugUnitTest assembleDebug ktlintCheck validateDebugScreenshotTest \
             --continue --configuration-cache --no-daemon --stacktrace 2>&1 | tee gradle.log || status=$?
           if [ "$status" != 0 ] && [ "$NEW_PICTURES" = true ]; then
             python3 tools/pictures.py gradle.log "$MESSAGE" && status=0
@@ -109,7 +112,6 @@ jobs:
         with:
           name: reports
           path: |
-            app/build/reports/lint-results-debug.html
             app/build/reports/ktlint/
             app/build/reports/screenshotTest/
             ktlint-fix.patch
@@ -142,42 +144,13 @@ jobs:
             ~/.gradle/wrapper
           key: gradle-${{ github.sha }}
 
-  # Whether this push touches recording, saving or the build: only then is the slow phone check worth its five
-  # minutes (Serj: checks within 2-3 minutes unless essential). A run started by hand always has it.
-  recording:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    outputs:
-      changed: ${{ steps.diff.outputs.changed }}
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          fetch-depth: 0
-
-      - name: Did recording change?
-        id: diff
-        env:
-          BEFORE: ${{ github.event.before }}
-        run: |
-          paths='^(app/src/main/java/io/github/serhiikazarian/recorder/(RecordingService|Recorder|RecorderApp|RecorderWidget|Takes|TakeCopy|Recovery|WavTake|AudioInput|TakeWays|SaveAhead|Adts|Wav|CallPause|TimedRecording|AudioFocus|MainActivity|Recordings|Log|Trims|Mixdown|SoundStart|BackingTrack)\.kt|app/src/main/AndroidManifest\.xml|app/src/main/res/xml/|app/src/play/|app/proguard-rules\.pro|build\.gradle\.kts|settings\.gradle\.kts|gradle\.properties|gradle/|tools/smoke\.sh|\.github/workflows/)'
-          if [ -z "$BEFORE" ] || ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
-            changed=true
-          elif git diff --name-only "$BEFORE" HEAD | grep -qE "$paths"; then
-            changed=true
-          # The app's build file, for more than a new version number.
-          elif git diff -U0 "$BEFORE" HEAD -- app/build.gradle.kts | grep -E '^[-+] ' | grep -qvE 'version(Code|Name) ='; then
-            changed=true
-          else
-            changed=false
-          fi
-          echo "changed=$changed" | tee -a "$GITHUB_OUTPUT"
-
   # The phone side, which the checks above never run: on an emulator with Android 12 and 16, the minified release
   # build records, stops and lists its take, and brings back a take cut off by the app being killed
-  # (tools/smoke.sh). Beside the other checks, when recording changed; a release waits for it then.
+  # (tools/smoke.sh). For a release, beside the other checks, and in a run started by hand (Serj: release only).
   phone:
-    needs: recording
-    if: needs.recording.outputs.changed == 'true'
+    needs: version
+    if: >-
+      !cancelled() && (needs.version.outputs.name != '' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
@@ -293,7 +266,7 @@ jobs:
           key: gradle-${{ github.sha }}
           restore-keys: gradle-
 
-      - name: Build the signed APK and Play bundle
+      - name: Build the signed APK and Play bundle, and Android lint
         env:
           RECORDER_KEYSTORE_BASE64: ${{ secrets.RECORDER_KEYSTORE_BASE64 }}
           RECORDER_KEYSTORE_PASSWORD: ${{ secrets.RECORDER_KEYSTORE_PASSWORD }}
@@ -302,7 +275,7 @@ jobs:
             echo "::error::Missing the signing secrets. Add them under Settings > Secrets and variables > Actions (see SIGNING.md)."
             exit 1
           fi
-          ./gradlew assembleRelease bundlePlay -Precorder.requireReleaseKey --no-daemon --stacktrace
+          ./gradlew assembleRelease bundlePlay lintRelease -Precorder.requireReleaseKey --no-daemon --stacktrace
 
       - name: Check it is signed with the permanent key
         run: |
