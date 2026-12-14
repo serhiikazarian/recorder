@@ -1,0 +1,1 @@
+- Trim zooms in by itself as a handle nears its red empty end, about a finger away, 4 times around the handle so it stays under the finger, and glides back out to the whole recording when the handle is let go (Serj: "When user moves ползунок into snapping positions waveform should zoom in accordingly").

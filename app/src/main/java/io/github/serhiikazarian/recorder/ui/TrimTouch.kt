@@ -25,6 +25,7 @@ import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.unit.Dp
 import io.github.serhiikazarian.recorder.EmptyEdges
 import kotlin.math.abs
 import kotlin.math.min
@@ -119,6 +120,7 @@ internal fun rememberTouch(
                 onRangeChange = { currentOnRangeChange(it) },
                 onDotMove = { if (drag.moveTo(it)) currentOnHold() }, // Grabbed: silent until let go.
                 onLetGo = { grip, kept ->
+                    zoom.backOut(scope, currentStill)
                     drag.letGo()?.let { currentOnSeek(it.toLong()) }
                     if (grip != Grip.Dot) {
                         val at = currentDot?.invoke()
@@ -142,6 +144,7 @@ internal fun rememberTouch(
                     tick()
                     currentOnLand(it)
                 },
+                onNear = { zoom.closeIn(scope, it, currentStill) },
             )
         }
     }
@@ -185,7 +188,8 @@ private fun rememberTick(): () -> Unit {
 
 /**
  * Lets a touch take whichever grip is nearest (see [gripAt]) and drag it. A handle reports each
- * move to [onRangeChange], snapping onto its empty end ([edgeOf], [EdgeSnap]) within [SnapReach] of it, and the dot
+ * move to [onRangeChange], snapping onto its empty end ([edgeOf], [EdgeSnap]) within [SnapReach] of it, and nearing
+ * it ([onNear]) within [NearReach], and the dot
  * each place it is dragged to, inside the handles, to [onDotMove].
  * [onLetGo] learns which grip it was and where the handles ended up. A second finger turns the touch into a pinch:
  * [onUndo] puts back what the first one moved, then [onPinch] zooms and moves the [view] until the fingers lift.
@@ -208,10 +212,12 @@ private suspend fun PointerInputScope.dragGrips(
     edgeOf: (Grip) -> Float?,
     /** A handle has just snapped onto its empty end. */
     onLand: (Grip) -> Unit,
+    /** A handle, now here (ms), is within [NearReach] of its empty end. */
+    onNear: (Float) -> Unit,
 ) {
     val inset = HandleRadius.toPx()
     fun msAt(x: Float) = view().msAt((x - inset) / (size.width - 2 * inset), duration)
-    fun reachMs() = SnapReach.toPx() / (size.width - 2 * inset) * view().span
+    fun reachMs(reach: Dp) = reach.toPx() / (size.width - 2 * inset) * view().span
     awaitEachGesture {
         val down = awaitFirstDown()
         val touched = msAt(down.position.x)
@@ -222,8 +228,7 @@ private suspend fun PointerInputScope.dragGrips(
         var latest = before
         val ticks = DotTicks()
         val edge = edgeOf(grip)
-        val held = if (grip == Grip.Start) before.start else before.endInclusive
-        val snap = EdgeSnap(on = edge == held)
+        val snap = EdgeSnap(on = edge == heldBy(grip, before))
         if (grip == Grip.Dot) onSnap()
         fun moveTo(ms: Float) {
             if (grip == Grip.Dot) {
@@ -231,9 +236,10 @@ private suspend fun PointerInputScope.dragGrips(
                 onDotMove(at)
                 if (ticks.movedTo(at, latest)) onSnap()
             } else {
-                latest = moveHandle(grip, snap.pull(ms, edge, reachMs()), latest, duration)
+                latest = moveHandle(grip, snap.pull(ms, edge, reachMs(SnapReach)), latest, duration)
                 onRangeChange(latest)
                 if (snap.landed) onLand(grip)
+                if (edge != null && abs(ms - edge) <= reachMs(NearReach)) onNear(heldBy(grip, latest))
             }
         }
         moveTo(touched)
@@ -247,6 +253,10 @@ private suspend fun PointerInputScope.dragGrips(
         }
     }
 }
+
+/** Where [grip]'s handle sits in [range]: its start or its end. */
+private fun heldBy(grip: Grip, range: ClosedFloatingPointRange<Float>) =
+    if (grip == Grip.Start) range.start else range.endInclusive
 
 /** Follows the finger [id] with [onMove] until it lifts (true), or until a second finger comes down (false). */
 private suspend fun AwaitPointerEventScope.followOne(id: PointerId, onMove: (PointerInputChange) -> Unit): Boolean {

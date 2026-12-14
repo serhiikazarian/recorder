@@ -25,6 +25,12 @@ private const val SNAP_ZOOM = 1.25f
 /** How long the snap back to the whole recording takes. */
 private const val SNAP_MS = 240
 
+/** How close the bar zooms in by itself as a handle nears its empty end (Serj: "zoom in accordingly")... */
+private const val NEAR_ZOOM = 4f
+
+/** ...and how long it takes to get there. */
+private const val NEAR_MS = 320
+
 /** The part of the recording the trim bar shows, from [start], [span] long, in ms. */
 internal data class TrimView(val start: Float, val span: Float) {
     /** How many times closer than the whole of a recording [duration] long. */
@@ -76,15 +82,22 @@ internal fun merged(slices: FloatArray, by: Int) = FloatArray(slices.size / by) 
     (0 until by).maxOf { slices[i * by + it] }
 }
 
-/** The trim bar's zoom: two fingers pinch and move it; let go nearly all out, it snaps back to the whole recording. */
+/**
+ * The trim bar's zoom: two fingers pinch and move it; let go nearly all out, it snaps back to the whole recording.
+ * A handle dragged near its empty end zooms it in by itself ([closeIn]), and back out as the handle is let go.
+ */
 @Stable
 internal class TrimZoom(private val duration: Float) {
     var view by mutableStateOf(wholeView(duration))
         private set
     private var snapping: Job? = null
 
+    /** Whether the bar zoomed in by itself, to go back out once the handle is let go. */
+    private var closedIn = false
+
     fun pinch(focusMs: Float, factor: Float, panMs: Float) {
         snapping?.cancel()
+        closedIn = false
         view = view.pinched(focusMs, factor, panMs, duration)
     }
 
@@ -93,15 +106,37 @@ internal class TrimZoom(private val duration: Float) {
         val whole = wholeView(duration)
         if (view == whole || !view.snapsBack(duration)) return
         onSnap()
+        glide(scope, whole, still, SNAP_MS)
+    }
+
+    /**
+     * A handle at [handleMs] nears its empty end: the bar glides [NEAR_ZOOM] times in about it, so it stays under the
+     * finger; not when already that close.
+     */
+    fun closeIn(scope: CoroutineScope, handleMs: Float, still: Boolean) {
+        val zoom = view.zoom(duration)
+        if (closedIn || zoom >= NEAR_ZOOM) return
+        closedIn = true
+        glide(scope, view.pinched(handleMs, NEAR_ZOOM / zoom, 0f, duration), still, NEAR_MS)
+    }
+
+    /** The handle is let go: if the bar zoomed in by itself, it glides back out to the whole recording. */
+    fun backOut(scope: CoroutineScope, still: Boolean) {
+        if (!closedIn) return
+        closedIn = false
+        glide(scope, wholeView(duration), still, NEAR_MS)
+    }
+
+    /** Glides the view to [to] in [ms]; at once if [still]. */
+    private fun glide(scope: CoroutineScope, to: TrimView, still: Boolean, ms: Int) {
+        snapping?.cancel()
         if (still) {
-            view = whole
+            view = to
             return
         }
         val from = view
         snapping = scope.launch {
-            animate(0f, 1f, animationSpec = tween(SNAP_MS, easing = EaseOutSoft)) { t, _ ->
-                view = from.toward(whole, t)
-            }
+            animate(0f, 1f, animationSpec = tween(ms, easing = EaseOutSoft)) { t, _ -> view = from.toward(to, t) }
         }
     }
 }
