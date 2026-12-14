@@ -1,0 +1,88 @@
+package io.github.serhiikazarian.recorder
+
+/*
+ * How far an overdub's part stands over its song, in dB, on top of the balance [gains] gives it ([PART_OVER_BACKING]),
+ * from what YAMNet heard in the part and in the song: one table of ratios in place of rules on and off (Serj, 4.97:
+ * "turn this 6 rules into ratios wherever possible and create neat and straightforward system").
+ *
+ *   part         its lead over the song
+ *   sung         -6 dB, to -11 in the song's gaps, and up to 2 dB more over a song of instruments
+ *   played       +15 dB, nudged by its instrument where the song has none of it ([NUDGES])
+ *   in between   the two blended by how played it is ([Lead.played]); the song's room echo taken out by as much
+ *
+ * Below the song the part comes down, over it the song does: neither is raised for it. How surely anything is in the
+ * take at all ([Lead.presence]) scales both gains: an empty take leaves the song as it was. Pure, so tests run it.
+ */
+
+/** A played part (an instrument) stands this much over the song, in dB (4.85: "drastically shift the ratio"). */
+internal const val PLAYED_OVER_DB = 15f
+
+/** A sung part comes down this much (4.79: "vocal -3", 3 dB then)... */
+private const val SUNG_DOWN_DB = 6f
+
+/** ...and up to this more in the song's gaps (after 4.69: "keep that gap rule with stronger lowering of vocals")... */
+private const val SUNG_GAPS_DB = 5f
+
+/** ...from when it stands this much further out in its own pitches than over all... */
+private const val GAPS_FROM_DB = 3f
+
+/** ...all of it from this much. A guitar over guitars stays at 0 to 2 dB, a voice over them 5 to 12... */
+private const val GAPS_FULL_DB = 9f
+
+/** ...and up to this more over a song of instruments only (Serj, 4.97: "vocal over instrument ... a little quiter"). */
+private const val SUNG_OVER_PLAYED_DB = 2f
+
+/** A played part's nudge in dB, by its instrument, where the song has none of that instrument: educated guesses. */
+private val NUDGES = mapOf(
+    Family.KEYS to 2f, // Serj, 4.97: "piano over guitar sounds a tiny bit louder"
+    Family.BASS to 3f, // low notes sound quieter than they measure
+    Family.DRUMS to -3f, // hits sound louder than they measure
+    Family.WINDS to -2f, // brass, sax, harmonica cut through a song
+    Family.WHISTLING to -2f, // a high pure tone, the same
+)
+
+/**
+ * What an overdub's mix goes by, each 0 to 1 bar [nudge] (dB): how [played] its part is (0 sung), how surely anything
+ * is in it ([presence]), and how much the song is instruments rather than a voice ([songPlayed]). Always passed by
+ * name: side by side, swapped, they compile.
+ */
+internal data class Lead(
+    val played: Float = 1f,
+    val presence: Float = 1f,
+    val songPlayed: Float = 0f,
+    val nudge: Float = 0f,
+) {
+    /** The part's lead over the song, in dB, when it stands [gaps] dB further out in its own pitches than over all. */
+    fun db(gaps: Float): Float =
+        (1 - played) * -(sungTrimDb(gaps) + SUNG_OVER_PLAYED_DB * songPlayed) + played * (PLAYED_OVER_DB + nudge)
+
+    companion object {
+        /** From how [played] the part is and what YAMNet heard in the [part] and the [song]; without it, as before. */
+        fun of(played: Float, part: Hearing?, song: Hearing?) = Lead(
+            played = played,
+            presence = part?.presence() ?: 1f,
+            songPlayed = song?.instruments() ?: 0f,
+            nudge = part?.let { nudge(it, song) } ?: 0f,
+        )
+    }
+}
+
+/** How far, in dB, a sung part comes down when it stands [gaps] dB further out in its own pitches than over all. */
+internal fun sungTrimDb(gaps: Float): Float {
+    // A song silent wherever the part sounds tells of no gaps (endless less endless): the plain step only.
+    val share = if (gaps.isNaN()) 0f else ((gaps - GAPS_FROM_DB) / (GAPS_FULL_DB - GAPS_FROM_DB)).coerceIn(0f, 1f)
+    return SUNG_DOWN_DB + SUNG_GAPS_DB * share
+}
+
+/**
+ * The [part]'s nudge ([NUDGES]): each instrument's by its share of what is played, less as much as the [song] has
+ * that instrument too (piano over piano stays as it is).
+ */
+private fun nudge(part: Hearing, song: Hearing?): Float {
+    val heard = PLAYS.sumOf { part[it] / it.bar.toDouble() }
+    if (heard == 0.0) return 0f
+    return NUDGES.entries.sumOf { (family, db) ->
+        val has = song?.let { it[family] / family.bar }?.coerceAtMost(1f) ?: 0f
+        part[family] / family.bar / heard * db * (1 - has)
+    }.toFloat()
+}

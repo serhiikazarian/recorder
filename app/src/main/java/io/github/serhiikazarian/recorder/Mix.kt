@@ -19,7 +19,7 @@ import kotlin.math.tanh
  * The backing stays as it was, sample for sample, only louder or quieter; what was played (a voice, a second guitar),
  * the speaker's copy taken out of it (Bleed.kt; an instrument's room echo too, Echo.kt), is brought to a normal
  * take's loudness, the backing under it at Serj's balance, and only true overs are rounded off. Both gains are worked
- * out from a share of the take ([balance]); [Mixdown] does the files.
+ * out from a share of the take ([balance]), the part's lead over the song by [Lead]; [Mixdown] does the files.
  */
 
 /**
@@ -42,30 +42,6 @@ internal const val PART_OVER_BACKING = 8f
  * pitches beside it, and an empty band must not make a part seem to stand out without end.
  */
 private const val BAND_FLOOR = 1e-3
-
-/**
- * A part not sung (an instrument) stands this much further over the backing, in dB, the backing coming down so
- * nothing clips (Serj, 4.79: "Instrument+5"; 4.85: "drastically shift the ratio in favor of the new part")...
- */
-internal const val PLAYED_OVER_DB = 15f
-
-/**
- * ...and a sung one ([Hearing.played], else [sung]) comes down this much, nothing else touched (4.71: 3 dB,
- * 4.79: "vocal -3")...
- */
-private const val SUNG_DOWN_DB = 6f
-
-/**
- * ...and by up to this more when it also sits in the song's gaps (Serj, after a flat 5 dB in 4.69: "4.68 sounded
- * better ... keep that gap rule with stronger lowering of vocals")...
- */
-private const val SUNG_GAPS_DB = 5f
-
-/** ...from when it stands this much further out in its own pitches than over all ([standsOver] against loudness)... */
-private const val GAPS_FROM_DB = 3f
-
-/** ...all of it from this much. A guitar over guitars stays at 0 to 2 dB, a voice over them 5 to 12. */
-private const val GAPS_FULL_DB = 9f
 
 /** Nothing is raised by more than this, 30 dB, so a take with nothing played never turns its hiss into a roar. */
 private const val MAX_GAIN = 31.6f
@@ -314,10 +290,13 @@ internal class Mixer(
     /** This mix at [gains] (voice, backing) instead. */
     fun at(gains: Pair<Float, Float>) = Mixer(voiceChannels, backing, clock, gains, bleeds, echo)
 
-    /** This mix with the room's echo ([Echo]) worked out from [chunks] (read with [Chunk.around]) and taken out too. */
-    fun withEcho(chunks: List<Chunk>): Mixer {
+    /**
+     * This mix with the room's echo ([Echo]) worked out from [chunks] (read with [Chunk.around]) and its [share] taken
+     * out too.
+     */
+    fun withEcho(chunks: List<Chunk>, share: Float): Mixer {
         val backing = backing ?: return this
-        val echo = fitEcho(chunks.onCores { EchoStretch(voices(it, ECHO_MARGIN), backing.song(it)) })
+        val echo = fitEcho(chunks.onCores { EchoStretch(voices(it, ECHO_MARGIN), backing.song(it)) }, share)
         return Mixer(voiceChannels, backing, clock, gains, bleeds, echo)
     }
 
@@ -375,39 +354,25 @@ internal class Mixer(
 /**
  * The voice's and the backing's gains ([gains]), from [chunks] spread over the take, mixed by [mixer] (the voice
  * alone, its speaker's copy out): the backing's level counted where the voice sounds, and by how far the voice stands
- * over it there in its own pitches ([standsOver]); a [played] part (1) further over ([PLAYED_OVER_DB]), a sung one (0)
- * under, further in the song's gaps ([sungTrimDb]), one in between some of each. A take with [nothing] sung or
- * played in it ([Hearing.heardNothing]), too quiet to raise all the way ([MAX_GAIN]), leaves both as they were: its
- * hiss raised would bury the song.
+ * over it there in its own pitches ([standsOver]); then the part's [lead] over it ([Lead.db]), each gain scaled by how
+ * surely anything is in the take ([Lead.presence]): its hiss raised would bury the song.
  */
-internal fun balance(
-    chunks: List<Chunk>,
-    mixer: Mixer,
-    played: Float = 1f,
-    nothing: Boolean = false,
-): Pair<Float, Float> {
+internal fun balance(chunks: List<Chunk>, mixer: Mixer, lead: Lead = Lead()): Pair<Float, Float> {
     if (chunks.isEmpty()) return gains(0f, 0f)
     val part = mixer.heard(chunks)
     val powers = DoubleArray(part.size) { part[it].power }
     val voice = soundingLevel(powers)
-    // Only hiss, too quiet to raise all the way: the take and the song both as they were (Serj's pick, 4.90).
-    if (nothing && gainTo(voice, PART) == MAX_GAIN) return 1f to 1f
     val song = mixer.backingAlone?.heard(chunks) ?: return gains(voice, 0f)
     val sounding = sounding(powers)
     val backingLevel = sqrt(sounding.map { song[it].power }.average()).toFloat()
     if (voice == 0f) return gains(0f, backingLevel)
     val over = standsOver(sounding.bands(part), sounding.bands(song))
     val (voiceGain, backingGain) = gains(voice, voice / 10f.pow(over / 20))
-    val plain = 20 * log10(voice / backingLevel)
-    val down = sungTrimDb(over - plain) * (1 - played)
-    return voiceGain * 10f.pow(-down / 20) to backingGain * 10f.pow(-PLAYED_OVER_DB * played / 20)
-}
-
-/** How far, in dB, a sung part comes down when it stands [gaps] dB further out in its own pitches than over all. */
-internal fun sungTrimDb(gaps: Float): Float {
-    // A song silent wherever the part sounds tells of no gaps (endless less endless): the plain step only.
-    val share = if (gaps.isNaN()) 0f else ((gaps - GAPS_FROM_DB) / (GAPS_FULL_DB - GAPS_FROM_DB)).coerceIn(0f, 1f)
-    return SUNG_DOWN_DB + SUNG_GAPS_DB * share
+    val db = lead.db(gaps = over - 20 * log10(voice / backingLevel))
+    // Under the song the part comes down, over it the song does: neither is raised for it.
+    val partGain = voiceGain * 10f.pow(minOf(db, 0f) / 20)
+    val songGain = backingGain * 10f.pow(-maxOf(db, 0f) / 20)
+    return partGain.pow(lead.presence) to songGain.pow(lead.presence)
 }
 
 /** The power in each octave band of these chunks of [heard], added up. */

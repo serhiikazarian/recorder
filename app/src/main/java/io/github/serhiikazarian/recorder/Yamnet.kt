@@ -73,8 +73,8 @@ internal class Yamnet private constructor(
             null
         }
 
-        /** What YAMNet hears in the overdub's part, [stretches] mono at [rate] a second; null when it cannot run. */
-        fun hear(context: Context, stretches: List<FloatArray>, rate: Int): Hearing? =
-            open(context)?.use { it.hear(stretches, rate) }
+        /** What YAMNet hears in each of [sounds], stretches mono at [rate] a second; null when it cannot run. */
+        fun hear(context: Context, rate: Int, vararg sounds: List<FloatArray>): List<Hearing>? =
+            open(context)?.use { yamnet -> sounds.map { yamnet.hear(it, rate) } }
     }
 }

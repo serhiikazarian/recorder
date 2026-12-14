@@ -11,7 +11,8 @@ import kotlin.math.sqrt
  * "barely heard new part"). Worked out pitch by pitch from the last [TAIL] windows of what the speaker played, and
  * taken out. Nothing is turned down: the part played over the song is unlike it moment to moment, so it stays whole.
  * Where the part plays the song's own note, only [UNISON_TAKEN] of the echo there goes, so the part is surely kept
- * (Serj's pick, 4.86). A sung part keeps 4.84's sound. Pure, so tests run it.
+ * (Serj's pick, 4.86). Only as much is taken out as the part is played ([Lead]): a sung part keeps 4.84's sound.
+ * Pure, so tests run it.
  */
 
 /** Sound is looked at in windows of this many frames, 21 ms at 48 kHz... */
@@ -61,8 +62,11 @@ private val REVERSED = IntArray(WINDOW) { Integer.reverse(it) ushr (32 - Integer
  */
 internal class EchoStretch(val voices: List<FloatArray>, val reference: FloatArray)
 
-/** The echo's path into each channel of the voice: for each pitch, how each of the last [TAIL] windows sounds now. */
-internal class Echo(private val paths: List<FloatArray>) {
+/**
+ * The echo's path into each channel of the voice: for each pitch, how each of the last [TAIL] windows sounds now; and
+ * the [share] of it taken out, 0 to 1.
+ */
+internal class Echo(private val paths: List<FloatArray>, private val share: Float = 1f) {
     /** [stretch]'s voices with the echo taken out; as long, each. */
     fun clean(stretch: EchoStretch): List<FloatArray> {
         val count = (stretch.voices.first().size - 1) / HOP
@@ -91,7 +95,7 @@ internal class Echo(private val paths: List<FloatArray>) {
             }
             val unison = unison(re, im, echo)
             for (k in 0 until BINS) {
-                val taken = 1f - (1f - UNISON_TAKEN) * unison[k]
+                val taken = share * (1f - (1f - UNISON_TAKEN) * unison[k])
                 re[k] -= taken * echo[2 * k]
                 im[k] -= taken * echo[2 * k + 1]
             }
@@ -124,16 +128,17 @@ private fun squared(re: Float, im: Float) = re * re + im * im
 
 /**
  * The echo's path into each channel, from [stretches]: by least squares, pitch by pitch, over the windows wholly in
- * them. What is played over the song is unlike it, so it adds nothing to the path, however loud.
+ * them. What is played over the song is unlike it, so it adds nothing to the path, however loud. [share] of it is taken
+ * out ([Echo]).
  */
-internal fun fitEcho(stretches: List<EchoStretch>): Echo {
+internal fun fitEcho(stretches: List<EchoStretch>, share: Float = 1f): Echo {
     val whole = stretches.map { (it.voices.first().size - WINDOW) / HOP + 1 }
     val songs = stretches.indices.map { spectra(stretches[it].reference, whole[it] + TAIL - 1) }
     val paths = stretches.first().voices.indices.map { c ->
         val voices = stretches.indices.map { spectra(stretches[it].voices[c], whole[it]) }
         (0 until BINS).toList().onCores { k -> fitPitch(k, voices, songs) }.reduce(FloatArray::plus)
     }
-    return Echo(paths)
+    return Echo(paths, share)
 }
 
 /** The path at pitch [k]: [TAIL] taps, each real and imaginary, that make [songs]' windows most like [voices]'. */

@@ -50,9 +50,9 @@ class EchoTest {
     private fun db(ratio: Double) = 10 * log10(ratio)
 
     /** Over a song, its echo louder than the guitar: how far, in dB, the echo comes down, and the guitar. */
-    private fun cleaned(note: Boolean): Pair<Double, Double> {
+    private fun cleaned(note: Boolean, share: Float = 1f): Pair<Double, Double> {
         val random = Random(7)
-        val echo = fitEcho(List(64) { stretch(random, it * 30_000, note = note).first })
+        val echo = fitEcho(List(64) { stretch(random, it * 30_000, note = note).first }, share)
         val (heard, reference) = stretch(random, 7_000, note = note)
         val out = echo.clean(heard).single()
         val echoed = power { echo(reference, it) }
@@ -64,6 +64,14 @@ class EchoTest {
     fun theRoomsEchoIsTakenOutAndTheGuitarKept() {
         val (echo, guitar) = cleaned(note = false)
         assertTrue(echo < -15.0)
+        assertEquals(0.0, guitar, 2.0)
+    }
+
+    @Test
+    fun aHalfPlayedPartLosesHalfTheEcho() {
+        // Half the echo's sound taken out: 6 dB down.
+        val (echo, guitar) = cleaned(note = false, share = 0.5f)
+        assertEquals(-6.0, echo, 2.0)
         assertEquals(0.0, guitar, 2.0)
     }
 

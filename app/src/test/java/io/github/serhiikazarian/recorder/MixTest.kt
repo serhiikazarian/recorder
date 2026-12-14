@@ -93,15 +93,6 @@ class MixTest {
     }
 
     @Test
-    fun aSungPartComesDownSixDecibelsAndUpToFiveMoreInTheSongsGaps() {
-        assertEquals(6f, sungTrimDb(2f), 0f)
-        assertEquals(8.5f, sungTrimDb(6f), 1e-4f)
-        assertEquals(11f, sungTrimDb(12f), 0f)
-        // Over a song silent where the part sounds: no gaps to tell, so never "not a number", which stops a save.
-        assertEquals(6f, sungTrimDb(Float.POSITIVE_INFINITY - Float.POSITIVE_INFINITY), 0f)
-    }
-
-    @Test
     fun aTakeWithNothingInItKeepsTheBacking() {
         val (_, b) = gains(0f, 0.3f)
         val normal = NORMAL_TAKE * OVERDUB_TRIM / hypot(1f, 1f / PART_OVER_BACKING)
@@ -131,18 +122,18 @@ class MixTest {
         val over = standsOver(bands(1_250.0, 0.1f * voiceGain), bands(440.0, 0.5f * backingGain))
         assertEquals(20 * log10(PART_OVER_BACKING) + PLAYED_OVER_DB, over, 0.2f)
         // Sung, in the backing's gaps (a pitch it lacks): the part comes down 6 to 11 dB, the backing as it was.
-        val (sungGain, sungBacking) = balance(chunks, part, played = 0f)
+        val (sungGain, sungBacking) = balance(chunks, part, Lead(played = 0f))
         val down = 20 * log10(voiceGain / sungGain)
         assertTrue(down >= 6f - 1e-4f && down <= 11f + 1e-4f)
         assertEquals(PLAYED_OVER_DB, 20 * log10(sungBacking / backingGain), 1e-3f)
-        // Half played, YAMNet unsure: half of each step, in dB.
-        val (halfGain, halfBacking) = balance(chunks, part, played = 0.5f)
-        assertEquals(down / 2, 20 * log10(voiceGain / halfGain), 1e-3f)
-        assertEquals(PLAYED_OVER_DB / 2, 20 * log10(halfBacking / backingGain), 1e-3f)
+        // Half played, YAMNet unsure: the two leads blended, still over the song, so only the song comes down.
+        val (halfGain, halfBacking) = balance(chunks, part, Lead(played = 0.5f))
+        assertEquals(voiceGain, halfGain, 1e-6f)
+        assertEquals((PLAYED_OVER_DB - down) / 2, 20 * log10(sungBacking / halfBacking), 1e-3f)
     }
 
     @Test
-    fun aTakeOfOnlyHissLeavesTheSongAsItIs() {
+    fun aTakeWithNothingHeardInItLeavesTheSongAsItIs() {
         // Hiss at -60 dBFS, where YAMNet hears nothing played, over a song at 0.5: both as they were.
         val frames = 4_096
         val tone = { n: Int, size: Double -> (size * 32_768 * sin(2 * PI * 440.0 * n / 48_000)).roundToInt().toShort() }
@@ -151,10 +142,15 @@ class MixTest {
             listOf(Chunk(SECOND, frames, ShortBuffer.wrap(ShortArray(frames) { tone(it * 7, size) })))
         }
         val part = Mixer(1, backing, late, 1f to 0f)
-        assertEquals(1f to 1f, balance(take(0.001), part, nothing = true))
-        // Without YAMNet's word it is raised all the way, as ever; loud enough to be a part, it is balanced as one.
+        assertEquals(1f to 1f, balance(take(0.001), part, Lead(presence = 0f)))
+        // Loud, still nothing heard in it: as it was too.
+        assertEquals(1f to 1f, balance(take(0.1), part, Lead(presence = 0f)))
+        // Without YAMNet's word it is raised all the way, as ever; half sure, each gain half its dB.
         assertEquals(31.6f, balance(take(0.001), part).first, 0.01f)
-        assertEquals(balance(take(0.1), part), balance(take(0.1), part, nothing = true))
+        val (voiceGain, backingGain) = balance(take(0.1), part)
+        val (halfGain, halfBacking) = balance(take(0.1), part, Lead(presence = 0.5f))
+        assertEquals(sqrt(voiceGain), halfGain, 1e-5f)
+        assertEquals(sqrt(backingGain), halfBacking, 1e-5f)
     }
 
     @Test

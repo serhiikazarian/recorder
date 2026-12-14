@@ -54,10 +54,11 @@ internal enum class Family(val tag: SoundTag?, val bar: Float, vararg val kinds:
     ),
     GUITAR(
         SoundTag.MUSIC, 0.2f,
-        "Guitar", "Electric guitar", "Bass guitar", "Acoustic guitar", "Steel guitar, slide guitar",
+        "Guitar", "Electric guitar", "Acoustic guitar", "Steel guitar, slide guitar",
         "Tapping (guitar technique)", "Strum", "Plucked string instrument", "Banjo", "Mandolin", "Ukulele", "Sitar",
         "Zither",
     ),
+    BASS(SoundTag.MUSIC, 0.2f, "Bass guitar", "Double bass"),
     KEYS(
         SoundTag.MUSIC, 0.2f,
         "Keyboard (musical)", "Piano", "Electric piano", "Organ", "Electronic organ", "Hammond organ", "Synthesizer",
@@ -74,7 +75,6 @@ internal enum class Family(val tag: SoundTag?, val bar: Float, vararg val kinds:
         "String section",
         "Violin, fiddle",
         "Cello",
-        "Double bass",
     ),
     WINDS(
         SoundTag.MUSIC, 0.2f,
@@ -94,10 +94,11 @@ internal enum class Family(val tag: SoundTag?, val bar: Float, vararg val kinds:
 }
 
 private val VOICES = listOf(Family.SPEECH, Family.SINGING)
-private val INSTRUMENTS = listOf(Family.GUITAR, Family.KEYS, Family.DRUMS, Family.STRINGS, Family.WINDS)
+private val INSTRUMENTS =
+    listOf(Family.GUITAR, Family.BASS, Family.KEYS, Family.DRUMS, Family.STRINGS, Family.WINDS)
 
 /** What an overdub's part is played on: an instrument, or a whistle. */
-private val PLAYS = INSTRUMENTS + Family.WHISTLING
+internal val PLAYS = INSTRUMENTS + Family.WHISTLING
 
 /** What YAMNet heard in a recording: each [Family]'s score, averaged over its slices. */
 internal class Hearing(scores: List<FloatArray>, labels: List<String>) {
@@ -130,11 +131,24 @@ internal class Hearing(scores: List<FloatArray>, labels: List<String>) {
         over(VOICES) != null && PLAYS.maxOf { this[it] } < ABSENT -> 0f
         over(PLAYS) != null && VOICES.maxOf { this[it] } < ABSENT -> 1f
         else -> {
-            val voice = VOICES.maxOf { this[it] / it.bar }
-            val plays = PLAYS.maxOf { this[it] / it.bar }
-            val heard = if (voice + plays > 0f) plays / (voice + plays) else 0.5f
-            heard * (1 - PITCH_SAY) + if (sungByPitch()) 0f else PITCH_SAY
+            share(PLAYS, VOICES) * (1 - PITCH_SAY) + if (sungByPitch()) 0f else PITCH_SAY
         }
+    }
+
+    /**
+     * How surely anything is sung or played in an overdub's part, 0 to 1: a voice, an instrument, a whistle or music
+     * at half its bar ([NEAR_BAR]) surely is; nothing heard, surely not ([Lead.presence]).
+     */
+    fun presence(): Float = ((VOICES + PLAYS + Family.MUSIC).maxOf { this[it] / it.bar } / NEAR_BAR).coerceAtMost(1f)
+
+    /** How much a song is instruments rather than a voice, 0 to 1, each by how near its bar; half for neither. */
+    fun instruments(): Float = share(INSTRUMENTS, VOICES)
+
+    /** [these] against [those], 0 to 1, each by the family nearest its bar; half when neither is heard. */
+    private fun share(these: List<Family>, those: List<Family>): Float {
+        val ours = these.maxOf { this[it] / it.bar }
+        val theirs = those.maxOf { this[it] / it.bar }
+        return if (ours + theirs > 0f) ours / (ours + theirs) else 0.5f
     }
 
     /** Nothing sung or played in an overdub's part: no voice, instrument, whistle or music over its bar. */
