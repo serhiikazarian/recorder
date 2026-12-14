@@ -128,13 +128,15 @@ internal fun standsOver(part: DoubleArray, backing: DoubleArray): Float {
 
 /**
  * The one gain a Music mode take is raised by, from each chunk's loudest sample [chunkPeaks] (0..1): its loudest
- * moment, bar the few loudest chunks ([IGNORED_CHUNKS]), to [MUSIC_PEAK], all else by the same. Never lowered; at
- * most [MAX_GAIN].
+ * moment ([loudestPeak]) to [MUSIC_PEAK], all else by the same. Never lowered; at most [MAX_GAIN].
  */
-internal fun raise(chunkPeaks: FloatArray): Float {
+internal fun raise(chunkPeaks: FloatArray): Float = gainTo(loudestPeak(chunkPeaks), MUSIC_PEAK).coerceAtLeast(1f)
+
+/** The loudest of chunks' loudest samples [chunkPeaks], bar the few loudest chunks ([IGNORED_CHUNKS]); 0 for none. */
+internal fun loudestPeak(chunkPeaks: FloatArray): Float {
     val loudest = chunkPeaks.sortedArrayDescending()
     val ignored = maxOf(IGNORED_CHUNKS, loudest.size / IGNORED_SHARE).coerceAtMost(loudest.size / 2)
-    return gainTo(loudest.getOrElse(ignored) { 0f }, MUSIC_PEAK).coerceAtLeast(1f)
+    return loudest.getOrElse(ignored) { 0f }
 }
 
 /**
@@ -354,8 +356,9 @@ internal class Mixer(
 /**
  * The voice's and the backing's gains ([gains]), from [chunks] spread over the take, mixed by [mixer] (the voice
  * alone, its speaker's copy out): the backing's level counted where the voice sounds, and by how far the voice stands
- * over it there in its own pitches ([standsOver]); then the part's [lead] over it ([Lead.db]), each gain scaled by how
- * surely anything is in the take ([Lead.presence]): its hiss raised would bury the song.
+ * over it there in its own pitches ([standsOver]); then the part's [lead] over it ([Lead.db]), by how far its peaks
+ * stand over its loudness too ([spikyCutDb]); each gain scaled by how surely anything is in the take
+ * ([Lead.presence]): its hiss raised would bury the song.
  */
 internal fun balance(chunks: List<Chunk>, mixer: Mixer, lead: Lead = Lead()): Pair<Float, Float> {
     if (chunks.isEmpty()) return gains(0f, 0f)
@@ -368,7 +371,8 @@ internal fun balance(chunks: List<Chunk>, mixer: Mixer, lead: Lead = Lead()): Pa
     if (voice == 0f) return gains(0f, backingLevel)
     val over = standsOver(sounding.bands(part), sounding.bands(song))
     val (voiceGain, backingGain) = gains(voice, voice / 10f.pow(over / 20))
-    val db = lead.db(gaps = over - 20 * log10(voice / backingLevel))
+    val crest = 20 * log10(loudestPeak(FloatArray(sounding.size) { part[sounding[it]].peak }) / voice)
+    val db = lead.db(gaps = over - 20 * log10(voice / backingLevel), crest = crest)
     // Under the song the part comes down, over it the song does: neither is raised for it.
     val partGain = voiceGain * 10f.pow(minOf(db, 0f) / 20)
     val songGain = backingGain * 10f.pow(-maxOf(db, 0f) / 20)

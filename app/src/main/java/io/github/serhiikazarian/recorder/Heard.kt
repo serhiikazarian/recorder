@@ -1,6 +1,7 @@
 package io.github.serhiikazarian.recorder
 
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.pow
 import kotlin.math.sin
@@ -36,12 +37,16 @@ private val BAND_HZ = doubleArrayOf(125.0, 250.0, 500.0, 1_000.0, 2_000.0, 4_000
 /** Each band's steepness: an octave wide. */
 private const val BAND_Q = 1.4142135623730951
 
-/** Sound as heard: its mean [power], and the share of it in each octave band ([BAND_HZ]), both K-weighted. */
-internal class Heard(val power: Double, val bands: DoubleArray)
+/**
+ * Sound as heard: its mean [power], and the share of it in each octave band ([BAND_HZ]), both K-weighted; and its
+ * loudest sample, as it is, [peak].
+ */
+internal class Heard(val power: Double, val bands: DoubleArray, val peak: Float)
 
 /** [samples], [channels] interleaved at [rate] a second, as heard ([Heard]): each channel's, averaged. */
 internal fun heard(samples: FloatArray, channels: Int, rate: Int): Heard {
     var power = 0.0
+    var peak = 0f
     val bands = DoubleArray(BAND_HZ.size)
     for (c in 0 until channels) {
         val shelf = shelf(rate)
@@ -49,6 +54,7 @@ internal fun heard(samples: FloatArray, channels: Int, rate: Int): Heard {
         val passes = BAND_HZ.map { bandPass(rate, it) }
         var i = c
         while (i < samples.size) {
+            peak = maxOf(peak, abs(samples[i]))
             val y = cut.next(shelf.next(samples[i].toDouble()))
             power += y * y
             for (b in bands.indices) bands[b] += passes[b].next(y).let { it * it }
@@ -56,7 +62,7 @@ internal fun heard(samples: FloatArray, channels: Int, rate: Int): Heard {
         }
     }
     val count = samples.size.coerceAtLeast(1).toDouble()
-    return Heard(power / count, DoubleArray(bands.size) { bands[it] / count })
+    return Heard(power / count, DoubleArray(bands.size) { bands[it] / count }, peak)
 }
 
 /** A two-pole filter, from its coefficients over a0, with its memory of the last two samples in and out. */

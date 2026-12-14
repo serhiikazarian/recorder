@@ -7,7 +7,8 @@ package io.github.serhiikazarian.recorder
  *
  *   part         its lead over the song
  *   sung         -6 dB, to -11 in the song's gaps, and up to 2 dB more over a song of instruments
- *   played       +15 dB, nudged by its instrument where the song has none of it ([NUDGES])
+ *   played       +15 dB, up to 6 less the further its peaks stand over its loudness ([spikyCutDb]), and nudged
+ *                by its instrument where the song has none of it ([NUDGES])
  *   in between   the two blended by how played it is ([Lead.played]); the song's room echo taken out by as much
  *
  * Below the song the part comes down, over it the song does: neither is raised for it. How surely anything is in the
@@ -32,13 +33,25 @@ private const val GAPS_FULL_DB = 9f
 /** ...and up to this more over a song of instruments only (Serj, 4.97: "vocal over instrument ... a little quiter"). */
 private const val SUNG_OVER_PLAYED_DB = 2f
 
-/** A played part's nudge in dB, by its instrument, where the song has none of that instrument: educated guesses. */
+/**
+ * A played part whose peaks stand this far over its loudness (crest, dB) starts coming down: a strummed or picked
+ * guitar, a voice, a piano stay under it (Serj, 4.97: "Drums usually scream over everything")...
+ */
+private const val SPIKY_FROM_DB = 18f
+
+/** ...by all of [SPIKY_CUT_DB] from this crest, a drum kit's hits... */
+private const val SPIKY_FULL_DB = 26f
+
+/** ...this much. */
+private const val SPIKY_CUT_DB = 6f
+
+/**
+ * A played part's nudge in dB, by its instrument, where the song has none of that instrument: what neither its peaks
+ * nor the ear's measure ([heard]) catches.
+ */
 private val NUDGES = mapOf(
     Family.KEYS to 2f, // Serj, 4.97: "piano over guitar sounds a tiny bit louder"
-    Family.BASS to 3f, // low notes sound quieter than they measure
-    Family.DRUMS to -3f, // hits sound louder than they measure
-    Family.WINDS to -2f, // brass, sax, harmonica cut through a song
-    Family.WHISTLING to -2f, // a high pure tone, the same
+    Family.BASS to 3f, // the ear hears 40 to 100 Hz far quieter than K-weighting counts it
 )
 
 /**
@@ -52,9 +65,14 @@ internal data class Lead(
     val songPlayed: Float = 0f,
     val nudge: Float = 0f,
 ) {
-    /** The part's lead over the song, in dB, when it stands [gaps] dB further out in its own pitches than over all. */
-    fun db(gaps: Float): Float =
-        (1 - played) * -(sungTrimDb(gaps) + SUNG_OVER_PLAYED_DB * songPlayed) + played * (PLAYED_OVER_DB + nudge)
+    /**
+     * The part's lead over the song, in dB, when it stands [gaps] dB further out in its own pitches than over all, and
+     * its peaks [crest] dB over its loudness.
+     */
+    fun db(gaps: Float, crest: Float = 0f): Float {
+        val sung = -(sungTrimDb(gaps) + SUNG_OVER_PLAYED_DB * songPlayed)
+        return (1 - played) * sung + played * (PLAYED_OVER_DB + nudge - spikyCutDb(crest))
+    }
 
     companion object {
         /** From how [played] the part is and what YAMNet heard in the [part] and the [song]; without it, as before. */
@@ -73,6 +91,10 @@ internal fun sungTrimDb(gaps: Float): Float {
     val share = if (gaps.isNaN()) 0f else ((gaps - GAPS_FROM_DB) / (GAPS_FULL_DB - GAPS_FROM_DB)).coerceIn(0f, 1f)
     return SUNG_DOWN_DB + SUNG_GAPS_DB * share
 }
+
+/** How far, in dB, a played part whose peaks stand [crest] dB over its loudness comes down: spiky hits scream. */
+internal fun spikyCutDb(crest: Float): Float =
+    SPIKY_CUT_DB * ((crest - SPIKY_FROM_DB) / (SPIKY_FULL_DB - SPIKY_FROM_DB)).coerceIn(0f, 1f)
 
 /**
  * The [part]'s nudge ([NUDGES]): each instrument's by its share of what is played, less as much as the [song] has

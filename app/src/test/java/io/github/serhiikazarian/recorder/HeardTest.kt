@@ -32,6 +32,8 @@ class HeardTest {
         val mono = FloatArray(rate) { sin(2 * PI * 1_000.0 * it / rate).toFloat() }
         val stereo = FloatArray(2 * rate) { if (it % 2 == 0) mono[it / 2] else 0f }
         assertEquals(heard(mono, 1, rate).power / 2, heard(stereo, 2, rate).power, 1e-6)
+        // Its loudest sample as it is, on any channel.
+        assertEquals(0.7f, heard(floatArrayOf(0.2f, -0.7f, 0.5f, 0f), 2, rate).peak, 0f)
     }
 
     @Test

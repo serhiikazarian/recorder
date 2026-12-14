@@ -154,6 +154,20 @@ class MixTest {
     }
 
     @Test
+    fun aPartOfSharpHitsLeadsTheSongLess() {
+        // One click a chunk, its peak some 36 dB over its loudness, over a tone: played, it leads by 15 less 6 dB.
+        val frames = 4_096
+        val song = ShortArray(2 * frames) { (16_384 * sin(2 * PI * 440.0 * it / 48_000)).roundToInt().toShort() }
+        val backing = Backing(ShortBuffer.wrap(song), 1, 48_000, 2L * frames, loop = false)
+        val click = ShortArray(frames) { (if (it == 100) 16_384 else 0).toShort() }
+        val clicks = List(2) { c -> Chunk(SECOND + c * frames, frames, ShortBuffer.wrap(click.copyOf())) }
+        val part = Mixer(1, backing, late, 1f to 0f)
+        val (_, sungBacking) = balance(clicks, part, Lead(played = 0f))
+        val (_, playedBacking) = balance(clicks, part)
+        assertEquals(PLAYED_OVER_DB - 6f, 20 * log10(sungBacking / playedBacking), 1e-3f)
+    }
+
+    @Test
     fun aPartsPausesDoNotMakeItSeemQuieter() {
         // Played all through: as loud as its average.
         assertEquals(0.1f, soundingLevel(DoubleArray(10) { 0.01 }), 0.0001f)

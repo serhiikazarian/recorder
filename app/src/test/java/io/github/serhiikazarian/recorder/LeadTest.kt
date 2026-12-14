@@ -33,8 +33,19 @@ class LeadTest {
         assertEquals(-13f, Lead(played = 0f, songPlayed = 1f).db(12f), 1e-5f)
         assertEquals(15f, Lead().db(2f), 0f)
         assertEquals(17f, Lead(nudge = 2f).db(2f), 0f)
+        // A drum kit's peaks: 6 dB less; a guitar's, none.
+        assertEquals(9f, Lead().db(2f, crest = 30f), 1e-5f)
+        assertEquals(15f, Lead().db(2f, crest = 15f), 0f)
         // Half played: half of each, in dB.
         assertEquals(4.5f, Lead(played = 0.5f).db(2f), 1e-5f)
+    }
+
+    @Test
+    fun aSpikyPartComesDownByHowFarItsPeaksStandOut() {
+        assertEquals(0f, spikyCutDb(Float.NEGATIVE_INFINITY), 0f)
+        assertEquals(0f, spikyCutDb(18f), 0f)
+        assertEquals(3f, spikyCutDb(22f), 1e-5f)
+        assertEquals(6f, spikyCutDb(40f), 0f)
     }
 
     @Test
@@ -52,8 +63,7 @@ class LeadTest {
         assertEquals(0f, nudge(piano, piano), 1e-5f)
         assertEquals(0f, nudge(guitar, piano), 1e-5f)
         assertEquals(3f, nudge(hearing("Bass guitar" to 0.6f), guitar), 1e-5f)
-        assertEquals(-3f, nudge(hearing("Drum kit" to 0.6f), guitar), 1e-5f)
-        assertEquals(-2f, nudge(hearing("Harmonica" to 0.6f), null), 1e-5f)
+        assertEquals(0f, nudge(hearing("Drum kit" to 0.6f), guitar), 1e-5f)
         // Piano and guitar heard alike in the part: half the piano's.
         assertEquals(1f, nudge(hearing("Piano" to 0.6f, "Acoustic guitar" to 0.6f), guitar), 1e-5f)
     }
