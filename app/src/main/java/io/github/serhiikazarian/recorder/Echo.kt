@@ -68,10 +68,13 @@ internal class EchoStretch(val voices: List<FloatArray>, val reference: FloatArr
  */
 internal class Echo(private val paths: List<FloatArray>, private val share: Float = 1f) {
     /** [stretch]'s voices with the echo taken out; as long, each. */
-    fun clean(stretch: EchoStretch): List<FloatArray> {
-        val count = (stretch.voices.first().size - 1) / HOP
-        val songs = spectra(stretch.reference, count + TAIL - 1)
-        return stretch.voices.mapIndexed { c, voice -> clean(voice, songs, paths[c], count) }
+    fun clean(stretch: EchoStretch): List<FloatArray> =
+        clean(stretch.voices, spectra(stretch.reference, (stretch.voices.first().size - 1) / HOP + TAIL - 1))
+
+    /** [voices], as in an [EchoStretch], with the echo taken out, its song as [songs] windows ([SongWindows]). */
+    fun clean(voices: List<FloatArray>, songs: Array<FloatArray>): List<FloatArray> {
+        val count = (voices.first().size - 1) / HOP
+        return voices.mapIndexed { c, voice -> clean(voice, songs, paths[c], count) }
     }
 
     private fun clean(voice: FloatArray, songs: Array<FloatArray>, path: FloatArray, count: Int): FloatArray {
@@ -107,6 +110,42 @@ internal class Echo(private val paths: List<FloatArray>, private val share: Floa
             for (n in 0 until minOf(WINDOW, out.size - j * HOP)) out[j * HOP + n] += re[n] * SQRT_HANN[n] / WINDOW
         }
         return out
+    }
+}
+
+/**
+ * The song's windows under chunk after chunk, as [Echo.clean] takes them. A chunk's echo reaches [TAIL] windows back,
+ * into the chunk before's: those it shares with the last chunk asked for are kept, not worked out again. A window
+ * kept is used only where it holds the same song, so all is exactly as worked out afresh. One per thread.
+ */
+internal class SongWindows {
+    private var keptFrom = 0L
+    private var keptEnd = 0L
+    private var kept = emptyArray<FloatArray>()
+
+    /** The windows of [frames] of the song from its frame [from], whose samples [song] gives (from, how many). */
+    fun of(from: Long, frames: Int, song: (Long, Int) -> FloatArray): Array<FloatArray> {
+        val end = from + frames
+        val known = Array((frames - ECHO_REACH - 1) / HOP + TAIL - 1) { kept(from + it * HOP, end) }
+        val lo = known.indexOfFirst { it == null }
+        if (lo >= 0) {
+            val hi = known.indexOfLast { it == null }
+            // As far as the song goes, no further: a window past its end is silent there, as worked out afresh.
+            val fresh = spectra(song(from + lo * HOP, minOf((hi - lo) * HOP + WINDOW, frames - lo * HOP)), hi - lo + 1)
+            for (i in lo..hi) known[i] = fresh[i - lo]
+        }
+        kept = known.requireNoNulls()
+        keptFrom = from
+        keptEnd = end
+        return kept
+    }
+
+    /** The window kept from the song's frame [at], if it holds what one of a song ending at [end] would. */
+    private fun kept(at: Long, end: Long): FloatArray? {
+        val skip = at - keptFrom
+        if (skip < 0 || skip % HOP != 0L || skip / HOP >= kept.size) return null
+        val whole = at + WINDOW <= minOf(end, keptEnd)
+        return if (whole || end == keptEnd) kept[(skip / HOP).toInt()] else null
     }
 }
 

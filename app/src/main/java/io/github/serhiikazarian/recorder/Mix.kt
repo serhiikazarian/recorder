@@ -302,13 +302,16 @@ internal class Mixer(
         return Mixer(voiceChannels, backing, clock, gains, bleeds, echo)
     }
 
+    /** The song's windows each thread last worked out, for its next chunk ([SongWindows]). */
+    private val songWindows = ThreadLocal.withInitial(::SongWindows)
+
     /** The backing the speaker's copies reach under a chunk, against its first frame: from here... */
     private val copyFrom = bleeds.minOfOrNull { it.start } ?: 0
 
     /** ...to just before this many frames past its last. */
     private val copyPast = bleeds.maxOfOrNull { it.end } ?: 0
 
-    /** Mixes [chunk] into [out], interleaved. Keeps nothing, so chunks mix on several cores at once ([onCores]). */
+    /** Mixes [chunk] into [out], interleaved. Shares nothing across threads: chunks mix on all cores ([onCores]). */
     fun mix(chunk: Chunk, out: FloatArray) {
         val (voiceGain, backingGain) = gains
         val voices = voices(chunk)
@@ -328,7 +331,10 @@ internal class Mixer(
     private fun voices(chunk: Chunk): List<FloatArray> {
         val backing = backing
         if (echo == null || backing == null) return voices(chunk, 0)
-        val cleaned = echo.clean(EchoStretch(voices(chunk, ECHO_MARGIN), backing.song(chunk)))
+        val songs = songWindows.get().of(songFrom(chunk), songFrames(chunk)) { from, frames ->
+            backing.reference(clock, from, frames)
+        }
+        val cleaned = echo.clean(voices(chunk, ECHO_MARGIN), songs)
         return cleaned.map { it.copyOfRange(ECHO_MARGIN, ECHO_MARGIN + chunk.frames) }
     }
 
@@ -349,8 +355,11 @@ internal class Mixer(
     }
 
     /** What the speaker played under [chunk] with [ECHO_MARGIN] more each end, from [ECHO_REACH] before ([Echo]). */
-    private fun Backing.song(chunk: Chunk) =
-        reference(clock, chunk.first - ECHO_MARGIN - ECHO_REACH, chunk.frames + 2 * ECHO_MARGIN + ECHO_REACH)
+    private fun Backing.song(chunk: Chunk) = reference(clock, songFrom(chunk), songFrames(chunk))
+
+    private fun songFrom(chunk: Chunk) = chunk.first - ECHO_MARGIN - ECHO_REACH
+
+    private fun songFrames(chunk: Chunk) = chunk.frames + 2 * ECHO_MARGIN + ECHO_REACH
 }
 
 /**

@@ -7,6 +7,7 @@ import kotlin.math.log10
 import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.random.Random
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -118,5 +119,27 @@ class EchoTest {
                 assertTrue(abs(all[c * frames + n] - out[n]) < 1e-5f)
             }
         }
+    }
+
+    @Test
+    fun songWindowsKeptFromOtherChunksCleanExactlyAsWorkedOutAfresh() {
+        // Chunks in the order a phone's cores may take them, a short one too (the take's last); its song made up.
+        val song = { from: Long, size: Int -> FloatArray(size) { sin((from + it) * 0.013).toFloat() * (from + it) } }
+        val random = Random(9)
+        val echo = fitEcho(List(4) { stretch(random, it * 30_000).first })
+        var asked = 0
+        val kept = SongWindows()
+        val chunks = listOf(0 to frames, 1 to frames, 2 to frames, 4 to frames, 3 to frames, 5 to 1_000, 4 to frames) +
+            listOf(5 to 1_000, 5 to 1_000, 5 to frames, 5 to 1_000)
+        for ((c, length) in chunks) {
+            val from = c.toLong() * frames - ECHO_MARGIN - ECHO_REACH
+            val size = length + 2 * ECHO_MARGIN + ECHO_REACH
+            val voice = FloatArray(size - ECHO_REACH) { random.nextFloat() - 0.5f }
+            val songs = kept.of(from, size) { at, n -> song(at, n).also { asked += n } }
+            val afresh = echo.clean(EchoStretch(listOf(voice), song(from, size))).single()
+            assertArrayEquals(afresh, echo.clean(listOf(voice), songs).single(), 0f)
+        }
+        // Most of each chunk's song was kept from the one before.
+        assertTrue(asked < chunks.size * (frames + 2 * ECHO_MARGIN + ECHO_REACH) / 2)
     }
 }
