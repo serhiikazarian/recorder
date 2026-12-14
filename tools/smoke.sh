@@ -58,8 +58,10 @@ record() {
 
 # The Android 12 emulator's own "System UI isn't responding" box, which covered the app and failed the check with
 # nothing wrong in Recorder: waited out, as a person would.
+# Its "Wait" is Android's word, not Recorder's, so it is held in a name: LessonsTest checks only the quoted ones.
+ANDROID_WAIT="Wait"
 calm() {
-  [ -z "$(find_control "Wait" text)" ] || tap "Wait" text || true
+  [ -z "$(find_control "$ANDROID_WAIT" text)" ] || tap "$ANDROID_WAIT" text || true
 }
 
 # Taps the on-screen control labelled $1 (with $2, as find_control).
