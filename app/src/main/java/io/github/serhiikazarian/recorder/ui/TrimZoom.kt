@@ -49,6 +49,10 @@ internal data class TrimView(val start: Float, val span: Float) {
     /** Whether, let go here, the bar snaps back to the whole recording. */
     fun snapsBack(duration: Float) = zoom(duration) < SNAP_ZOOM
 
+    /** Opened out to the recording's start, or [toStart] false its end, the other side kept: one side's zoom undone. */
+    fun widened(toStart: Boolean, duration: Float) =
+        if (toStart) framedView(0f, start + span, duration) else framedView(start, duration, duration)
+
     /** [t] (0..1) of the way to [other]. */
     fun toward(other: TrimView, t: Float) = TrimView(start + (other.start - start) * t, span + (other.span - span) * t)
 }
@@ -89,7 +93,8 @@ internal fun merged(slices: FloatArray, by: Int) = FloatArray(slices.size / by) 
 
 /**
  * The trim bar's zoom: two fingers pinch and move it; let go nearly all out, it snaps back to the whole recording.
- * A handle let go on its empty end zooms it in by itself onto what is left to trim ([frame]), and it stays so.
+ * A handle let go on its empty end zooms it in by itself onto what is left to trim ([frame]), and it stays so; one
+ * pushed against the bar's side zooms it back out on that side ([widen]).
  */
 @Stable
 internal class TrimZoom(private val duration: Float) {
@@ -112,6 +117,15 @@ internal class TrimZoom(private val duration: Float) {
 
     /** A handle has been let go on its empty end: the bar glides to [to] ([EmptyEdges.framed]) and stays so. */
     fun frame(scope: CoroutineScope, to: TrimView, still: Boolean) = glide(scope, to, still, FRAME_MS)
+
+    /**
+     * A handle has been pushed against the bar's side: the bar glides out to that end of the recording, [toStart] or
+     * not, as [frame] glided in (Serj: "same as zoom in work").
+     */
+    fun widen(scope: CoroutineScope, toStart: Boolean, still: Boolean) {
+        val to = view.widened(toStart, duration)
+        if (to != view && gliding?.isActive != true) glide(scope, to, still, FRAME_MS)
+    }
 
     /** Glides the view to [to] in [ms]; at once if [still]. */
     private fun glide(scope: CoroutineScope, to: TrimView, still: Boolean, ms: Int) {

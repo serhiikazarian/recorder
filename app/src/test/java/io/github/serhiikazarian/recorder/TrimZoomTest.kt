@@ -51,6 +51,15 @@ class TrimZoomTest {
         assertFalse(TrimView(0f, 40_000f).snapsBack(minute))
     }
 
+    /** Serj: "same as zoom in work". A handle pushed to one side opens that side out to the recording's end. */
+    @Test
+    fun pushedToOneSideItWidensOnThatSideOnly() {
+        val framed = TrimView(10_000f, 40_000f) // from the start's empty end to the end's
+        assertEquals(TrimView(0f, 50_000f), framed.widened(toStart = true, duration = minute))
+        assertEquals(TrimView(10_000f, 50_000f), framed.widened(toStart = false, duration = minute))
+        assertEquals(TrimView(0f, minute), TrimView(0f, minute).widened(toStart = true, duration = minute))
+    }
+
     @Test
     fun theDetailGrowsInStepsAsItZoomsIn() {
         val coarse = FloatArray(90)

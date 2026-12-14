@@ -1,1 +1,3 @@
 - The recording notification shows how long the take has run, ticking, and standing still while paused, instead of the plain red line.
+- Trim marks quiet mumbling or hiss at the start and end when it is far quieter than the middle.
+- Trim: pushing a handle against the bar's side zooms back out on that side, as smoothly as it zoomed in.

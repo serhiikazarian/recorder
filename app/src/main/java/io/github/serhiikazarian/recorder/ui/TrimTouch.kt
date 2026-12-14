@@ -138,6 +138,7 @@ internal fun rememberTouch(
                         currentOnRangeChange(before)
                     }
                 },
+                onPush = { zoom.widen(scope, toStart = it == Grip.Start, still = currentStill) },
                 onPinch = zoom::pinch,
                 onPinchEnd = { zoom.settle(scope, currentStill, tick) },
                 onSnap = tick,
@@ -191,6 +192,7 @@ private fun rememberTick(): () -> Unit {
  * Lets a touch take whichever grip is nearest (see [gripAt]) and drag it. A handle reports each
  * move to [onRangeChange], snapping onto its empty end ([edgeOf], [EdgeSnap]) within [SnapReach] of it, and the dot
  * each place it is dragged to, inside the handles, to [onDotMove].
+ * A handle pushed against the bar's side tells [onPush].
  * [onLetGo] learns which grip it was and where the handles ended up. A second finger turns the touch into a pinch:
  * [onUndo] puts back what the first one moved, then [onPinch] zooms and moves the [view] until the fingers lift.
  */
@@ -203,6 +205,7 @@ private suspend fun PointerInputScope.dragGrips(
     onDotMove: (Float) -> Unit,
     onLetGo: (Grip, ClosedFloatingPointRange<Float>) -> Unit,
     onUndo: (Grip, ClosedFloatingPointRange<Float>, Float?) -> Unit,
+    onPush: (Grip) -> Unit,
     /** Where the fingers' middle was (ms), how much they spread, how far they moved the view (ms). */
     onPinch: (Float, Float, Float) -> Unit,
     onPinchEnd: () -> Unit,
@@ -239,9 +242,17 @@ private suspend fun PointerInputScope.dragGrips(
                 if (snap.landed) onLand(grip)
             }
         }
+
+        // At the bar's side, the handle can go no further on screen.
+        fun pushes(x: Float) = (grip == Grip.Start && x <= inset) || (grip == Grip.End && x >= size.width - inset)
+
         moveTo(touched)
         down.consume()
-        if (followOne(down.id) { moveTo(msAt(it.position.x)) }) {
+        val moved = followOne(down.id) {
+            moveTo(msAt(it.position.x))
+            if (pushes(it.position.x)) onPush(grip)
+        }
+        if (moved) {
             onLetGo(grip, latest)
         } else {
             onUndo(grip, before, dotBefore)

@@ -84,7 +84,18 @@ class EdgeRulesTest {
     @Test
     fun aSoftIntroRightAfterTheTapIsNotTheRoom() {
         // Music within a third of a second of Record, softly at first: the intro is sound, not the room.
-        assertEquals(0L, emptyEdgeMs(levels(6 to silence, 40 to -45.0, 100 to voice), sounding = { true }))
+        assertEquals(0L, emptyEdgeMs(levels(6 to silence, 40 to -35.0, 100 to voice), sounding = { true }))
+    }
+
+    /**
+     * Serj's live take, still unmarked in 5.06: mumbling before and after the voice, louder than the room but ten
+     * times shorter on the waveform, which YAMNet may hear as a voice. It is the empty end Serj would cut (Serj: "It's
+     * all visible on the waveform").
+     */
+    @Test
+    fun mumblingFarUnderTheVoiceIsEmpty() {
+        val start = levels(10 to -60.0, 50 to -48.0, 80 to -22.0)
+        assertEquals(3_000L - PRE_ROLL_MS, emptyEdgeMs(start, sounding = { true }))
     }
 
     @Test
@@ -95,22 +106,20 @@ class EdgeRulesTest {
 
     /**
      * A take's end, read from the end inward: a second of silence after a last chord ringing out for two seconds.
-     * YAMNet hears the ring as the guitar, but under 30 dB below the chord it shows flat, and is silence too.
+     * YAMNet hears the ring as the guitar, but 20 dB under the chord it shows flat, and is silence too.
      */
     @Test
     fun aLastChordsDyingRingIsSilence() {
         val ring = DoubleArray(40) { -50.0 + it * 0.75 } // from -50 dB at the silence up to -20.75 at the chord
         val end = levels(20 to silence) + ring + levels(40 to -15.0)
-        // Under -45 dB (30 under the chord): the first 7 ring blocks, with the second of silence: 1.35 s, short.
-        assertEquals(0L, emptyEdgeMs(end, sounding = { true }))
-        val longer = levels(30 to silence) + ring + levels(40 to -15.0)
-        assertEquals(1_850L - PRE_ROLL_MS, emptyEdgeMs(longer, sounding = { true }))
+        // Under -35 dB (20 under the chord): the first 20 ring blocks, after the second of silence.
+        assertEquals(2_000L - PRE_ROLL_MS, emptyEdgeMs(end, sounding = { true }))
     }
 
-    /** Serj, 4.99: "start suggestion proposed to cut too much". A soft opening is sound, however loud the chorus. */
+    /** Serj, 4.99: "start suggestion proposed to cut too much". A soft opening less than 20 dB under is sound. */
     @Test
     fun aSoftOpeningUnderALoudChorusIsNotSilence() {
-        val start = levels(60 to silence, 100 to -45.0, 200 to -10.0)
+        val start = levels(60 to silence, 100 to -28.0, 200 to -10.0)
         assertEquals(3_000L - PRE_ROLL_MS, emptyEdgeMs(start, sounding = { it >= 6 }))
     }
 
