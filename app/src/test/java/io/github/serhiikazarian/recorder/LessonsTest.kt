@@ -99,4 +99,33 @@ class LessonsTest {
         assertTrue("finishRecording hands over and lands the take", owed >= 0 && lands >= 0)
         assertTrue("handed over first", owed < lands)
     }
+
+    /** 5.03 and before let an .m4a cut that stopped reading early take the recording's place: its end was gone. */
+    @Test
+    fun aTrimMeasuresItsCutBeforeItIsNoted() {
+        val trim = body(source("Trims.kt"), "trim")
+        val measured = trim.indexOf("lengthAgrees(")
+        val noted = trim.indexOf("fun note()")
+        assertTrue("the cut is measured", measured >= 0 && noted >= 0)
+        assertTrue("measured in the cut, before the note", measured < noted)
+    }
+
+    /** 5.03 and before mixed an overdub's voice alone when its song could not be read for a moment, then let it go. */
+    @Test
+    fun anOverdubLosesItsSongOnlyWhenTheSongIsGone() {
+        val mixer = body(source("Mixdown.kt"), "mixer")
+        assertTrue("asks whether the song is still there", mixer.contains("Recordings.exists("))
+        assertTrue("and otherwise fails the save", mixer.contains("throw e"))
+    }
+
+    /** The phone test finds its buttons by their English words: a reworded one would fail it, unseen until then. */
+    @Test
+    fun thePhoneTestsWordsAreStillOnScreen() {
+        val strings = File("src/main/res/values/strings.xml").readText()
+        val words = Regex("""(?:tap|find_control) "([^"$]+)"""").findAll(File("../tools/smoke.sh").readText())
+            .map { it.groupValues[1] }.toSet()
+        assertTrue("smoke.sh taps something", words.isNotEmpty())
+        // Matched as patterns, as smoke.sh does ("." for the "?" of a question).
+        words.forEach { assertTrue("\"$it\" is in strings.xml", Regex(">$it<").containsMatchIn(strings)) }
+    }
 }

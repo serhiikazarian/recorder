@@ -7,7 +7,6 @@ import java.io.File
 import java.io.FileDescriptor
 import java.io.FileInputStream
 import java.io.IOException
-import kotlin.math.abs
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -41,12 +40,6 @@ object Takes {
     /** An overdub's or a Music mode take's note ([MixNote]), and an overdub's backing while decoded ([Mixdown]). */
     private const val MIX_EXTENSION = ".mix"
     private const val BACKING_EXTENSION = ".backing"
-
-    /** How far a file written from a raw take may differ in length from what its frames add up to: this... */
-    private const val LENGTH_SLACK_MS = 1_000L
-
-    /** ...plus this share of the length: one fiftieth. */
-    private const val LENGTH_SLACK_SHARE = 50
 
     /** How often finishing a stopped recording is tried again before it is left for the next start. */
     private const val FINISH_RETRIES = 3
@@ -399,7 +392,7 @@ object Takes {
     /** Makes sure the file just written to [fd] plays about [expectedMs] long; throws if not. */
     private fun checkLength(fd: FileDescriptor, expectedMs: Long) {
         val writtenMs = Recordings.probeDuration(fd)
-        check(abs(writtenMs - expectedMs) <= LENGTH_SLACK_MS + expectedMs / LENGTH_SLACK_SHARE) {
+        check(lengthAgrees(writtenMs, expectedMs)) {
             "Written $writtenMs ms of $expectedMs ms"
         }
     }

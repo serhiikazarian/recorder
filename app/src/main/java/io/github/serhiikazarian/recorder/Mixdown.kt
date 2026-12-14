@@ -146,7 +146,7 @@ internal object Mixdown {
     /**
      * Writes the overdub [uri] into [target], a WAV or an .m4a as [note] says: the WAV raw take [voice] and the
      * note's backing ([prepare]); a Music mode take's voice alone, raised ([raise]). As much of it as the take's
-     * [end] keeps ([WavLayout.kept]). A backing that cannot be read leaves the voice alone. How long it is, in ms.
+     * [end] keeps ([WavLayout.kept]). A backing that is gone leaves the voice alone. How long it is, in ms.
      * Throws when it could not; the voice is untouched. Blocking.
      */
     fun write(context: Context, uri: Uri, voice: File, note: MixNote, target: FileDescriptor, end: TakeEnd): Long =
@@ -168,7 +168,10 @@ internal object Mixdown {
             neededUs[uri] = layout.durationMs * 1000 + BACKING_SPARE_US
             map(prepare(context, uri, note), note.loop)
         } catch (e: Exception) {
-            Log.w(TAG, "Could not read the backing ${note.backing}; the voice goes alone", e)
+            // Only a song confirmed gone leaves the voice alone; one that cannot be read right now (storage still
+            // mounting) fails the save, tried again later with the voice kept, and after a few starts saved plain.
+            if (Recordings.exists(context, Uri.parse(note.backing)) != false) throw e
+            Log.w(TAG, "The backing ${note.backing} is gone; the voice goes alone", e)
             null
         } finally {
             neededUs.remove(uri)

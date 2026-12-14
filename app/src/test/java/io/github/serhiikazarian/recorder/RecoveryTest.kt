@@ -343,4 +343,27 @@ class RecoveryTest {
         deletes.settled(deletes.over())
         assertEquals(listOf(3L, 1L), listOf(3L, 1L).filterNot(deletes::hides))
     }
+
+    @Test
+    fun aFileWithinASecondAndAFiftiethOfItsLengthAgrees() {
+        // 100 s may differ by 1 s plus 2 s.
+        assertTrue(lengthAgrees(writtenMs = 97_000, expectedMs = 100_000))
+        assertTrue(lengthAgrees(writtenMs = 103_000, expectedMs = 100_000))
+        assertFalse(lengthAgrees(writtenMs = 96_999, expectedMs = 100_000))
+        assertFalse("a file that cannot be read plays 0 ms", lengthAgrees(writtenMs = 0, expectedMs = 5_000))
+    }
+
+    @Test
+    fun aTrimKeepsFromItsStartToItsEndOrTheRecordingsEnd() {
+        assertEquals(30_000L, keptMs(lengthMs = 600_000, startMs = 10_000, endMs = 40_000))
+        assertEquals("to the end", 590_000L, keptMs(lengthMs = 600_000, startMs = 10_000, endMs = Long.MAX_VALUE))
+    }
+
+    @Test
+    fun aCutThatStopsEarlyNeverReplacesTheRecording() {
+        // The start-on-sound cut of a 10-minute take, read back only halfway.
+        val kept = keptMs(lengthMs = 600_000, startMs = 4_000, endMs = Int.MAX_VALUE.toLong())
+        assertFalse(lengthAgrees(writtenMs = 300_000, expectedMs = kept))
+        assertTrue(lengthAgrees(writtenMs = 595_977, expectedMs = kept))
+    }
 }

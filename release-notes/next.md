@@ -1,2 +1,4 @@
 - An overdub played on an instrument through the speaker is mixed a little faster after Stop: the song's sound under each moment is worked out once, not again for every next moment. The mix sounds exactly as before.
 - Behind the scenes: new checks catch any unplanned change to the overdub or Music mode sound, and a recording's yes/no settings passed in the wrong order.
+- Safer trims: a trim, including the cut of a start-on-sound take's silent start, now checks that its cut copy is as long as it should be before it replaces the recording. A copy cut short leaves the recording as it was.
+- Safer overdubs: if the song can't be read for a moment while an overdub saves, the save waits and tries again, with your voice kept, instead of saving the voice without the song.

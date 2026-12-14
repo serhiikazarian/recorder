@@ -8,6 +8,7 @@ import android.media.MediaFormat
 import android.media.MediaMuxer
 import android.net.Uri
 import java.io.File
+import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.IOException
 import java.nio.ByteBuffer
@@ -150,13 +151,19 @@ object Trims {
                 return false
             }
             val ops = object : TrimOps {
-                override fun cut() = if (wav) {
-                    val cut = Recordings.withWav(context, uri) { from, layout ->
-                        cutWav(from, layout, spare, startMs, endMs)
+                override fun cut() {
+                    val keptMs = keptMs(Recordings.probeDuration(context, uri), startMs, endMs)
+                    if (wav) {
+                        val cut = Recordings.withWav(context, uri) { from, layout ->
+                            cutWav(from, layout, spare, startMs, endMs)
+                        }
+                        checkNotNull(cut)
+                    } else {
+                        cutAudio(context, uri, spare, startMs * 1000, endMs * 1000)
                     }
-                    checkNotNull(cut)
-                } else {
-                    cutAudio(context, uri, spare, startMs * 1000, endMs * 1000)
+                    // A cut short, should the recording stop reading early, never takes its place.
+                    val cutMs = FileInputStream(spare).use { Recordings.probeDuration(it.fd) }
+                    check(lengthAgrees(cutMs, keptMs)) { "Cut $cutMs ms of $keptMs ms" }
                 }
 
                 override fun note() =

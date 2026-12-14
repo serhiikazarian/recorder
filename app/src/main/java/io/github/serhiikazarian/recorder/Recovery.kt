@@ -1,15 +1,32 @@
 package io.github.serhiikazarian.recorder
 
+import kotlin.math.abs
 import kotlin.math.roundToLong
 
 /*
  * The crash-safety rules for recordings and trims, kept apart from Android so tests can run them
  * with failures injected: a journal write that does not stick, a file that cannot be read right now,
- * a delete that does not happen. Recordings supplies the real steps.
+ * a delete that does not happen. Takes and Trims supply the real steps.
  */
 
 /** How much of a stopped take's end is left out of its recording: the Stop tap's knock (Serj, 2.93). */
 private const val STOP_CUT_MS = 200L
+
+/** How far a written file may differ in length from what it should play: this... */
+private const val LENGTH_SLACK_MS = 1_000L
+
+/** ...plus this share of the length: one fiftieth. */
+private const val LENGTH_SLACK_SHARE = 50
+
+/**
+ * Whether a file just written, playing [writtenMs], is as long as it should be, [expectedMs]: only then may it take
+ * the place of what it was written from (a raw take, or the recording a trim rewrites). An unreadable one plays 0.
+ */
+internal fun lengthAgrees(writtenMs: Long, expectedMs: Long): Boolean =
+    abs(writtenMs - expectedMs) <= LENGTH_SLACK_MS + expectedMs / LENGTH_SLACK_SHARE
+
+/** How long a trim of a recording [lengthMs] long that keeps [startMs]..[endMs] plays: its end, or the recording's. */
+internal fun keptMs(lengthMs: Long, startMs: Long, endMs: Long): Long = minOf(endMs, lengthMs) - startMs
 
 /** What is still owed to a recording file, should the process die before it is done. */
 internal enum class Step {
