@@ -6,10 +6,10 @@ import kotlin.math.min
 import kotlin.math.sqrt
 
 /** A sound this many dB over the room's own is loud enough to be judged. */
-private const val GATE_DB = 10.0
+internal const val GATE_DB = 10.0
 
 /** The quietest the room is taken to be, in dB of full scale: a hushed room's breath or hum stays under the gate. */
-private const val QUIETEST_ROOM_DB = -60.0
+internal const val QUIETEST_ROOM_DB = -60.0
 
 /** How fast the room's level follows a louder room, in dB a hop; a quieter one it follows at once. */
 private const val FLOOR_RISE_DB = 0.5

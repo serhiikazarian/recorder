@@ -37,6 +37,7 @@ import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
+import io.github.serhiikazarian.recorder.EmptyEdges
 import io.github.serhiikazarian.recorder.formatClock
 import kotlin.math.exp
 import kotlin.math.max
@@ -82,6 +83,13 @@ private const val DOT_FADE_MS = 200
 private val LiftReach = 16.dp
 private val GlowReach = 8.dp
 
+/** How red the empty ends get at the height of a flash: dim, so the waveform still reads through it. */
+private const val EDGE_ALPHA = 0.3f
+
+/** The red over an empty end reaches this far above the waveform and below it, and is this round. */
+private val EdgeOverhang = 4.dp
+private val EdgeCorner = 4.dp
+
 /** How much the loudest bar right under a dragged dot grows. */
 private const val RIPPLE_LIFT = 0.24f
 
@@ -99,7 +107,8 @@ private const val GLOW_LOUDNESS = 0.3f
  * is dragged, the bars beside it glow red, most vividly the nearest, and lift as much as they are loud.
  * A touch takes whichever of the three is nearest (see [gripAt]) and drags it; a dragged dot
  * is silent while held and seeks where it is let go. A handle let go past the dot brings it along: the dot glides back
- * onto that handle and playback moves there. Two fingers zoom in and move along (see [TrimZoom]).
+ * onto that handle and playback moves there. Two fingers zoom in and move along (see [TrimZoom]). Empty ends, once
+ * found, flash red; a handle dragged near its end snaps onto it with a tick, and that end glows (see [EdgeFlash]).
  */
 @Composable
 internal fun TrimBar(
@@ -123,6 +132,8 @@ internal fun TrimBar(
     onSeek: (Long) -> Unit,
     /** The dot is grabbed: playback goes quiet until [onSeek] on letting go. */
     onHold: () -> Unit,
+    /** The recording's empty ends; null while not known, or when it has none. */
+    edges: EmptyEdges?,
 ) {
     val look = trimBarLook()
     val drag = remember { DotDrag() }
@@ -137,7 +148,10 @@ internal fun TrimBar(
     val reveal = rememberReveal(peaks)
     val zoom = remember(duration) { TrimZoom(duration) }
     val detail = remember(peaks, finePeaks) { peaks?.let { WaveDetail(it, finePeaks) } }
-    val touch = rememberTouch(duration, zoom, range, shownDot, drag, still, onRangeChange, onSeek, onHold)
+    val edgeFlash = rememberEdgeFlash(edges, still)
+    val touch = rememberTouch(duration, zoom, range, shownDot, drag, still, edges, onRangeChange, onSeek, onHold) {
+        edgeFlash.land(it)
+    }
 
     Canvas(
         Modifier
@@ -147,6 +161,7 @@ internal fun TrimBar(
             .pointerInput(duration, block = touch),
     ) {
         val bar = barLayout(duration, zoom.view)
+        edges?.let { drawEdges(it, bar, edgeFlash) }
         detail?.let { drawWaveform(it.at(bar.zoom), bar, range, look, reveal.value, ripple, drag.rippleMs) }
         drawHandles(bar, range, look)
         if (presence > 0f) drawPlayhead(drag.shown(shownDot ?: { playhead.last }), bar, look, flag, presence)
@@ -365,6 +380,22 @@ private fun DrawScope.drawWaveform(
         val bottom = Offset(bar.x(ms), bar.waveMiddle + half)
         drawLine(color, top, bottom, barWidth, StrokeCap.Round)
     }
+}
+
+/** Each of the [edges], red as far as [flash] has it, behind the waveform. */
+private fun DrawScope.drawEdges(edges: EmptyEdges, bar: BarLayout, flash: EdgeFlash) {
+    val top = bar.waveTop - EdgeOverhang.toPx()
+    val height = bar.waveHeight + 2 * EdgeOverhang.toPx()
+
+    fun end(grip: Grip, from: Float, to: Float) {
+        val alpha = flash.at(grip) * EDGE_ALPHA
+        if (alpha <= 0f) return
+        val area = Size(bar.x(to) - bar.x(from), height)
+        drawRoundRect(RecordRed.copy(alpha = alpha), Offset(bar.x(from), top), area, CornerRadius(EdgeCorner.toPx()))
+    }
+
+    edges.edgeOf(Grip.Start, bar.duration)?.let { end(Grip.Start, 0f, it) }
+    edges.edgeOf(Grip.End, bar.duration)?.let { end(Grip.End, it, bar.duration) }
 }
 
 /** The track, the kept part over it, and the two handles with their lines up through the waveform. */

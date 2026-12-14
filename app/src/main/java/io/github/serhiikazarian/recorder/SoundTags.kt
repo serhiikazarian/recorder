@@ -121,12 +121,7 @@ object SoundTags {
         val whole = layout.frames <= second * LISTEN_RUNS
         val starts = if (whole) listOf(0L) else List(LISTEN_RUNS) { it * (layout.frames - second) / (LISTEN_RUNS - 1) }
         val frames = if (whole) layout.frames else second
-        return starts.map { from ->
-            val bytes = ByteBuffer.allocate((frames * layout.frameBytes).toInt()).order(ByteOrder.LITTLE_ENDIAN)
-            file.readFully(bytes, layout.dataStart + from * layout.frameBytes)
-            bytes.flip()
-            atYamnetRate(mono(bytes.asShortBuffer(), layout.channels), layout.sampleRate)
-        }
+        return starts.map { wavSound(file, layout, it, frames) }
     }
 
     /** [sound] for a compressed recording: [LISTEN_RUNS] runs of [RUN_FRAMES] frames decoded, the rest passed over. */
@@ -149,26 +144,34 @@ object SoundTags {
         return runs.map { atYamnetRate(joined(it), rate) }
     }
 
-    /** [samples], 16-bit with [channels] side by side, as one channel from -1 to 1. */
-    private fun mono(samples: ShortBuffer, channels: Int): FloatArray {
-        val at = samples.position()
-        return FloatArray(samples.remaining() / channels) { f ->
-            var sum = 0
-            for (c in 0 until channels) sum += samples.get(at + f * channels + c)
-            sum / (32_768f * channels)
-        }
-    }
-
-    private fun joined(pieces: List<FloatArray>): FloatArray {
-        val all = FloatArray(pieces.sumOf { it.size })
-        var at = 0
-        for (piece in pieces) {
-            piece.copyInto(all, at)
-            at += piece.size
-        }
-        return all
-    }
-
     /** In the app's own files: hearing them all again would take minutes. */
     private fun file(context: Context) = File(context.filesDir, FILE)
+}
+
+/** [frames] of the WAV open in [file], from frame [from], mono at [YAMNET_RATE]. Blocking. */
+internal fun wavSound(file: FileChannel, layout: WavLayout, from: Long, frames: Long): FloatArray {
+    val bytes = ByteBuffer.allocate((frames * layout.frameBytes).toInt()).order(ByteOrder.LITTLE_ENDIAN)
+    file.readFully(bytes, layout.dataStart + from * layout.frameBytes)
+    bytes.flip()
+    return atYamnetRate(mono(bytes.asShortBuffer(), layout.channels), layout.sampleRate)
+}
+
+/** [samples], 16-bit with [channels] side by side, as one channel from -1 to 1. */
+internal fun mono(samples: ShortBuffer, channels: Int): FloatArray {
+    val at = samples.position()
+    return FloatArray(samples.remaining() / channels) { f ->
+        var sum = 0
+        for (c in 0 until channels) sum += samples.get(at + f * channels + c)
+        sum / (32_768f * channels)
+    }
+}
+
+internal fun joined(pieces: List<FloatArray>): FloatArray {
+    val all = FloatArray(pieces.sumOf { it.size })
+    var at = 0
+    for (piece in pieces) {
+        piece.copyInto(all, at)
+        at += piece.size
+    }
+    return all
 }

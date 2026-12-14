@@ -23,7 +23,7 @@ private const val OVER_BAR = 1f
  * One heard at this share of its bar comes before noise or silence: a quiet part with long rests, breath on the
  * microphone between its notes, is still music or a voice.
  */
-private const val NEAR_BAR = 0.5f
+internal const val NEAR_BAR = 0.5f
 
 /** The overdub's part is clearly sung, or clearly played, when the other scores less than this. */
 private const val ABSENT = 0.1f
@@ -137,8 +137,12 @@ internal class Hearing(scores: List<FloatArray>, labels: List<String>) {
         }
     }
 
-    /** Nothing sung or played in an overdub's part: no voice, instrument, whistle or music over its bar. */
-    fun heardNothing(): Boolean = over(VOICES) == null && over(PLAYS) == null && this[Family.MUSIC] < Family.MUSIC.bar
+    /**
+     * Nothing sung or played in an overdub's part: no voice, instrument, whistle or music over its bar, or over
+     * [share] of it.
+     */
+    fun heardNothing(share: Float = OVER_BAR): Boolean = over(VOICES, share) == null && over(PLAYS, share) == null &&
+        this[Family.MUSIC] < Family.MUSIC.bar * share
 
     private fun over(families: List<Family>, share: Float = OVER_BAR): Family? =
         families.maxBy { this[it] / it.bar }.takeIf { this[it] >= it.bar * share }

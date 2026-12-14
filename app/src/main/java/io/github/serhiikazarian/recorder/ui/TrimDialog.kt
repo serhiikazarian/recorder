@@ -39,6 +39,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import io.github.serhiikazarian.recorder.EmptyEdges
 import io.github.serhiikazarian.recorder.R
 import io.github.serhiikazarian.recorder.Recording
 import io.github.serhiikazarian.recorder.Waveforms
@@ -88,7 +89,6 @@ internal fun TrimDialog(recording: Recording, playback: PlaybackUi, actions: Rec
     val changed = startMs > 0 || endMs < recording.durationMs
     // Paused somewhere between the handles. Read only while paused, so playing never recomposes the window.
     val pausedInside = opened && !previewing && tagShownAt(playback.positionMs(), startMs, endMs)
-
     val peaks by rememberPeaks(recording)
     val finePeaks by rememberFinePeaks(recording, after = peaks != null)
 
@@ -127,6 +127,7 @@ internal fun TrimDialog(recording: Recording, playback: PlaybackUi, actions: Rec
                     showTime = pausedInside,
                     onSeek = actions.seek,
                     onHold = actions.hold,
+                    edges = rememberEdges(recording).value,
                 )
             }
         },
@@ -181,6 +182,26 @@ private fun rememberFinePeaks(recording: Recording, after: Boolean): State<Float
     val context = LocalContext.current
     return produceState<FloatArray?>(null, recording, after) {
         if (after) value = readOrNull { readPeaks(context, recording.uri, Waveforms.SLICES * MAX_ZOOM) }
+    }
+}
+
+/**
+ * The empty ends of [recording] ([EmptyEdges]), looked for off the main thread as the window opens, and given up on
+ * if it closes first. Null until found, and when there are none or they cannot be read: Trim then works as ever.
+ */
+@Composable
+private fun rememberEdges(recording: Recording): State<EmptyEdges?> {
+    val context = LocalContext.current
+    return produceState<EmptyEdges?>(null, recording) {
+        value = withContext(Dispatchers.IO) {
+            try {
+                EmptyEdges.find(context, recording.uri, recording.durationMs)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                null
+            }
+        }
     }
 }
 

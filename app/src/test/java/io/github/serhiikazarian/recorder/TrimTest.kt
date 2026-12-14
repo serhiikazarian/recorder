@@ -1,8 +1,10 @@
 package io.github.serhiikazarian.recorder
 
 import io.github.serhiikazarian.recorder.ui.DotTicks
+import io.github.serhiikazarian.recorder.ui.EdgeSnap
 import io.github.serhiikazarian.recorder.ui.Grip
 import io.github.serhiikazarian.recorder.ui.MIN_LENGTH_MS
+import io.github.serhiikazarian.recorder.ui.edgeOf
 import io.github.serhiikazarian.recorder.ui.gripAt
 import io.github.serhiikazarian.recorder.ui.moveHandle
 import io.github.serhiikazarian.recorder.ui.tagShownAt
@@ -101,5 +103,42 @@ class TrimTest {
     @Test
     fun aDotTouchedOnAHandleTicksOnlyOnce() {
         assertFalse(DotTicks().movedTo(10_000f, 10_000f..50_000f))
+    }
+
+    @Test
+    fun aHandleSnapsOntoItsEmptyEndWithinReachAndLandsOnce() {
+        val snap = EdgeSnap(on = false)
+        assertEquals(1_000f, snap.pull(1_000f, edge = 1_200f, reachMs = 100f))
+        assertFalse(snap.landed)
+        assertEquals(1_200f, snap.pull(1_150f, edge = 1_200f, reachMs = 100f))
+        assertTrue(snap.landed)
+        assertEquals(1_200f, snap.pull(1_280f, edge = 1_200f, reachMs = 100f))
+        assertFalse(snap.landed)
+        assertEquals(1_400f, snap.pull(1_400f, edge = 1_200f, reachMs = 100f))
+        assertEquals(1_200f, snap.pull(1_250f, edge = 1_200f, reachMs = 100f))
+        assertTrue(snap.landed)
+    }
+
+    /** Grabbed where it already sits on its end: no second tick there. */
+    @Test
+    fun aHandleGrabbedOnItsEndDoesNotLandAgain() {
+        val snap = EdgeSnap(on = true)
+        assertEquals(1_200f, snap.pull(1_210f, edge = 1_200f, reachMs = 100f))
+        assertFalse(snap.landed)
+    }
+
+    @Test
+    fun withNoEmptyEndAHandleGoesWhereDragged() {
+        val snap = EdgeSnap(on = false)
+        assertEquals(1_150f, snap.pull(1_150f, edge = null, reachMs = 100f))
+        assertFalse(snap.landed)
+    }
+
+    @Test
+    fun eachHandleSnapsOnlyToItsOwnEnd() {
+        assertEquals(3_000f, EmptyEdges(leadMs = 3_000, tailMs = 0).edgeOf(Grip.Start, 10_000f))
+        assertNull(EmptyEdges(leadMs = 3_000, tailMs = 0).edgeOf(Grip.End, 10_000f))
+        assertEquals(7_500f, EmptyEdges(leadMs = 0, tailMs = 2_500).edgeOf(Grip.End, 10_000f))
+        assertNull(EmptyEdges(leadMs = 3_000, tailMs = 2_500).edgeOf(Grip.Dot, 10_000f))
     }
 }

@@ -25,6 +25,7 @@ import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.platform.LocalHapticFeedback
+import io.github.serhiikazarian.recorder.EmptyEdges
 import kotlin.math.abs
 import kotlin.math.min
 import kotlinx.coroutines.CoroutineScope
@@ -81,7 +82,8 @@ internal fun moveHandle(
 
 /**
  * What a touch on the trim bar does (see [dragGrips]): it moves the nearest handle or the dot, or, with two fingers,
- * zooms. The gesture outlives recompositions, so it reads the latest of everything given.
+ * zooms. A handle snaps onto its empty end in [edges], with a tick, and tells [onLand]. The gesture outlives
+ * recompositions, so it reads the latest of everything given.
  */
 @Composable
 internal fun rememberTouch(
@@ -91,11 +93,15 @@ internal fun rememberTouch(
     dot: (() -> Float)?,
     drag: DotDrag,
     still: Boolean,
+    edges: EmptyEdges?,
     onRangeChange: (ClosedFloatingPointRange<Float>) -> Unit,
     onSeek: (Long) -> Unit,
     onHold: () -> Unit,
+    onLand: (Grip) -> Unit,
 ): suspend PointerInputScope.() -> Unit {
     val currentRange by rememberUpdatedState(range)
+    val currentEdges by rememberUpdatedState(edges)
+    val currentOnLand by rememberUpdatedState(onLand)
     val currentDot by rememberUpdatedState(dot)
     val currentOnRangeChange by rememberUpdatedState(onRangeChange)
     val currentOnSeek by rememberUpdatedState(onSeek)
@@ -131,6 +137,11 @@ internal fun rememberTouch(
                 onPinch = zoom::pinch,
                 onPinchEnd = { zoom.settle(scope, currentStill, tick) },
                 onSnap = tick,
+                edgeOf = { currentEdges?.edgeOf(it, duration) },
+                onLand = {
+                    tick()
+                    currentOnLand(it)
+                },
             )
         }
     }
@@ -174,7 +185,8 @@ private fun rememberTick(): () -> Unit {
 
 /**
  * Lets a touch take whichever grip is nearest (see [gripAt]) and drag it. A handle reports each
- * move to [onRangeChange], the dot each place it is dragged to, inside the handles, to [onDotMove].
+ * move to [onRangeChange], snapping onto its empty end ([edgeOf], [EdgeSnap]) within [SnapReach] of it, and the dot
+ * each place it is dragged to, inside the handles, to [onDotMove].
  * [onLetGo] learns which grip it was and where the handles ended up. A second finger turns the touch into a pinch:
  * [onUndo] puts back what the first one moved, then [onPinch] zooms and moves the [view] until the fingers lift.
  */
@@ -190,11 +202,16 @@ private suspend fun PointerInputScope.dragGrips(
     /** Where the fingers' middle was (ms), how much they spread, how far they moved the view (ms). */
     onPinch: (Float, Float, Float) -> Unit,
     onPinchEnd: () -> Unit,
-    /** The dot has been touched or has reached a handle; moving a handle never ticks. */
+    /** The dot has been touched or has reached a handle. */
     onSnap: () -> Unit,
+    /** Where the empty end that a handle cuts away meets the sound; null for none. */
+    edgeOf: (Grip) -> Float?,
+    /** A handle has just snapped onto its empty end. */
+    onLand: (Grip) -> Unit,
 ) {
     val inset = HandleRadius.toPx()
     fun msAt(x: Float) = view().msAt((x - inset) / (size.width - 2 * inset), duration)
+    fun reachMs() = SnapReach.toPx() / (size.width - 2 * inset) * view().span
     awaitEachGesture {
         val down = awaitFirstDown()
         val touched = msAt(down.position.x)
@@ -204,6 +221,9 @@ private suspend fun PointerInputScope.dragGrips(
         // Kept here too, as the window may not have caught up with the last move yet.
         var latest = before
         val ticks = DotTicks()
+        val edge = edgeOf(grip)
+        val held = if (grip == Grip.Start) before.start else before.endInclusive
+        val snap = EdgeSnap(on = edge == held)
         if (grip == Grip.Dot) onSnap()
         fun moveTo(ms: Float) {
             if (grip == Grip.Dot) {
@@ -211,8 +231,9 @@ private suspend fun PointerInputScope.dragGrips(
                 onDotMove(at)
                 if (ticks.movedTo(at, latest)) onSnap()
             } else {
-                latest = moveHandle(grip, ms, latest, duration)
+                latest = moveHandle(grip, snap.pull(ms, edge, reachMs()), latest, duration)
                 onRangeChange(latest)
+                if (snap.landed) onLand(grip)
             }
         }
         moveTo(touched)
