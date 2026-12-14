@@ -46,14 +46,22 @@ internal fun EmptyEdges.edgeOf(grip: Grip, duration: Float): Float? = when (grip
     Grip.Dot -> null
 }
 
+/** Where [grip]'s handle sits in [range]: its start or its end. */
+internal fun heldBy(grip: Grip, range: ClosedFloatingPointRange<Float>) =
+    if (grip == Grip.Start) range.start else range.endInclusive
+
+/** Whether [grip]'s handle sits on its empty end in [range] of [duration]. */
+internal fun EmptyEdges.holds(grip: Grip, range: ClosedFloatingPointRange<Float>, duration: Float) =
+    edgeOf(grip, duration) == heldBy(grip, range)
+
 /**
  * What the bar shows once a handle is let go on its empty end, kept [range] of [duration]: from a start handle on its
  * end to an end handle on its end, the recording's own ends where a handle is not, so the end not yet dealt with stays
  * in view (Serj: "the right part should stay in the view and also highlighted until I deal with it too").
  */
 internal fun EmptyEdges.framed(range: ClosedFloatingPointRange<Float>, duration: Float): TrimView = framedView(
-    fromMs = range.start.takeIf { it == edgeOf(Grip.Start, duration) } ?: 0f,
-    toMs = range.endInclusive.takeIf { it == edgeOf(Grip.End, duration) } ?: duration,
+    fromMs = if (holds(Grip.Start, range, duration)) range.start else 0f,
+    toMs = if (holds(Grip.End, range, duration)) range.endInclusive else duration,
     duration = duration,
 )
 
@@ -106,11 +114,8 @@ internal class EdgeFlash(private val scope: CoroutineScope, private val still: B
     /** [grip]'s handle has just snapped onto its empty end: that end glows once as its red goes. */
     fun land(grip: Grip) {
         val light = light(grip)
-        if (still) {
-            scope.launch { light.snapTo(0f) }
-            return
-        }
-        scope.launch { light.animateTo(0f, tween(FADE_MS, easing = EaseInOutSoft)) }
+        scope.launch { if (still) light.snapTo(0f) else light.animateTo(0f, tween(FADE_MS, easing = EaseInOutSoft)) }
+        if (still) return
         glowing = grip
         scope.launch {
             glow.animateTo(GLOW, tween(GLOW_UP_MS, easing = EaseInOutSoft))

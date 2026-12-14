@@ -120,7 +120,7 @@ internal fun rememberTouch(
                 onDotMove = { if (drag.moveTo(it)) currentOnHold() }, // Grabbed: silent until let go.
                 onLetGo = { grip, kept ->
                     // Let go on its empty end, the bar zooms in onto what is left to trim (Serj).
-                    currentEdges?.takeIf { it.edgeOf(grip, duration) == heldBy(grip, kept) }?.let {
+                    currentEdges?.takeIf { it.holds(grip, kept, duration) }?.let {
                         zoom.frame(scope, it.framed(kept, duration), currentStill)
                     }
                     drag.letGo()?.let { currentOnSeek(it.toLong()) }
@@ -250,10 +250,6 @@ private suspend fun PointerInputScope.dragGrips(
         }
     }
 }
-
-/** Where [grip]'s handle sits in [range]: its start or its end. */
-private fun heldBy(grip: Grip, range: ClosedFloatingPointRange<Float>) =
-    if (grip == Grip.Start) range.start else range.endInclusive
 
 /** Follows the finger [id] with [onMove] until it lifts (true), or until a second finger comes down (false). */
 private suspend fun AwaitPointerEventScope.followOne(id: PointerId, onMove: (PointerInputChange) -> Unit): Boolean {

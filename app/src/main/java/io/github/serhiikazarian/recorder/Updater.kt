@@ -17,7 +17,6 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
-/** A newer Recorder on GitHub. */
 /** A release on GitHub: its APK, how big it is, and its SHA-256 in hex as GitHub gives it ("" when it does not). */
 data class Release(val version: String, val apkUrl: String, val sizeBytes: Long, val sha256: String = "")
 

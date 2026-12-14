@@ -41,8 +41,7 @@ internal data class TrimView(val start: Float, val span: Float) {
      * [MAX_ZOOM] times or [MIN_SPAN_MS], never wider than the recording or past either end.
      */
     fun pinched(focusMs: Float, factor: Float, panMs: Float, duration: Float): TrimView {
-        val narrowest = min(duration, max(duration / MAX_ZOOM, MIN_SPAN_MS))
-        val newSpan = (span / factor).coerceIn(narrowest, duration)
+        val newSpan = (span / factor).coerceIn(narrowest(duration), duration)
         val share = (focusMs - start) / span
         return TrimView((focusMs - share * newSpan - panMs).coerceIn(0f, duration - newSpan), newSpan)
     }
@@ -56,9 +55,12 @@ internal data class TrimView(val start: Float, val span: Float) {
 
 internal fun wholeView(duration: Float) = TrimView(0f, duration)
 
-/** From [fromMs] to [toMs] of a recording [duration] long, never under [MIN_SPAN_MS] nor past either end. */
+/** The least of a recording [duration] long the bar shows: [MAX_ZOOM] times in, never under [MIN_SPAN_MS]. */
+private fun narrowest(duration: Float) = min(duration, max(duration / MAX_ZOOM, MIN_SPAN_MS))
+
+/** From [fromMs] to [toMs] of a recording [duration] long, never closer than [narrowest] nor past either end. */
 internal fun framedView(fromMs: Float, toMs: Float, duration: Float): TrimView {
-    val span = max(toMs - fromMs, MIN_SPAN_MS).coerceAtMost(duration)
+    val span = max(toMs - fromMs, narrowest(duration))
     return TrimView(fromMs.coerceIn(0f, duration - span), span)
 }
 
@@ -93,10 +95,10 @@ internal fun merged(slices: FloatArray, by: Int) = FloatArray(slices.size / by) 
 internal class TrimZoom(private val duration: Float) {
     var view by mutableStateOf(wholeView(duration))
         private set
-    private var snapping: Job? = null
+    private var gliding: Job? = null
 
     fun pinch(focusMs: Float, factor: Float, panMs: Float) {
-        snapping?.cancel()
+        gliding?.cancel()
         view = view.pinched(focusMs, factor, panMs, duration)
     }
 
@@ -113,13 +115,13 @@ internal class TrimZoom(private val duration: Float) {
 
     /** Glides the view to [to] in [ms]; at once if [still]. */
     private fun glide(scope: CoroutineScope, to: TrimView, still: Boolean, ms: Int) {
-        snapping?.cancel()
+        gliding?.cancel()
         if (still) {
             view = to
             return
         }
         val from = view
-        snapping = scope.launch {
+        gliding = scope.launch {
             animate(0f, 1f, animationSpec = tween(ms, easing = EaseInOutSoft)) { t, _ -> view = from.toward(to, t) }
         }
     }

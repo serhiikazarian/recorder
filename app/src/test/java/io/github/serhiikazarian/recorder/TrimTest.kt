@@ -168,4 +168,12 @@ class TrimTest {
         assertEquals(2_000f, view.span)
         assertEquals(2_000f, view.start)
     }
+
+    /** Framed by itself, the bar goes no closer than a pinch may: eight times in. */
+    @Test
+    fun aFramedViewIsNeverCloserThanAPinch() {
+        val view = EmptyEdges(leadMs = 300_000, tailMs = 299_000).framed(300_000f..301_000f, duration = 600_000f)
+        assertEquals(75_000f, view.span)
+        assertEquals(300_000f, view.start)
+    }
 }
