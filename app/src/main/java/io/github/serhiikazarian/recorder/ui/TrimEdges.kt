@@ -19,17 +19,23 @@ import kotlin.math.max
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
-/** How many times the empty ends flash red, both at once, as the window finds them (Serj's pick: twice). */
-private const val FLASHES = 2
+/**
+ * How many times the empty ends fade in from clear to dim red, both at once, as the window finds them; they stay on the
+ * last until their handle moves (Serj: "go from transperent to dim three times slowly and then stop on dim").
+ */
+private const val FADES = 3
 
-/** Each flash, and a snapped end's glow: up this fast, in ms... */
-private const val FLASH_UP_MS = 220
+/** Each fade in or out, in ms: slow. */
+private const val FADE_MS = 700
+
+/** A snapped end's glow: this many times its dim red... */
+private const val GLOW = 1.5f
+
+/** ...up this fast, in ms... */
+private const val GLOW_UP_MS = 200
 
 /** ...and down this slowly. */
-private const val FLASH_DOWN_MS = 420
-
-/** After the flashes each end stays this red, as a share of a flash's height, until its handle moves (Serj). */
-private const val STEADY = 0.6f
+private const val GLOW_DOWN_MS = 450
 
 /** How near its empty end, on screen, a dragged handle snaps onto it. */
 internal val SnapReach = 12.dp
@@ -60,9 +66,9 @@ internal class EdgeSnap(private var on: Boolean) {
 }
 
 /**
- * How red each empty end is: both flash [FLASHES] times at once when found ([rememberEdgeFlash]), then stay dim red
- * until that end's handle moves ([clear]); the one a handle snaps onto glows once more ([land]). With motion reduced
- * ([still]) they show dim red at once and go at once, and never glow.
+ * How red each empty end is, 1 its dim red: both fade in [FADES] times at once when found ([rememberEdgeFlash]) and
+ * stay on the last until that end's handle moves ([clear]); the one a handle snaps onto glows once ([land]). With
+ * motion reduced ([still]) they show dim red at once and go at once, and never glow.
  */
 @Stable
 internal class EdgeFlash(private val scope: CoroutineScope, private val still: Boolean) {
@@ -76,16 +82,16 @@ internal class EdgeFlash(private val scope: CoroutineScope, private val still: B
 
     private fun light(grip: Grip) = if (grip == Grip.Start) lead else tail
 
-    /** How red the end [grip]'s handle cuts away is, 0..1. Read while drawing, so it redraws only the bar. */
+    /** How red the end [grip]'s handle cuts away is, 1 its dim red. Read while drawing, so it redraws only the bar. */
     fun at(grip: Grip): Float = max(light(grip).value, if (glowing == grip) glow.value else 0f)
 
-    /** Both ends flash together, each on its own, so moving one handle meanwhile stops only its end. */
+    /** Both ends fade in together, each on its own, so moving one handle meanwhile stops only its end. */
     fun flash() {
         for (grip in listOf(Grip.Start, Grip.End)) {
             if (grip in cleared) continue
             scope.launch {
                 val light = light(grip)
-                if (still) light.snapTo(STEADY) else repeat(FLASHES) { light.pulse(to = STEADY) }
+                if (still) light.snapTo(1f) else light.fadeIn()
             }
         }
     }
@@ -95,7 +101,7 @@ internal class EdgeFlash(private val scope: CoroutineScope, private val still: B
         if (!cleared.add(grip)) return
         val light = light(grip)
         scope.launch {
-            if (still) light.snapTo(0f) else light.animateTo(0f, tween(FLASH_DOWN_MS, easing = EaseOutSoft))
+            if (still) light.snapTo(0f) else light.animateTo(0f, tween(FADE_MS, easing = EaseInOutSoft))
         }
     }
 
@@ -103,12 +109,15 @@ internal class EdgeFlash(private val scope: CoroutineScope, private val still: B
     fun land(grip: Grip) {
         if (still) return
         glowing = grip
-        scope.launch { glow.pulse(to = 0f) }
+        scope.launch {
+            glow.animateTo(GLOW, tween(GLOW_UP_MS, easing = EaseInOutSoft))
+            glow.animateTo(0f, tween(GLOW_DOWN_MS, easing = EaseInOutSoft))
+        }
     }
 }
 
 /**
- * An [EdgeFlash] that flashes the empty ends once [edges] are found; an end's red goes once its handle has left the
+ * An [EdgeFlash] that fades in the empty ends once [edges] are found; an end's red goes once its handle has left the
  * end of the recording, kept [range] of [duration].
  */
 @Composable
@@ -128,8 +137,10 @@ internal fun rememberEdgeFlash(
     return flash
 }
 
-/** Up to full red, then down [to] where it rests. */
-private suspend fun Animatable<Float, AnimationVector1D>.pulse(to: Float) {
-    animateTo(1f, tween(FLASH_UP_MS, easing = EaseOutSoft))
-    animateTo(to, tween(FLASH_DOWN_MS, easing = EaseOutSoft))
+/** From clear to dim red [FADES] times, smoothly, back to clear between, resting on dim. */
+private suspend fun Animatable<Float, AnimationVector1D>.fadeIn() {
+    repeat(FADES) {
+        if (it > 0) animateTo(0f, tween(FADE_MS, easing = EaseInOutSoft))
+        animateTo(1f, tween(FADE_MS, easing = EaseInOutSoft))
+    }
 }

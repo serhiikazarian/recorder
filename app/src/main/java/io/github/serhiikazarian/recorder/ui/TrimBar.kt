@@ -83,8 +83,8 @@ private const val DOT_FADE_MS = 200
 private val LiftReach = 16.dp
 private val GlowReach = 8.dp
 
-/** How red the empty ends get at the height of a flash: dim, so the waveform still reads through it. */
-private const val EDGE_ALPHA = 0.3f
+/** How red an empty end is: dim, so the waveform still reads through it. */
+private const val EDGE_ALPHA = 0.18f
 
 /** The red over an empty end reaches this far above the waveform and below it, and is this round. */
 private val EdgeOverhang = 4.dp
@@ -108,7 +108,7 @@ private const val GLOW_LOUDNESS = 0.3f
  * A touch takes whichever of the three is nearest (see [gripAt]) and drags it; a dragged dot
  * is silent while held and seeks where it is let go. A handle let go past the dot brings it along: the dot glides back
  * onto that handle and playback moves there. Two fingers zoom in and move along (see [TrimZoom]). Empty ends, once
- * found, flash red together and stay dim red until their handle moves; a handle dragged near its end snaps onto it
+ * found, fade in dim red together and stay so until their handle moves; a handle dragged near its end snaps onto it
  * with a tick, and that end glows (see [EdgeFlash]).
  */
 @Composable
