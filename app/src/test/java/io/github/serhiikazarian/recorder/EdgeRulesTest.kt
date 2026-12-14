@@ -82,6 +82,12 @@ class EdgeRulesTest {
     }
 
     @Test
+    fun aSoftIntroRightAfterTheTapIsNotTheRoom() {
+        // Music within a third of a second of Record, softly at first: the intro is sound, not the room.
+        assertEquals(0L, emptyEdgeMs(levels(6 to silence, 40 to -45.0, 100 to voice), sounding = { true }))
+    }
+
+    @Test
     fun aSteadyRoomIsTheQuietToBeatNotSilence() {
         // A fan at -45 dB: the voice is over it, the fan is not a sound.
         assertEquals(3_000L - PRE_ROLL_MS, emptyEdgeMs(levels(60 to -45.0, 40 to voice), sounding = null))

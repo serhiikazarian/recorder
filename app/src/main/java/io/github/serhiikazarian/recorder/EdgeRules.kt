@@ -29,9 +29,10 @@ private const val SOUND_GAP_MS = 300
 
 /**
  * The room is as loud as the quietest this long of an end, in ms: a moment's hush, as a recording's very first or last
- * moment can be, is not the room, and the room's hiss weighed against it was sound (Serj, 5.05).
+ * moment can be, is not the room, and the room's hiss weighed against it was sound (Serj, 5.05). Only this short: a
+ * song's soft intro, with no pause in the end, would be the room itself.
  */
-private const val ROOM_MS = 500
+private const val ROOM_MS = 150
 
 /** An end's sound is weighed in blocks this long, in ms... */
 internal const val EDGE_BLOCK_MS = 50
