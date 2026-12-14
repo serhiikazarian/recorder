@@ -8,15 +8,15 @@ description: Put finished Recorder work on main, released or not, and report it 
 The rules are in CLAUDE.md ("Check and release"); this is their order. Do each step, skip none.
 
 1. **Look over the diff by eye** for what CI checks: functions under 68 lines, imports sorted, 120 columns, a blank
-   line around a local `fun`, every new word in both `values/` and `values-uk/`. The style hook covers Kotlin files
-   in cloud sessions; strings are on you.
+   line around a local `fun`, every new word in both `values/` and `values-uk/`. Then `python3 tools/style.py`:
+   it fixes Kotlin style in place and lists what is left.
 2. **Recording-safety review** when the diff touches recording, saving, trim or the overdub mix: run the
    `recording-safety-reviewer` agent and fix what it finds first.
 3. **Release or not.** New feature, a fix Serj notices, or any sound change: release. Tweak, cleanup, test: a line in
    `release-notes/next.md`, no release. Docs or CI only: no line, no release. Unsure: no release, and say so.
    A feature Serj asked to release after each change (see project memory) is released.
 4. **Catch up with main**: `git fetch origin main && git log --oneline HEAD..origin/main`. Anything there: rebase onto
-   it and look at what it changed near your work. The push guard stops a push that skips this.
+   it and look at what it changed near your work.
 5. **Commit.** Pictures meant to change: name them in the message, `[new pictures: Setup, Menu]`.
    - No release: `git commit` with the session's trailers.
    - Release: lines in `next.md` in Serj's plain style (what he hears or sees, not code), `git add` everything, then
