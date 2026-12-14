@@ -1,0 +1,1 @@
+- The recording notification shows how long the take has run, ticking, and standing still while paused, instead of the plain red line.

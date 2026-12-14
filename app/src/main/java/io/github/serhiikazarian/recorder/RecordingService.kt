@@ -290,7 +290,7 @@ class RecordingService : Service() {
         try {
             startForeground(
                 RecordingNotification.ID,
-                RecordingNotification.recording(this, paused = false),
+                RecordingNotification.recording(this, paused = false, elapsedMs = 0),
                 ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE,
             )
         } catch (e: RuntimeException) {
@@ -742,7 +742,7 @@ class RecordingService : Service() {
         val active = state.value as? RecState.Active ?: return
         // Only when something changes (start, pause, resume), never on a timer: ColorOS draws
         // the pill on its own and ignores per-frame changes anyway.
-        val notification = RecordingNotification.recording(this, paused = active.paused)
+        val notification = RecordingNotification.recording(this, paused = active.paused, elapsedMs = active.elapsedMs())
         getSystemService(NotificationManager::class.java).notify(RecordingNotification.ID, notification)
         RecorderWidget.updateAll(this)
     }
