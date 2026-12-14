@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -32,9 +33,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.serhiikazarian.recorder.BackgroundStatus
 import io.github.serhiikazarian.recorder.Maker
@@ -219,7 +223,9 @@ private fun SetupRow(title: String, done: Boolean?, onClick: () -> Unit, hint: B
         Row(verticalAlignment = Alignment.CenterVertically) {
             SetupWords(title, text, Modifier.weight(1f))
             Spacer(Modifier.width(12.dp))
-            SetupState(done, onClick, hint)
+            Box(Modifier.widthIn(min = stateWidth()), contentAlignment = Alignment.Center) {
+                SetupState(done, onClick, hint)
+            }
         }
     }
 }
@@ -231,6 +237,22 @@ private fun SetupWords(title: String, text: String?, modifier: Modifier = Modifi
         Text(title, style = BodyType, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
         if (text != null) Text(text, style = NoteType, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
+}
+
+/** Wide enough for the widest button or "Allowed", so every row centres its state on one vertical line. */
+@Composable
+private fun stateWidth(): Dp {
+    val words = listOf(R.string.background_turn_on, R.string.background_open, R.string.background_on)
+        .map { stringResource(it) }
+    val measurer = rememberTextMeasurer()
+    val style = NoteType.copy(fontWeight = FontWeight.SemiBold)
+    val (allow, open, allowed) = with(LocalDensity.current) {
+        words.map { measurer.measure(it, style).size.width.toDp() }
+    }
+    val padding = ButtonDefaults.ContentPadding
+    val direction = LocalLayoutDirection.current
+    val button = padding.calculateStartPadding(direction) + padding.calculateEndPadding(direction)
+    return maxOf(maxOf(allow, open) + button, allowed)
 }
 
 /** A setting's quiet "On", or the button that fixes or checks it: red and pulsing when it is the [hint]. */
@@ -251,6 +273,7 @@ private fun SetupState(done: Boolean?, onClick: () -> Unit, hint: Boolean) {
                 scaleX = pulse.value
                 scaleY = pulse.value
             },
+            contentPadding = ButtonDefaults.ContentPadding, // [stateWidth] counts on it.
             colors = ButtonDefaults.filledTonalButtonColors(
                 containerColor = if (hint) {
                     MaterialTheme.colorScheme.primary
