@@ -212,8 +212,10 @@ androidComponents {
     onVariants { it.sources.assets?.addGeneratedSourceDirectory(fetchYamnet, FetchYamnet::outputDir) }
 }
 
-// The unit tests check SoundTag's names of sounds against YAMNet's own.
+// The unit tests check SoundTag's names of sounds against YAMNet's own. The screen pictures are drawn in a test run
+// too, whose default 512 MB broke down mid-way with no picture changed: room enough for them.
 tasks.withType<Test>().configureEach {
+    maxHeapSize = "2g"
     val labels = fetchYamnet.flatMap { it.outputDir.file("yamnet_labels.txt") }
     inputs.file(labels)
     jvmArgumentProviders += CommandLineArgumentProvider { listOf("-Dyamnet.labels=${labels.get().asFile}") }
