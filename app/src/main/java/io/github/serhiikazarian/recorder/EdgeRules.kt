@@ -27,6 +27,12 @@ private const val NEAR_LOUDEST_MS = 3_000
  */
 private const val SOUND_GAP_MS = 300
 
+/**
+ * The room is as loud as the quietest this long of an end, in ms: a moment's hush, as a recording's very first or last
+ * moment can be, is not the room, and the room's hiss weighed against it was sound (Serj, 5.05).
+ */
+private const val ROOM_MS = 500
+
 /** An end's sound is weighed in blocks this long, in ms... */
 internal const val EDGE_BLOCK_MS = 50
 
@@ -37,15 +43,16 @@ internal const val EDGE_HOP_MS = 500
  * How long the empty stretch at one end of a recording is, in ms, read inward from that end: [levels] is each
  * [EDGE_BLOCK_MS] block's level in dB, the outermost first, and [sounding] whether YAMNet hears a voice or music in
  * the slice that begins [EDGE_HOP_MS] times its index in (null without YAMNet: any sound will do). The first block
- * [GATE_DB] over the quietest and less than [UNDER_LOUDEST_DB] under the loudest near it, heard as sounding in its
- * slice and the next one too, is heard as sound: a voice or music goes on, where the record tap's knock, heard as a
+ * [GATE_DB] over the room ([ROOM_MS]) and less than [UNDER_LOUDEST_DB] under the loudest near it, heard as sounding in
+ * its slice and the next one too, is heard as sound: a voice or music goes on, where the record tap's knock, heard as a
  * drum for a moment, does not. The sound began where the loud blocks right before it began, gaps under [SOUND_GAP_MS]
  * bridged (Serj, 4.99: "start suggestion proposed to cut too much"). Empty up to there for more than
  * [SHORTEST_EDGE_MS], the empty end stops [PRE_ROLL_MS] short of it, so no first syllable is cut; otherwise, or when
  * nothing sounds, 0.
  */
 internal fun emptyEdgeMs(levels: DoubleArray, sounding: ((Int) -> Boolean)?): Long {
-    val room = maxOf(levels.minOrNull() ?: return 0, QUIETEST_ROOM_DB)
+    if (levels.isEmpty()) return 0
+    val room = maxOf(levels.sorted()[minOf(ROOM_MS / EDGE_BLOCK_MS, levels.size) - 1], QUIETEST_ROOM_DB)
     val blocksPerHop = EDGE_HOP_MS / EDGE_BLOCK_MS
     val near = NEAR_LOUDEST_MS / EDGE_BLOCK_MS
     val heard = HashMap<Int, Boolean>()

@@ -69,6 +69,18 @@ class EdgeRulesTest {
         assertEquals(0L, emptyEdgeMs(levels(100 to voice, 10 to silence), sounding = { true }))
     }
 
+    /**
+     * Serj's live take (5.05): a room's hiss before the voice, a little uneven, and the file's first moment near
+     * silent, as a recording's very first or last moment can be. That moment is not the room: weighed against it,
+     * the hiss was sound, and nothing at the start showed as empty.
+     */
+    @Test
+    fun aMomentsHushIsNotTheRoom() {
+        val hiss = DoubleArray(60) { if (it % 2 == 0) -52.0 else -47.0 }
+        val start = levels(1 to -90.0) + hiss + levels(80 to -25.0)
+        assertEquals(3_050L - PRE_ROLL_MS, emptyEdgeMs(start, sounding = { it >= 6 }))
+    }
+
     @Test
     fun aSteadyRoomIsTheQuietToBeatNotSilence() {
         // A fan at -45 dB: the voice is over it, the fan is not a sound.

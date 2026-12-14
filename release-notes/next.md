@@ -1,1 +1,2 @@
 - The sound bars while recording move at an even pace, without the small jitter.
+- Trim marks a quiet start and end again when the room has a little hiss.
