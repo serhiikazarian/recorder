@@ -8,8 +8,8 @@
     <string name="action_record">Start recording</string>
     <string name="action_record_countdown">Record after 3, 2, 1</string>
     <string name="countdown_cancel">Tap to cancel</string>
-    <string name="countdown_listening">Waiting for a voice or music</string>
-    <string name="nothing_heard">No voice or music came in 10 minutes, so nothing was recorded</string>
+    <string name="countdown_listening">Listening…</string>
+    <string name="nothing_heard">Nothing heard, recording cancelled</string>
     <string name="action_stop">Stop and save</string>
     <string name="action_pause">Pause</string>
     <string name="action_resume">Resume</string>
