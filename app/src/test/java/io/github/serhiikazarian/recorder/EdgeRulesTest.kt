@@ -88,4 +88,11 @@ class EdgeRulesTest {
         val longer = levels(30 to silence) + ring + levels(40 to -15.0)
         assertEquals(1_850L - PRE_ROLL_MS, emptyEdgeMs(longer, sounding = { true }))
     }
+
+    /** Serj, 4.99: "start suggestion proposed to cut too much". A soft opening is sound, however loud the chorus. */
+    @Test
+    fun aSoftOpeningUnderALoudChorusIsNotSilence() {
+        val start = levels(60 to silence, 100 to -45.0, 200 to -10.0)
+        assertEquals(3_000L - PRE_ROLL_MS, emptyEdgeMs(start, sounding = { it >= 6 }))
+    }
 }
