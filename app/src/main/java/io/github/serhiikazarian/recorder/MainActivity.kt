@@ -187,6 +187,7 @@ class MainActivity : ComponentActivity() {
         val player = viewModel.player
         return RecorderActions(
             record = { record() },
+            recordOnSound = { record(onSound = true) },
             recordFor = ::record,
             stop = { Recorder.stop(this) },
             pause = { Recorder.pause(this) },
@@ -341,10 +342,17 @@ class MainActivity : ComponentActivity() {
     private fun asksToRecord(intent: Intent?) =
         intent?.action == Recorder.ACTION_START && intent.component?.className == Recorder.RECORD_SHORTCUT
 
-    /** Starts recording, asking for what it needs first; with [limitMs], a timed recording. */
-    private fun record(limitMs: Long? = null) {
+    /**
+     * Starts recording, asking for what it needs first; with [limitMs], a timed recording; [onSound], once a voice or
+     * music is heard. One that must ask for the microphone first starts plainly once it is allowed.
+     */
+    private fun record(limitMs: Long? = null, onSound: Boolean = false) {
         // Never keep the user waiting on a dialog when the microphone is already allowed.
-        if (hasPermission(Manifest.permission.RECORD_AUDIO)) Recorder.start(this, limitMs) else pendingLimitMs = limitMs
+        if (hasPermission(Manifest.permission.RECORD_AUDIO)) {
+            Recorder.start(this, limitMs, onSound)
+        } else {
+            pendingLimitMs = limitMs
+        }
         val missing = recordingPermissions()
         if (missing.isNotEmpty()) permissionLauncher.launch(missing)
     }

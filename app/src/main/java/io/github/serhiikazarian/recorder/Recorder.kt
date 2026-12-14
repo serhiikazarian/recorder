@@ -34,6 +34,10 @@ sealed interface RecState {
         val limitMs: Long = MAX_RECORDING_MS,
         /** Recorded on the clean path (music mode, or an overdub's voice): its waveform reads on [LevelScale.MUSIC]. */
         val music: Boolean = false,
+        /** Started on sound (the countdown's): recording, but waiting for a voice or music ([awaitSound]). */
+        val listening: Boolean = false,
+        /** Recorded before the sound came, in ms: cut from the front once saved, and left out of the time shown. */
+        val headMs: Long = 0,
     ) : RecState {
         /** The scale its waveform reads on. */
         val scale: LevelScale get() = if (music) LevelScale.MUSIC else LevelScale.SPEECH
@@ -81,6 +85,7 @@ object Recorder {
     const val EXTRA_BACKING_URI = "io.github.serhiikazarian.recorder.extra.BACKING_URI"
     const val EXTRA_BACKING_LOOP = "io.github.serhiikazarian.recorder.extra.BACKING_LOOP"
     const val EXTRA_LIMIT_MS = "io.github.serhiikazarian.recorder.extra.LIMIT_MS"
+    const val EXTRA_ON_SOUND = "io.github.serhiikazarian.recorder.extra.ON_SOUND"
 
     /** The channel of [warn]'s notifications: heard and shown over other apps, unlike the recording's own. */
     const val PROBLEM_CHANNEL_ID = "problems"
@@ -103,11 +108,14 @@ object Recorder {
      * Must be called while the app is in the foreground (an activity is on screen):
      * that is the condition under which Android lets a microphone service start.
      * The widget does not use this; it starts the service through its own PendingIntent.
-     * With [limitMs], it stops and saves itself after that much recorded time (a timed recording).
+     * With [limitMs], it stops and saves itself after that much recorded time (a timed recording); [onSound], it
+     * begins once a voice or music is heard (the countdown's).
      */
-    fun start(context: Context, limitMs: Long? = null): Boolean = send(
+    fun start(context: Context, limitMs: Long? = null, onSound: Boolean = false): Boolean = send(
         context,
-        intent(context, ACTION_START).apply { limitMs?.let { putExtra(EXTRA_LIMIT_MS, it) } },
+        intent(context, ACTION_START)
+            .putExtra(EXTRA_ON_SOUND, onSound)
+            .apply { limitMs?.let { putExtra(EXTRA_LIMIT_MS, it) } },
     )
 
     /**

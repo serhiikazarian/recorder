@@ -49,18 +49,22 @@ object Trims {
         }
     }
 
+    /** An end past any recording's (24 days), for a trim that keeps all to the end; whole in µs or samples. */
+    const val TO_END_MS = Int.MAX_VALUE.toLong()
+
     /**
      * [trim] in the background, marked as trimming from this moment (see [isTrimming]). It runs on
      * even if the screen that asked for it closes. The answer: whether it was trimmed.
      */
-    fun trimInBackground(context: Context, recording: Recording, startMs: Long, endMs: Long): Deferred<Boolean> {
+    fun trimInBackground(context: Context, uri: Uri, startMs: Long, endMs: Long): Deferred<Boolean> {
         val app = context.applicationContext
-        val release = holdForTrim(recording.id)
+        val id = ContentUris.parseId(uri)
+        val release = holdForTrim(id)
         return appScope.async {
             try {
                 // Its sound changes, so its waveform goes, before and after, in case one is being read.
-                Waveforms.forget(app, recording.id)
-                trim(app, recording.uri, startMs, endMs).also { Waveforms.forget(app, recording.id) }
+                Waveforms.forget(app, id)
+                trim(app, uri, startMs, endMs).also { Waveforms.forget(app, id) }
             } finally {
                 release()
             }

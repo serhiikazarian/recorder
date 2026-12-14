@@ -114,6 +114,7 @@ private fun active(elapsedMs: Long, paused: Boolean) = RecState.Active(
 /** Every button does nothing in a picture. */
 private val noActions = RecorderActions(
     record = {},
+    recordOnSound = {},
     recordFor = {},
     stop = {},
     pause = {},

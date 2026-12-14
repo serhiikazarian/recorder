@@ -53,6 +53,9 @@ private const val STEP_MS = 1_000L
 /** How soon after a number appears it still counts as new, and clicks. */
 private const val FRESH_MS = 200L
 
+/** How long the count's end waits for the take to start before it gives up: the phone refused it, and said so. */
+private const val START_WAIT_MS = 3_000L
+
 /** How fast the countdown screen fades in and out. */
 private const val OVERLAY_FADE_MS = 220
 
@@ -71,14 +74,17 @@ private const val NUMBER_FADE_OUT_MS = 140
 /** How fast the old number shrinks away. */
 private const val NUMBER_SHRINK_MS = 160
 
-/** 3, 2, 1 before recording starts, from a long press on the record button. */
+/**
+ * 3, 2, 1 before recording starts, from a long press on the record button; then 0 until the take has started, which
+ * waits for a voice or music ([RecState.Active.listening]).
+ */
 @Stable
 class Countdown internal constructor(
     private val state: MutableState<Int?>,
     /** [SystemClock.elapsedRealtime] at which the number on screen moves on. */
     internal val nextAt: MutableLongState,
 ) {
-    /** The number on screen; null when not counting. */
+    /** The number on screen, 0 once counted out; null when not counting. */
     val count: Int? get() = state.value
     val running: Boolean get() = state.value != null
 
@@ -94,13 +100,9 @@ class Countdown internal constructor(
     /** The next number, or finished (false) when the last one has run out. */
     internal fun step(): Boolean {
         val shown = state.value ?: return false
-        if (shown <= 1) {
-            cancel()
-            return false
-        }
         nextAt.longValue += STEP_MS
         state.value = shown - 1
-        return true
+        return shown > 1
     }
 }
 
@@ -121,7 +123,8 @@ fun rememberCountdown(recording: Boolean, onTick: () -> Unit, onFinish: () -> Un
 
     LaunchedEffect(count, recording) {
         if (count == null) return@LaunchedEffect
-        if (recording) {
+        if (recording || count == 0) {
+            if (!recording) delay(START_WAIT_MS)
             countdown.cancel()
             return@LaunchedEffect
         }
@@ -142,14 +145,15 @@ fun rememberCountdown(recording: Boolean, onTick: () -> Unit, onFinish: () -> Un
 }
 
 /**
- * Veils the screen and shows the number, large. A tap anywhere cancels.
- * It leaves the screen entirely when done, or it would keep the touches meant for what is under it.
+ * Veils the screen and shows the number, large, then that it is [listening]. A tap anywhere cancels: the count, or
+ * the take waiting for its sound ([discard]). It leaves the screen entirely when done, or it would keep the touches
+ * meant for what is under it.
  */
 @Composable
-fun CountdownOverlay(countdown: Countdown) {
-    val count = countdown.count
+fun CountdownOverlay(countdown: Countdown, listening: Boolean, discard: () -> Unit) {
+    val count = countdown.count.takeUnless { listening } ?: 0
     AnimatedVisibility(
-        visible = count != null,
+        visible = countdown.running || listening,
         enter = fadeIn(tween(OVERLAY_FADE_MS, easing = EaseOutSoft)),
         exit = fadeOut(tween(OVERLAY_FADE_MS, easing = EaseOutSoft)),
     ) {
@@ -161,7 +165,7 @@ fun CountdownOverlay(countdown: Countdown) {
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
                     onClickLabel = stringResource(R.string.countdown_cancel),
-                    onClick = countdown::cancel,
+                    onClick = if (listening) discard else countdown::cancel,
                 ),
             contentAlignment = Alignment.Center,
         ) {
@@ -182,7 +186,13 @@ fun CountdownOverlay(countdown: Countdown) {
                 contentAlignment = Alignment.Center,
                 label = "count",
             ) { shown ->
-                if (shown != null) {
+                if (shown == 0) {
+                    Text(
+                        text = stringResource(R.string.countdown_listening),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        style = HeadingType,
+                    )
+                } else {
                     Text(
                         text = shown.toString(),
                         color = MaterialTheme.colorScheme.onSurface,

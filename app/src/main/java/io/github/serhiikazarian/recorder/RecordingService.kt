@@ -48,6 +48,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Owns the microphone. Runs as a foreground service so a recording keeps going
@@ -236,6 +237,29 @@ class RecordingService : Service() {
         start(intent.overdub(), intent.limitMs())
         val took = SystemClock.elapsedRealtime() - began
         if (took > SLOW_START_MS) Log.w(TAG, "Record took $took ms")
+        if (intent.getBooleanExtra(Recorder.EXTRA_ON_SOUND, false)) listen()
+    }
+
+    /**
+     * Holds the take just started at Listening until a voice or music comes ([awaitSound]); from then on its time
+     * runs from half a second before it, the part before is cut once saved ([save]). Nothing in [LISTEN_MS], and it
+     * is dropped, said. Ends with the take's other jobs.
+     */
+    private fun listen() {
+        val active = state.value as? RecState.Active ?: return
+        val take = jobs ?: return
+        mutableState.value = active.copy(listening = true)
+        scope.launch(take) {
+            val at = withTimeoutOrNull(LISTEN_MS) { awaitSound(applicationContext) }
+            val now = state.value as? RecState.Active ?: return@launch
+            if (at == null) {
+                Recorder.warn(this@RecordingService, R.string.nothing_heard)
+                return@launch finish(Finish.DISCARD)
+            }
+            val head = now.elapsedMs(at)
+            mutableState.value = now.copy(accumulatedMs = now.accumulatedMs - head, headMs = head, listening = false)
+            publish()
+        }
     }
 
     /**
@@ -580,9 +604,12 @@ class RecordingService : Service() {
         val app = applicationContext
         val lasted = active.elapsedMs() >= HARDLY_BEGUN_MS
         val tell = how == Finish.UNEXPECTED
+        val head = active.headMs
         saving++
         holdCpu()
         val done = Takes.finishRecording(this, active.uri, active.elapsedMs(), end) { saved ->
+            // Saved whole first; only then is the wait before its sound cut, as any trim is.
+            if (saved == Saved.YES && head > 0) Trims.trimInBackground(app, active.uri, head, Trims.TO_END_MS)
             when (saved) {
                 Saved.LATER -> Recorder.warn(app, R.string.error_saving)
                 Saved.YES -> if (tell) Recorder.warn(app, R.string.error_interrupted)
@@ -954,6 +981,9 @@ class RecordingService : Service() {
 
         /** A muted speaker counts as this quiet, so the mix's sums stay finite. */
         private const val QUIETEST_DB = -60f
+
+        /** How long a take started on sound waits for it ([listen]) before it is dropped. */
+        private const val LISTEN_MS = 10 * 60 * 1000L
 
         /** A take stopped sooner than this may hold no sound yet, and goes without a word. */
         private const val HARDLY_BEGUN_MS = 2_000L

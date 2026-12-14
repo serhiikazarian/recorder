@@ -135,6 +135,8 @@ data class PlaybackUi(
 /** Everything the screen can ask for. No defaults, so a new action cannot be left unwired. */
 class RecorderActions(
     val record: () -> Unit,
+    /** Records once a voice or music is heard: the countdown's end. */
+    val recordOnSound: () -> Unit,
     /** Records for a set time, in milliseconds, then stops and saves by itself. */
     val recordFor: (Long) -> Unit,
     val stop: () -> Unit,
@@ -204,7 +206,7 @@ fun RecorderScreen(
     val countdown = rememberCountdown(
         recording = active != null,
         onTick = actions.countdownTick,
-        onFinish = actions.record,
+        onFinish = actions.recordOnSound,
     )
     // Asked by the discard button, and by a back swipe on the recording, which would otherwise leave the app.
     var confirmDiscard by remember { mutableStateOf(false) }
@@ -284,7 +286,7 @@ private fun Panes(
                 LibraryPane(recordings, playback, background, actions, arrival, initialSelection, initialSearch)
             }
         }
-        CountdownOverlay(countdown)
+        CountdownOverlay(countdown, listening = active?.listening == true, discard = actions.discard)
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter)) { data ->
             Snackbar(
                 snackbarData = data,
