@@ -1,0 +1,1 @@
+- Timer dial: turning the free timer from minutes to hours (59 min to 1:00 h) no longer cuts off the right of the time for a moment (Serj: "numbers got briefly cut on the right edge").

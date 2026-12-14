@@ -11,6 +11,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.animation.using
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -414,7 +415,10 @@ private fun Readout(text: ReadoutText, modifier: Modifier = Modifier) {
             val up = targetState.key > initialState.key
             val enter = slideInVertically(spring(SETTLE_DAMPING, SETTLE_STIFFNESS)) { if (up) it / 2 else -it / 2 }
             val exit = slideOutVertically(tween(ROLL_OUT_MS)) { if (up) -it / 2 else it / 2 }
-            (enter + fadeIn(tween(ROLL_OUT_MS))).togetherWith(exit + fadeOut(tween(ROLL_OUT_MS)))
+            val roll = (enter + fadeIn(tween(ROLL_OUT_MS))).togetherWith(exit + fadeOut(tween(ROLL_OUT_MS)))
+            // The free timer's time changes in place, so its box takes the new width at once: grown slowly, it cut
+            // off the right of a longer time (59 min to 1:00 h).
+            if (targetState.key == initialState.key) roll using null else roll
         },
         label = "readout",
     ) { shown ->
