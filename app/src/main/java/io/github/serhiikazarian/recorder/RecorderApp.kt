@@ -33,7 +33,7 @@ class RecorderApp : Application() {
         sounds = Sounds(this)
         saveRecordingOnCrash()
         val channels = listOf(
-            Triple(RecordingService.CHANNEL_ID, R.string.notification_channel, NotificationManager.IMPORTANCE_LOW),
+            Triple(RecordingNotification.CHANNEL_ID, R.string.notification_channel, NotificationManager.IMPORTANCE_LOW),
             Triple(PlaySession.CHANNEL_ID, R.string.playback_channel, NotificationManager.IMPORTANCE_LOW),
             Triple(Recorder.PROBLEM_CHANNEL_ID, R.string.problem_channel, NotificationManager.IMPORTANCE_HIGH),
         ).map { (id, name, importance) ->
