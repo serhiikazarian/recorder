@@ -27,8 +27,8 @@ class EdgeRulesTest {
     }
 
     /**
-     * Serj's take (4.93 to 4.97 showed only its end): the record tap's knock, then silence, then music. YAMNet hears the
-     * knock's slice as a drum, but the next slice is silent, so the knock is not where the sound begins.
+     * Serj's take (4.93 to 4.97 showed only its end): the record tap's knock, then silence, then music. YAMNet hears
+     * the knock's slice as a drum, but the next slice is silent, so the knock is not where the sound begins.
      */
     @Test
     fun theRecordTapsKnockDoesNotStartTheSound() {
@@ -73,5 +73,19 @@ class EdgeRulesTest {
     fun aSteadyRoomIsTheQuietToBeatNotSilence() {
         // A fan at -45 dB: the voice is over it, the fan is not a sound.
         assertEquals(3_000L - PRE_ROLL_MS, emptyEdgeMs(levels(60 to -45.0, 40 to voice), sounding = null))
+    }
+
+    /**
+     * A take's end, read from the end inward: a second of silence after a last chord ringing out for two seconds.
+     * YAMNet hears the ring as the guitar, but under 30 dB below the chord it shows flat, and is silence too.
+     */
+    @Test
+    fun aLastChordsDyingRingIsSilence() {
+        val ring = DoubleArray(40) { -50.0 + it * 0.75 } // from -50 dB at the silence up to -20.75 at the chord
+        val end = levels(20 to silence) + ring + levels(40 to -15.0)
+        // Under -45 dB (30 under the chord): the first 7 ring blocks, with the second of silence: 1.35 s, short.
+        assertEquals(0L, emptyEdgeMs(end, sounding = { true }))
+        val longer = levels(30 to silence) + ring + levels(40 to -15.0)
+        assertEquals(1_850L - PRE_ROLL_MS, emptyEdgeMs(longer, sounding = { true }))
     }
 }
