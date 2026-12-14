@@ -26,7 +26,7 @@ No accounts, no cloud, no AI. It goes online only when you tap **Check for updat
     the recording pauses with it.
   - **Copy** makes a second recording with the same sound, to try out a trim or an overdub.
 - **In the background**: recording continues with the screen off or the app closed,
-  with a notification that has Pause and Stop.
+  with a notification that shows the take's time and has Pause and Stop.
 - Long-press the app icon for a "New recording" shortcut.
 - Updates: ⋮ > **Check for updates** downloads the newest release and opens Android's installer.
   Nothing checks on its own.
