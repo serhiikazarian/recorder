@@ -38,17 +38,18 @@ private const val RETURN_MS = 280
 internal enum class Grip { Start, End, Dot }
 
 /**
- * When the dragged dot ticks, besides the touch itself: once on each arrival at a handle, not again
- * while it stays there. It starts as if at a handle, so a dot touched on one does not tick twice.
+ * When something dragged ticks: once on each arrival at an end of its range, not again while it stays there. The
+ * dot's ends are the handles; a handle's are the recording's start and end (Serj). It starts as if at an end, so a
+ * dot touched on a handle does not tick twice, nor does a handle touched at the recording's end.
  */
-internal class DotTicks {
-    private var atHandle = true
+internal class EndTicks {
+    private var atEnd = true
 
-    /** Whether the dot ticks on being dragged to [ms], kept inside [range]. */
+    /** Whether it ticks on being dragged to [ms], kept inside [range]. */
     fun movedTo(ms: Float, range: ClosedFloatingPointRange<Float>): Boolean {
         val arrived = ms <= range.start || ms >= range.endInclusive
-        val tick = arrived && !atHandle
-        atHandle = arrived
+        val tick = arrived && !atEnd
+        atEnd = arrived
         return tick
     }
 }
@@ -138,7 +139,9 @@ internal fun rememberTouch(
                         currentOnRangeChange(before)
                     }
                 },
-                onPush = { zoom.widen(scope, toStart = it == Grip.Start, still = currentStill, onWhole = tick) },
+                onPush = { grip, follow ->
+                    zoom.widen(scope, toStart = grip == Grip.Start, still = currentStill, onStep = follow)
+                },
                 onPinch = zoom::pinch,
                 onPinchEnd = { zoom.settle(scope, currentStill, tick) },
                 onSnap = tick,
@@ -192,7 +195,8 @@ private fun rememberTick(): () -> Unit {
  * Lets a touch take whichever grip is nearest (see [gripAt]) and drag it. A handle reports each
  * move to [onRangeChange], snapping onto its empty end ([edgeOf], [EdgeSnap]) within [SnapReach] of it, and the dot
  * each place it is dragged to, inside the handles, to [onDotMove].
- * A handle pushed against the bar's side tells [onPush].
+ * A handle pushed against the bar's side tells [onPush], which keeps it under the finger as the view moves ([follow]).
+ * The dot ticks on reaching a handle, a handle on reaching the recording's start or end ([EndTicks], [onSnap]).
  * [onLetGo] learns which grip it was and where the handles ended up. A second finger turns the touch into a pinch:
  * [onUndo] puts back what the first one moved, then [onPinch] zooms and moves the [view] until the fingers lift.
  */
@@ -205,11 +209,11 @@ private suspend fun PointerInputScope.dragGrips(
     onDotMove: (Float) -> Unit,
     onLetGo: (Grip, ClosedFloatingPointRange<Float>) -> Unit,
     onUndo: (Grip, ClosedFloatingPointRange<Float>, Float?) -> Unit,
-    onPush: (Grip) -> Unit,
+    onPush: (Grip, follow: () -> Unit) -> Unit,
     /** Where the fingers' middle was (ms), how much they spread, how far they moved the view (ms). */
     onPinch: (Float, Float, Float) -> Unit,
     onPinchEnd: () -> Unit,
-    /** The dot has been touched or has reached a handle. */
+    /** The dot has been touched or has reached a handle, or a handle the recording's start or end. */
     onSnap: () -> Unit,
     /** Where the empty end that a handle cuts away meets the sound; null for none. */
     edgeOf: (Grip) -> Float?,
@@ -227,7 +231,7 @@ private suspend fun PointerInputScope.dragGrips(
         val grip = gripAt(touched, before, dotBefore)
         // Kept here too, as the window may not have caught up with the last move yet.
         var latest = before
-        val ticks = DotTicks()
+        val ticks = EndTicks()
         val edge = edgeOf(grip)
         val snap = EdgeSnap(on = edge == heldBy(grip, before))
         if (grip == Grip.Dot) onSnap()
@@ -239,7 +243,10 @@ private suspend fun PointerInputScope.dragGrips(
             } else {
                 latest = moveHandle(grip, snap.pull(ms, edge, reachMs()), latest, duration)
                 onRangeChange(latest)
-                if (snap.landed) onLand(grip)
+                when {
+                    snap.landed -> onLand(grip)
+                    ticks.movedTo(heldBy(grip, latest), 0f..duration) -> onSnap()
+                }
             }
         }
 
@@ -248,10 +255,7 @@ private suspend fun PointerInputScope.dragGrips(
 
         moveTo(touched)
         down.consume()
-        val moved = followOne(down.id) {
-            moveTo(msAt(it.position.x))
-            if (pushes(it.position.x)) onPush(grip)
-        }
+        val moved = followHeld(down.id, ::pushes, { onPush(grip, it) }) { moveTo(msAt(it)) }
         if (moved) {
             onLetGo(grip, latest)
         } else {
@@ -259,6 +263,30 @@ private suspend fun PointerInputScope.dragGrips(
             pinch(size.width - 2 * inset, view, ::msAt, onPinch)
             onPinchEnd()
         }
+    }
+}
+
+/**
+ * Follows the finger [id] with [moveTo] (where it is across) as [followOne] does. Pushed against the bar's side
+ * ([pushes]), [onPush] gets a follow-up that keeps the grip under the finger while the view glides beneath it, not
+ * at the time it last touched, until the finger lifts.
+ */
+private suspend fun AwaitPointerEventScope.followHeld(
+    id: PointerId,
+    pushes: (Float) -> Boolean,
+    onPush: (follow: () -> Unit) -> Unit,
+    moveTo: (Float) -> Unit,
+): Boolean {
+    var x: Float? = null
+    try {
+        return followOne(id) {
+            val at = it.position.x
+            x = at
+            moveTo(at)
+            if (pushes(at)) onPush { x?.let(moveTo) }
+        }
+    } finally {
+        x = null // Lifted, or the touch cut short: the glide moves the grip no more.
     }
 }
 

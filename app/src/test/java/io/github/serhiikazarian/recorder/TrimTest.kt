@@ -1,7 +1,7 @@
 package io.github.serhiikazarian.recorder
 
-import io.github.serhiikazarian.recorder.ui.DotTicks
 import io.github.serhiikazarian.recorder.ui.EdgeSnap
+import io.github.serhiikazarian.recorder.ui.EndTicks
 import io.github.serhiikazarian.recorder.ui.Grip
 import io.github.serhiikazarian.recorder.ui.MIN_LENGTH_MS
 import io.github.serhiikazarian.recorder.ui.edgeOf
@@ -90,9 +90,9 @@ class TrimTest {
 
     /** Serj's choice in 1.58: the dragged dot ticks once on each arrival at a handle, not while it stays. */
     @Test
-    fun theDotTicksOnArrivingAtAHandle() {
+    fun theEndTicksOnArrivingAtAHandle() {
         val range = 10_000f..50_000f
-        val ticks = DotTicks()
+        val ticks = EndTicks()
         assertFalse(ticks.movedTo(30_000f, range))
         assertTrue(ticks.movedTo(50_000f, range))
         assertFalse(ticks.movedTo(50_000f, range))
@@ -100,10 +100,21 @@ class TrimTest {
         assertTrue(ticks.movedTo(10_000f, range))
     }
 
+    /** Serj, 5.09: a handle ticks on reaching the recording's start or end, once, as the dot does at a handle. */
+    @Test
+    fun aHandleTicksOnArrivingAtTheRecordingsEnd() {
+        val whole = 0f..60_000f
+        val ticks = EndTicks()
+        assertFalse(ticks.movedTo(60_000f, whole))
+        assertFalse(ticks.movedTo(20_000f, whole))
+        assertTrue(ticks.movedTo(0f, whole))
+        assertFalse(ticks.movedTo(0f, whole))
+    }
+
     /** The touch has ticked already, so a dot touched on a handle does not tick again there. */
     @Test
     fun aDotTouchedOnAHandleTicksOnlyOnce() {
-        assertFalse(DotTicks().movedTo(10_000f, 10_000f..50_000f))
+        assertFalse(EndTicks().movedTo(10_000f, 10_000f..50_000f))
     }
 
     @Test

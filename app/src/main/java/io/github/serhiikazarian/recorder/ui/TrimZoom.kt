@@ -124,34 +124,38 @@ internal class TrimZoom(private val duration: Float) {
 
     /**
      * A handle has been pushed against the bar's side: the bar eases out to that end of the recording, [toStart] or
-     * not, as [frame] glided in (Serj: "same as zoom in work"), and [onWhole] as it lands on the whole recording.
+     * not, as [frame] glided in (Serj: "same as zoom in work"), with [onStep] after each step so the handle keeps to
+     * the finger.
      */
-    fun widen(scope: CoroutineScope, toStart: Boolean, still: Boolean, onWhole: () -> Unit) {
+    fun widen(scope: CoroutineScope, toStart: Boolean, still: Boolean, onStep: () -> Unit) {
         val to = view.widened(toStart, duration)
         if (to == view || gliding?.isActive == true) return
-        glide(scope, to, still, WIDEN_MS, EaseSlide) { if (to == wholeView(duration)) onWhole() }
+        glide(scope, to, still, WIDEN_MS, EaseSlide, onStep)
     }
 
-    /** Glides the view to [to] in [ms], then [onDone]; at once if [still]. */
+    /** Glides the view to [to] in [ms], with [onStep] after each step; at once if [still]. */
     private fun glide(
         scope: CoroutineScope,
         to: TrimView,
         still: Boolean,
         ms: Int,
         easing: Easing = EaseInOutSoft,
-        onDone: () -> Unit = {},
+        onStep: () -> Unit = {},
     ) {
         gliding?.cancel()
         if (still) {
             view = to
-            onDone()
+            onStep()
             return
         }
         val from = view
         gliding = scope.launch {
-            animate(0f, 1f, animationSpec = tween(ms, easing = easing)) { t, _ -> view = from.toward(to, t) }
+            animate(0f, 1f, animationSpec = tween(ms, easing = easing)) { t, _ ->
+                view = from.toward(to, t)
+                onStep()
+            }
             view = to
-            onDone()
+            onStep()
         }
     }
 }
