@@ -108,8 +108,8 @@ private const val GLOW_LOUDNESS = 0.3f
  * A touch takes whichever of the three is nearest (see [gripAt]) and drags it; a dragged dot
  * is silent while held and seeks where it is let go. A handle let go past the dot brings it along: the dot glides back
  * onto that handle and playback moves there. Two fingers zoom in and move along (see [TrimZoom]). Empty ends, once
- * found, fade in dim red together and stay so until their handle moves; a handle dragged near its end snaps onto it
- * with a tick, and that end glows (see [EdgeFlash]).
+ * found, fade in dim red together and stay so until their handle snaps onto them: a handle dragged near its end snaps
+ * onto it with a tick, and that end glows as its red goes (see [EdgeFlash]).
  */
 @Composable
 internal fun TrimBar(
@@ -149,7 +149,7 @@ internal fun TrimBar(
     val reveal = rememberReveal(peaks)
     val zoom = remember(duration) { TrimZoom(duration) }
     val detail = remember(peaks, finePeaks) { peaks?.let { WaveDetail(it, finePeaks) } }
-    val edgeFlash = rememberEdgeFlash(edges, still, range, duration)
+    val edgeFlash = rememberEdgeFlash(edges, still)
     val touch = rememberTouch(duration, zoom, range, shownDot, drag, still, edges, onRangeChange, onSeek, onHold) {
         edgeFlash.land(it)
     }

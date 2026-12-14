@@ -5,7 +5,6 @@ import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -67,8 +66,9 @@ internal class EdgeSnap(private var on: Boolean) {
 
 /**
  * How red each empty end is, 1 its dim red: both fade in [FADES] times at once when found ([rememberEdgeFlash]) and
- * stay on the last until that end's handle moves ([clear]); the one a handle snaps onto glows once ([land]). With
- * motion reduced ([still]) they show dim red at once and go at once, and never glow.
+ * stay on the last, even while its handle is dragged, until the handle snaps onto that end ([land]): it glows once and
+ * its red goes (Serj: "make it stay until ползунок snapped, keep flash"). With motion reduced ([still]) they show dim
+ * red at once and go at once, and never glow.
  */
 @Stable
 internal class EdgeFlash(private val scope: CoroutineScope, private val still: Boolean) {
@@ -77,18 +77,14 @@ internal class EdgeFlash(private val scope: CoroutineScope, private val still: B
     private val glow = Animatable(0f)
     private var glowing by mutableStateOf<Grip?>(null)
 
-    /** Ends whose handle has moved: their red is gone for good. */
-    private val cleared = HashSet<Grip>()
-
     private fun light(grip: Grip) = if (grip == Grip.Start) lead else tail
 
     /** How red the end [grip]'s handle cuts away is, 1 its dim red. Read while drawing, so it redraws only the bar. */
     fun at(grip: Grip): Float = max(light(grip).value, if (glowing == grip) glow.value else 0f)
 
-    /** Both ends fade in together, each on its own, so moving one handle meanwhile stops only its end. */
+    /** Both ends fade in together, each on its own, so a snap meanwhile stops only its end. */
     fun flash() {
         for (grip in listOf(Grip.Start, Grip.End)) {
-            if (grip in cleared) continue
             scope.launch {
                 val light = light(grip)
                 if (still) light.snapTo(1f) else light.fadeIn()
@@ -96,18 +92,14 @@ internal class EdgeFlash(private val scope: CoroutineScope, private val still: B
         }
     }
 
-    /** [grip]'s handle has moved: its end's red fades, and never comes back. */
-    fun clear(grip: Grip) {
-        if (!cleared.add(grip)) return
-        val light = light(grip)
-        scope.launch {
-            if (still) light.snapTo(0f) else light.animateTo(0f, tween(FADE_MS, easing = EaseInOutSoft))
-        }
-    }
-
-    /** [grip]'s handle has just snapped onto its empty end: that end glows once. */
+    /** [grip]'s handle has just snapped onto its empty end: that end glows once as its red goes. */
     fun land(grip: Grip) {
-        if (still) return
+        val light = light(grip)
+        if (still) {
+            scope.launch { light.snapTo(0f) }
+            return
+        }
+        scope.launch { light.animateTo(0f, tween(FADE_MS, easing = EaseInOutSoft)) }
         glowing = grip
         scope.launch {
             glow.animateTo(GLOW, tween(GLOW_UP_MS, easing = EaseInOutSoft))
@@ -116,23 +108,11 @@ internal class EdgeFlash(private val scope: CoroutineScope, private val still: B
     }
 }
 
-/**
- * An [EdgeFlash] that fades in the empty ends once [edges] are found; an end's red goes once its handle has left the
- * end of the recording, kept [range] of [duration].
- */
+/** An [EdgeFlash] that fades in the empty ends once [edges] are found. */
 @Composable
-internal fun rememberEdgeFlash(
-    edges: EmptyEdges?,
-    still: Boolean,
-    range: ClosedFloatingPointRange<Float>,
-    duration: Float,
-): EdgeFlash {
+internal fun rememberEdgeFlash(edges: EmptyEdges?, still: Boolean): EdgeFlash {
     val scope = rememberCoroutineScope()
     val flash = remember(still) { EdgeFlash(scope, still) }
-    SideEffect {
-        if (range.start > 0f) flash.clear(Grip.Start)
-        if (range.endInclusive < duration) flash.clear(Grip.End)
-    }
     LaunchedEffect(edges, flash) { if (edges != null) flash.flash() }
     return flash
 }
