@@ -26,9 +26,11 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.TextMeasurer
@@ -335,7 +337,8 @@ private fun DrawScope.barLayout(duration: Float, view: TrimView): BarLayout {
 
 /**
  * The waveform, grown in as far as [shown] (0..1). Bright between the handles, faint where it will be
- * cut away; around [rippleMs], as strongly as [stir] (0..1), the bars glow red and lift.
+ * cut away, the change exactly at each handle's line, even through a bar, so it never trails a moving handle (Serj);
+ * around [rippleMs], as strongly as [stir] (0..1), the bars glow red and lift.
  */
 private fun DrawScope.drawWaveform(
     slices: FloatArray,
@@ -362,10 +365,12 @@ private fun DrawScope.drawWaveform(
     // Only the slices in view, and one beyond either side.
     val first = (bar.view.start / bar.duration * slices.size).toInt() - 1
     val last = ((bar.view.start + bar.view.span) / bar.duration * slices.size).toInt() + 1
-    for (i in first.coerceAtLeast(0)..last.coerceAtMost(slices.lastIndex)) {
+
+    // Every bar, each the same shape in both passes; only the [kept] side's colour is drawn.
+    fun bars(kept: Boolean) = (first.coerceAtLeast(0)..last.coerceAtMost(slices.lastIndex)).forEach { i ->
         val peak = slices[i]
         val grow = ((shown - REVEAL_SWEEP * i / slices.size) / (1 - REVEAL_SWEEP)).coerceIn(0f, 1f)
-        if (grow == 0f) continue
+        if (grow == 0f) return@forEach
         val ms = (i + 0.5f) / slices.size * bar.duration
         // Around the dragged dot the nearest bars glow reddest, and loud bars lift where quiet ones
         // barely move. The cut-away part stays still.
@@ -373,14 +378,19 @@ private fun DrawScope.drawWaveform(
         val dx = bar.x(ms) - rippleX
         val lift = if (stirred) RIPPLE_LIFT * nearness(dx, liftReach) * peak else 0f
         val half = min(max(peak * bar.waveHeight, minBar) / 2 * grow * (1 + lift), tallest)
-        val base = look.handle.copy(alpha = (if (ms in range) 0.75f else 0.2f) * grow)
+        val base = look.handle.copy(alpha = (if (kept) 0.75f else 0.2f) * grow)
         val loudness = 1 - GLOW_LOUDNESS + GLOW_LOUDNESS * peak
-        val glow = if (stirred) GLOW_STRENGTH * nearness(dx, glowReach) * loudness else 0f
+        val glow = if (stir > 0f && kept) GLOW_STRENGTH * nearness(dx, glowReach) * loudness else 0f
         val color = if (glow > 0f) lerp(base, look.dot, glow) else base
         val top = Offset(bar.x(ms), bar.waveMiddle - half)
         val bottom = Offset(bar.x(ms), bar.waveMiddle + half)
         drawLine(color, top, bottom, barWidth, StrokeCap.Round)
     }
+
+    val from = bar.x(range.start)
+    val to = bar.x(range.endInclusive)
+    clipRect(left = from, right = to) { bars(kept = true) }
+    clipRect(left = from, right = to, clipOp = ClipOp.Difference) { bars(kept = false) }
 }
 
 /** Each of the [edges], red as far as [flash] has it, behind the waveform. */
