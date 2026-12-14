@@ -131,10 +131,14 @@ class MixTest {
         val over = standsOver(bands(1_250.0, 0.1f * voiceGain), bands(440.0, 0.5f * backingGain))
         assertEquals(20 * log10(PART_OVER_BACKING) + PLAYED_OVER_DB, over, 0.2f)
         // Sung, in the backing's gaps (a pitch it lacks): the part comes down 6 to 11 dB, the backing as it was.
-        val (sungGain, sungBacking) = balance(chunks, part, sung = true)
+        val (sungGain, sungBacking) = balance(chunks, part, played = 0f)
         val down = 20 * log10(voiceGain / sungGain)
         assertTrue(down >= 6f - 1e-4f && down <= 11f + 1e-4f)
         assertEquals(PLAYED_OVER_DB, 20 * log10(sungBacking / backingGain), 1e-3f)
+        // Half played, YAMNet unsure: half of each step, in dB.
+        val (halfGain, halfBacking) = balance(chunks, part, played = 0.5f)
+        assertEquals(down / 2, 20 * log10(voiceGain / halfGain), 1e-3f)
+        assertEquals(PLAYED_OVER_DB / 2, 20 * log10(halfBacking / backingGain), 1e-3f)
     }
 
     @Test

@@ -22,6 +22,9 @@ private const val OVER_BAR = 1f
 /** The overdub's part is clearly sung, or clearly played, when the other scores less than this. */
 private const val ABSENT = 0.1f
 
+/** When YAMNet is unsure of an overdub's part, its pitch ([sung]) has this share of the say, YAMNet the rest. */
+private const val PITCH_SAY = 0.25f
+
 /** A recording's tag, from what it sounds like most; or [OVERDUB], never heard, an overdub's own category (Serj). */
 enum class SoundTag { VOICE, MUSIC, NOISE, SILENCE, OVERDUB }
 
@@ -110,14 +113,20 @@ internal class Hearing(scores: List<FloatArray>, labels: List<String>) {
         ?: Family.entries.filter { it.tag != null && this[it] > 0f }.maxByOrNull { this[it] / it.bar }
 
     /**
-     * The overdub's part: sung (true) when a voice is over its bar, as for a tag, and no instrument or whistle is
-     * there; played (false) the other way round; null when not clear (a song's copy left in it, say): then its pitch
-     * tells ([sung]).
+     * How played the overdub's part is, 0 sung to 1 played: 0 when a voice is over its bar, as for a tag, and no
+     * instrument or whistle is there; 1 the other way round. When not clear (a song's copy left in it, say), in
+     * between: voice against instrument, each by how near its bar, [sungByPitch] nudging ([PITCH_SAY]), so a wrong
+     * guess costs a few dB, not all of them (Serj's pick: "Blend by what YAMNet heard").
      */
-    fun sungOrPlayed(): Boolean? = when {
-        over(VOICES) != null && PLAYS.maxOf { this[it] } < ABSENT -> true
-        over(PLAYS) != null && VOICES.maxOf { this[it] } < ABSENT -> false
-        else -> null
+    fun played(sungByPitch: () -> Boolean): Float = when {
+        over(VOICES) != null && PLAYS.maxOf { this[it] } < ABSENT -> 0f
+        over(PLAYS) != null && VOICES.maxOf { this[it] } < ABSENT -> 1f
+        else -> {
+            val voice = VOICES.maxOf { this[it] / it.bar }
+            val plays = PLAYS.maxOf { this[it] / it.bar }
+            val heard = if (voice + plays > 0f) plays / (voice + plays) else 0.5f
+            heard * (1 - PITCH_SAY) + if (sungByPitch()) 0f else PITCH_SAY
+        }
     }
 
     /** Nothing sung or played in an overdub's part: no voice, instrument, whistle or music over its bar. */

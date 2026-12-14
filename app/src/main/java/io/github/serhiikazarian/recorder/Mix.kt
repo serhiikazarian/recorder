@@ -50,7 +50,7 @@ private const val BAND_FLOOR = 1e-3
 internal const val PLAYED_OVER_DB = 15f
 
 /**
- * ...and a sung one ([Hearing.sungOrPlayed], else [sung]) comes down this much, nothing else touched (4.71: 3 dB,
+ * ...and a sung one ([Hearing.played], else [sung]) comes down this much, nothing else touched (4.71: 3 dB,
  * 4.79: "vocal -3")...
  */
 private const val SUNG_DOWN_DB = 6f
@@ -375,14 +375,15 @@ internal class Mixer(
 /**
  * The voice's and the backing's gains ([gains]), from [chunks] spread over the take, mixed by [mixer] (the voice
  * alone, its speaker's copy out): the backing's level counted where the voice sounds, and by how far the voice stands
- * over it there in its own pitches ([standsOver]); a played part further over ([PLAYED_OVER_DB]), a [sung] one under,
- * further in the song's gaps ([sungTrimDb]). A take with [nothing] sung or played in it ([Hearing.heardNothing]),
- * too quiet to raise all the way ([MAX_GAIN]), leaves both as they were: its hiss raised would bury the song.
+ * over it there in its own pitches ([standsOver]); a [played] part (1) further over ([PLAYED_OVER_DB]), a sung one (0)
+ * under, further in the song's gaps ([sungTrimDb]), one in between some of each. A take with [nothing] sung or
+ * played in it ([Hearing.heardNothing]), too quiet to raise all the way ([MAX_GAIN]), leaves both as they were: its
+ * hiss raised would bury the song.
  */
 internal fun balance(
     chunks: List<Chunk>,
     mixer: Mixer,
-    sung: Boolean = false,
+    played: Float = 1f,
     nothing: Boolean = false,
 ): Pair<Float, Float> {
     if (chunks.isEmpty()) return gains(0f, 0f)
@@ -397,9 +398,9 @@ internal fun balance(
     if (voice == 0f) return gains(0f, backingLevel)
     val over = standsOver(sounding.bands(part), sounding.bands(played))
     val (voiceGain, backingGain) = gains(voice, voice / 10f.pow(over / 20))
-    if (!sung) return voiceGain to backingGain * 10f.pow(-PLAYED_OVER_DB / 20)
     val plain = 20 * log10(voice / backingLevel)
-    return voiceGain * 10f.pow(-sungTrimDb(over - plain) / 20) to backingGain
+    val down = sungTrimDb(over - plain) * (1 - played)
+    return voiceGain * 10f.pow(-down / 20) to backingGain * 10f.pow(-PLAYED_OVER_DB * played / 20)
 }
 
 /** How far, in dB, a sung part comes down when it stands [gaps] dB further out in its own pitches than over all. */

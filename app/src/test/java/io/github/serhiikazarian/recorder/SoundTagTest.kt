@@ -68,13 +68,24 @@ class SoundTagTest {
 
     @Test
     fun aPartIsSungOrPlayedOnlyWhenTheOtherIsNotThere() {
-        assertEquals(false, hearing(slice("Whistling" to 0.5f)).sungOrPlayed())
-        assertEquals(false, hearing(slice("Violin, fiddle" to 0.4f, "Music" to 0.9f)).sungOrPlayed())
-        assertEquals(true, hearing(slice("Singing" to 0.3f, "Music" to 0.9f)).sungOrPlayed())
-        assertNull(hearing(slice("Violin, fiddle" to 0.4f, "Singing" to 0.2f)).sungOrPlayed())
-        assertNull(hearing(slice("Music" to 0.9f)).sungOrPlayed())
-        // Talk under its tag's bar is not clearly a voice either: its pitch decides.
-        assertNull(hearing(slice("Speech" to 0.3f)).sungOrPlayed())
+        val unasked = { error("Its pitch is not asked when YAMNet is sure") }
+        assertEquals(1f, hearing(slice("Whistling" to 0.5f)).played(unasked), 0f)
+        assertEquals(1f, hearing(slice("Violin, fiddle" to 0.4f, "Music" to 0.9f)).played(unasked), 0f)
+        assertEquals(0f, hearing(slice("Singing" to 0.3f, "Music" to 0.9f)).played(unasked), 0f)
+    }
+
+    @Test
+    fun anUnclearPartLandsInBetweenItsPitchNudging() {
+        // Violin twice over its bar, singing at it: two thirds played by YAMNet, three quarters of the say.
+        val both = hearing(slice("Violin, fiddle" to 0.4f, "Singing" to 0.2f))
+        assertEquals(0.5f, both.played { true }, 1e-6f)
+        assertEquals(0.75f, both.played { false }, 1e-6f)
+        // Music, no voice or instrument: half way, its pitch nudging.
+        assertEquals(0.375f, hearing(slice("Music" to 0.9f)).played { true }, 1e-6f)
+        assertEquals(0.625f, hearing(slice("Music" to 0.9f)).played { false }, 1e-6f)
+        // Talk under its tag's bar is not clearly a voice, but no instrument is heard: sung, or a quarter played.
+        assertEquals(0f, hearing(slice("Speech" to 0.3f)).played { true }, 1e-6f)
+        assertEquals(0.25f, hearing(slice("Speech" to 0.3f)).played { false }, 1e-6f)
     }
 
     @Test
