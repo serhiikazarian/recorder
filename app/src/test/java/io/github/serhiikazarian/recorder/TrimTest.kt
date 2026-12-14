@@ -5,6 +5,7 @@ import io.github.serhiikazarian.recorder.ui.EdgeSnap
 import io.github.serhiikazarian.recorder.ui.Grip
 import io.github.serhiikazarian.recorder.ui.MIN_LENGTH_MS
 import io.github.serhiikazarian.recorder.ui.edgeOf
+import io.github.serhiikazarian.recorder.ui.framed
 import io.github.serhiikazarian.recorder.ui.gripAt
 import io.github.serhiikazarian.recorder.ui.moveHandle
 import io.github.serhiikazarian.recorder.ui.tagShownAt
@@ -140,5 +141,31 @@ class TrimTest {
         assertNull(EmptyEdges(leadMs = 3_000, tailMs = 0).edgeOf(Grip.End, 10_000f))
         assertEquals(7_500f, EmptyEdges(leadMs = 0, tailMs = 2_500).edgeOf(Grip.End, 10_000f))
         assertNull(EmptyEdges(leadMs = 3_000, tailMs = 2_500).edgeOf(Grip.Dot, 10_000f))
+    }
+
+    /** The start dealt with: the bar shows from its handle on, the end not yet dealt with still in view (Serj). */
+    @Test
+    fun aDealtWithEndLeavesTheOtherInView() {
+        val edges = EmptyEdges(leadMs = 3_000, tailMs = 5_000)
+        val view = edges.framed(3_000f..60_000f, duration = 60_000f)
+        assertEquals(3_000f, view.start)
+        assertEquals(57_000f, view.span)
+    }
+
+    /** Both dealt with: the bar shows the kept part between the two handles. */
+    @Test
+    fun bothEndsDealtWithShowTheKeptPart() {
+        val edges = EmptyEdges(leadMs = 3_000, tailMs = 5_000)
+        val view = edges.framed(3_000f..55_000f, duration = 60_000f)
+        assertEquals(3_000f, view.start)
+        assertEquals(52_000f, view.span)
+    }
+
+    /** A take of a few seconds still shows at least two of them. */
+    @Test
+    fun aFramedViewIsNeverUnderTwoSeconds() {
+        val view = EmptyEdges(leadMs = 2_000, tailMs = 1_600).framed(2_000f..2_400f, duration = 4_000f)
+        assertEquals(2_000f, view.span)
+        assertEquals(2_000f, view.start)
     }
 }

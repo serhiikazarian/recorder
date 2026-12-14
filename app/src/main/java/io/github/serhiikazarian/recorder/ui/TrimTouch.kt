@@ -119,9 +119,9 @@ internal fun rememberTouch(
                 onRangeChange = { currentOnRangeChange(it) },
                 onDotMove = { if (drag.moveTo(it)) currentOnHold() }, // Grabbed: silent until let go.
                 onLetGo = { grip, kept ->
-                    // Let go on its empty end, the bar zooms in with that edge at its side (Serj's pick).
-                    currentEdges?.edgeOf(grip, duration)?.takeIf { it == heldBy(grip, kept) }?.let {
-                        zoom.frame(scope, it, end = grip == Grip.End, still = currentStill)
+                    // Let go on its empty end, the bar zooms in onto what is left to trim (Serj).
+                    currentEdges?.takeIf { it.edgeOf(grip, duration) == heldBy(grip, kept) }?.let {
+                        zoom.frame(scope, it.framed(kept, duration), currentStill)
                     }
                     drag.letGo()?.let { currentOnSeek(it.toLong()) }
                     if (grip != Grip.Dot) {

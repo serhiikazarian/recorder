@@ -47,6 +47,17 @@ internal fun EmptyEdges.edgeOf(grip: Grip, duration: Float): Float? = when (grip
 }
 
 /**
+ * What the bar shows once a handle is let go on its empty end, kept [range] of [duration]: from a start handle on its
+ * end to an end handle on its end, the recording's own ends where a handle is not, so the end not yet dealt with stays
+ * in view (Serj: "the right part should stay in the view and also highlighted until I deal with it too").
+ */
+internal fun EmptyEdges.framed(range: ClosedFloatingPointRange<Float>, duration: Float): TrimView = framedView(
+    fromMs = range.start.takeIf { it == edgeOf(Grip.Start, duration) } ?: 0f,
+    toMs = range.endInclusive.takeIf { it == edgeOf(Grip.End, duration) } ?: duration,
+    duration = duration,
+)
+
+/**
  * Pulls a dragged handle onto its empty end, like a detent: within reach it sits right on it. [on] says whether the
  * handle was already there when grabbed, so touching it there does not count as landing.
  */

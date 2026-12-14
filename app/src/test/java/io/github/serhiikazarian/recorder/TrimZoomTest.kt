@@ -2,7 +2,6 @@ package io.github.serhiikazarian.recorder
 
 import io.github.serhiikazarian.recorder.ui.TrimView
 import io.github.serhiikazarian.recorder.ui.WaveDetail
-import io.github.serhiikazarian.recorder.ui.framedView
 import io.github.serhiikazarian.recorder.ui.merged
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -67,24 +66,5 @@ class TrimZoomTest {
     @Test
     fun mergedSlicesKeepTheLoudest() {
         assertArrayEquals(floatArrayOf(0.5f, 0.9f), merged(floatArrayOf(0.1f, 0.5f, 0.9f, 0.2f), 2), 0f)
-    }
-
-    /** Let go on its empty end, a handle sits at the bar's side: the start one left, the end one right. */
-    @Test
-    fun aSnappedHandleIsFramedAtItsSide() {
-        val left = framedView(3_000f, end = false, zoom = 4f, duration = minute)
-        assertEquals(3_000f, left.start, 0.01f)
-        assertEquals(15_000f, left.span, 0.01f)
-        val right = framedView(55_000f, end = true, zoom = 4f, duration = minute)
-        assertEquals(55_000f, right.start + right.span, 0.01f)
-    }
-
-    /** Near the far end there is not a quarter left to show: the view stops at the recording's end. */
-    @Test
-    fun aFramedViewNeverPassesTheRecordingsEnds() {
-        val late = framedView(50_000f, end = false, zoom = 4f, duration = minute)
-        assertEquals(minute, late.start + late.span, 0.01f)
-        val short = framedView(1_000f, end = false, zoom = 4f, duration = 4_000f)
-        assertEquals(2_000f, short.span, 0.01f) // never under two seconds
     }
 }

@@ -25,10 +25,7 @@ private const val SNAP_ZOOM = 1.25f
 /** How long the snap back to the whole recording takes. */
 private const val SNAP_MS = 240
 
-/** How close the bar zooms in by itself once a handle is let go on its empty end (Serj: "zooms in and stays")... */
-private const val FRAME_ZOOM = 4f
-
-/** ...and how long it takes to get there. */
+/** How long the bar takes to zoom in by itself once a handle is let go on its empty end ([TrimZoom.frame]). */
 private const val FRAME_MS = 400
 
 /** The part of the recording the trim bar shows, from [start], [span] long, in ms. */
@@ -59,14 +56,10 @@ internal data class TrimView(val start: Float, val span: Float) {
 
 internal fun wholeView(duration: Float) = TrimView(0f, duration)
 
-/**
- * [zoom] times closer than the whole of [duration], or as close as it may be, with [edgeMs] at the bar's left side, or
- * at its right one for the [end] handle (Serj: "left marker takes the position of the left edge").
- */
-internal fun framedView(edgeMs: Float, end: Boolean, zoom: Float, duration: Float): TrimView {
-    val span = min(duration, max(duration / zoom, MIN_SPAN_MS))
-    val start = if (end) edgeMs - span else edgeMs
-    return TrimView(start.coerceIn(0f, duration - span), span)
+/** From [fromMs] to [toMs] of a recording [duration] long, never under [MIN_SPAN_MS] nor past either end. */
+internal fun framedView(fromMs: Float, toMs: Float, duration: Float): TrimView {
+    val span = max(toMs - fromMs, MIN_SPAN_MS).coerceAtMost(duration)
+    return TrimView(fromMs.coerceIn(0f, duration - span), span)
 }
 
 /**
@@ -94,7 +87,7 @@ internal fun merged(slices: FloatArray, by: Int) = FloatArray(slices.size / by) 
 
 /**
  * The trim bar's zoom: two fingers pinch and move it; let go nearly all out, it snaps back to the whole recording.
- * A handle let go on its empty end zooms it in by itself, that edge at the side ([frame]), and it stays so.
+ * A handle let go on its empty end zooms it in by itself onto what is left to trim ([frame]), and it stays so.
  */
 @Stable
 internal class TrimZoom(private val duration: Float) {
@@ -115,14 +108,8 @@ internal class TrimZoom(private val duration: Float) {
         glide(scope, whole, still, SNAP_MS)
     }
 
-    /**
-     * A handle has been let go on its empty end at [edgeMs]: the bar glides at least [FRAME_ZOOM] times in, that edge
-     * at its left side, or its right one for the [end] handle, and stays until pinched out.
-     */
-    fun frame(scope: CoroutineScope, edgeMs: Float, end: Boolean, still: Boolean) {
-        val zoom = max(view.zoom(duration), FRAME_ZOOM)
-        glide(scope, framedView(edgeMs, end = end, zoom = zoom, duration = duration), still, FRAME_MS)
-    }
+    /** A handle has been let go on its empty end: the bar glides to [to] ([EmptyEdges.framed]) and stays so. */
+    fun frame(scope: CoroutineScope, to: TrimView, still: Boolean) = glide(scope, to, still, FRAME_MS)
 
     /** Glides the view to [to] in [ms]; at once if [still]. */
     private fun glide(scope: CoroutineScope, to: TrimView, still: Boolean, ms: Int) {
