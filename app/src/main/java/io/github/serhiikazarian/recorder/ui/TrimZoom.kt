@@ -25,11 +25,11 @@ private const val SNAP_ZOOM = 1.25f
 /** How long the snap back to the whole recording takes. */
 private const val SNAP_MS = 240
 
-/** How close the bar zooms in by itself as a handle snaps onto its empty end (Serj: "zoom in accordingly")... */
-private const val NEAR_ZOOM = 4f
+/** How close the bar zooms in by itself once a handle is let go on its empty end (Serj: "zooms in and stays")... */
+private const val FRAME_ZOOM = 4f
 
 /** ...and how long it takes to get there. */
-private const val NEAR_MS = 320
+private const val FRAME_MS = 400
 
 /** The part of the recording the trim bar shows, from [start], [span] long, in ms. */
 internal data class TrimView(val start: Float, val span: Float) {
@@ -60,6 +60,16 @@ internal data class TrimView(val start: Float, val span: Float) {
 internal fun wholeView(duration: Float) = TrimView(0f, duration)
 
 /**
+ * [zoom] times closer than the whole of [duration], or as close as it may be, with [edgeMs] at the bar's left side, or
+ * at its right one for the [end] handle (Serj: "left marker takes the position of the left edge").
+ */
+internal fun framedView(edgeMs: Float, end: Boolean, zoom: Float, duration: Float): TrimView {
+    val span = min(duration, max(duration / zoom, MIN_SPAN_MS))
+    val start = if (end) edgeMs - span else edgeMs
+    return TrimView(start.coerceIn(0f, duration - span), span)
+}
+
+/**
  * The waveform at each zoom: [coarse] until twice in, then [fine] ([MAX_ZOOM] times as many slices) merged so
  * that the bars stay about as wide as they are over the whole recording, and the detail grows as it zooms in.
  */
@@ -84,7 +94,7 @@ internal fun merged(slices: FloatArray, by: Int) = FloatArray(slices.size / by) 
 
 /**
  * The trim bar's zoom: two fingers pinch and move it; let go nearly all out, it snaps back to the whole recording.
- * A handle snapped onto its empty end zooms it in by itself ([closeIn]), and back out as the handle is let go.
+ * A handle let go on its empty end zooms it in by itself, that edge at the side ([frame]), and it stays so.
  */
 @Stable
 internal class TrimZoom(private val duration: Float) {
@@ -92,12 +102,8 @@ internal class TrimZoom(private val duration: Float) {
         private set
     private var snapping: Job? = null
 
-    /** Whether the bar zoomed in by itself, to go back out once the handle is let go. */
-    private var closedIn = false
-
     fun pinch(focusMs: Float, factor: Float, panMs: Float) {
         snapping?.cancel()
-        closedIn = false
         view = view.pinched(focusMs, factor, panMs, duration)
     }
 
@@ -110,21 +116,12 @@ internal class TrimZoom(private val duration: Float) {
     }
 
     /**
-     * A handle has snapped onto its empty end at [handleMs]: the bar glides [NEAR_ZOOM] times in about it, so it stays
-     * where it is; not when already that close.
+     * A handle has been let go on its empty end at [edgeMs]: the bar glides at least [FRAME_ZOOM] times in, that edge
+     * at its left side, or its right one for the [end] handle, and stays until pinched out.
      */
-    fun closeIn(scope: CoroutineScope, handleMs: Float, still: Boolean) {
-        val zoom = view.zoom(duration)
-        if (closedIn || zoom >= NEAR_ZOOM) return
-        closedIn = true
-        glide(scope, view.pinched(handleMs, NEAR_ZOOM / zoom, 0f, duration), still, NEAR_MS)
-    }
-
-    /** The handle is let go: if the bar zoomed in by itself, it glides back out to the whole recording. */
-    fun backOut(scope: CoroutineScope, still: Boolean) {
-        if (!closedIn) return
-        closedIn = false
-        glide(scope, wholeView(duration), still, NEAR_MS)
+    fun frame(scope: CoroutineScope, edgeMs: Float, end: Boolean, still: Boolean) {
+        val zoom = max(view.zoom(duration), FRAME_ZOOM)
+        glide(scope, framedView(edgeMs, end = end, zoom = zoom, duration = duration), still, FRAME_MS)
     }
 
     /** Glides the view to [to] in [ms]; at once if [still]. */
@@ -136,7 +133,7 @@ internal class TrimZoom(private val duration: Float) {
         }
         val from = view
         snapping = scope.launch {
-            animate(0f, 1f, animationSpec = tween(ms, easing = EaseOutSoft)) { t, _ -> view = from.toward(to, t) }
+            animate(0f, 1f, animationSpec = tween(ms, easing = EaseInOutSoft)) { t, _ -> view = from.toward(to, t) }
         }
     }
 }
