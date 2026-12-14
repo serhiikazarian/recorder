@@ -21,6 +21,12 @@ private const val UNDER_LOUDEST_DB = 30.0
 /** How far further in, in ms, a block's loudest neighbour is looked for: a ring dies within this of its chord. */
 private const val NEAR_LOUDEST_MS = 3_000
 
+/**
+ * Quiet this long, in ms, parts one sound from the next: the sound YAMNet confirms began with the loud blocks right
+ * before it, a voice's or a song's soft first moments, but not with a knock a second earlier.
+ */
+private const val SOUND_GAP_MS = 300
+
 /** An end's sound is weighed in blocks this long, in ms... */
 internal const val EDGE_BLOCK_MS = 50
 
@@ -32,9 +38,11 @@ internal const val EDGE_HOP_MS = 500
  * [EDGE_BLOCK_MS] block's level in dB, the outermost first, and [sounding] whether YAMNet hears a voice or music in
  * the slice that begins [EDGE_HOP_MS] times its index in (null without YAMNet: any sound will do). The first block
  * [GATE_DB] over the quietest and less than [UNDER_LOUDEST_DB] under the loudest near it, heard as sounding in its
- * slice and the next one too, is where the sound begins: a voice or music goes on, where the record tap's knock,
- * heard as a drum for a moment, does not. Empty up to there for more than [SHORTEST_EDGE_MS], the empty end stops
- * [PRE_ROLL_MS] short of it, so no first syllable is cut; otherwise, or when nothing sounds, 0.
+ * slice and the next one too, is heard as sound: a voice or music goes on, where the record tap's knock, heard as a
+ * drum for a moment, does not. The sound began where the loud blocks right before it began, gaps under [SOUND_GAP_MS]
+ * bridged (Serj, 4.99: "start suggestion proposed to cut too much"). Empty up to there for more than
+ * [SHORTEST_EDGE_MS], the empty end stops [PRE_ROLL_MS] short of it, so no first syllable is cut; otherwise, or when
+ * nothing sounds, 0.
  */
 internal fun emptyEdgeMs(levels: DoubleArray, sounding: ((Int) -> Boolean)?): Long {
     val room = maxOf(levels.minOrNull() ?: return 0, QUIETEST_ROOM_DB)
@@ -49,7 +57,14 @@ internal fun emptyEdgeMs(levels: DoubleArray, sounding: ((Int) -> Boolean)?): Lo
     fun loud(block: Int) = levels[block] >= room + GATE_DB &&
         levels[block] >= (block until minOf(levels.size, block + near)).maxOf { levels[it] } - UNDER_LOUDEST_DB
 
-    val first = levels.indices.firstOrNull { loud(it) && sounds(it) } ?: return 0
+    val heardAt = levels.indices.firstOrNull { loud(it) && sounds(it) } ?: return 0
+    val gap = SOUND_GAP_MS / EDGE_BLOCK_MS
+    var first = heardAt
+    var block = heardAt - 1
+    while (block >= 0 && block >= first - gap) {
+        if (loud(block)) first = block
+        block--
+    }
     val empty = first * EDGE_BLOCK_MS
     return if (empty > SHORTEST_EDGE_MS) empty - PRE_ROLL_MS else 0
 }

@@ -39,9 +39,6 @@ private const val GLOW_DOWN_MS = 450
 /** How near its empty end, on screen, a dragged handle snaps onto it. */
 internal val SnapReach = 12.dp
 
-/** How near its empty end, on screen, a dragged handle zooms the bar in ([TrimZoom.closeIn]): before it snaps. */
-internal val NearReach = 40.dp
-
 /** Where the empty end that [grip]'s handle cuts away meets the sound, in ms; null when that end is not empty. */
 internal fun EmptyEdges.edgeOf(grip: Grip, duration: Float): Float? = when (grip) {
     Grip.Start -> leadMs.takeIf { it > 0 }?.toFloat()

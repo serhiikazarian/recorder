@@ -95,4 +95,23 @@ class EdgeRulesTest {
         val start = levels(60 to silence, 100 to -45.0, 200 to -10.0)
         assertEquals(3_000L - PRE_ROLL_MS, emptyEdgeMs(start, sounding = { it >= 6 }))
     }
+
+    /**
+     * Serj's take in 5.00's making: a voice starts softly at 3 s, but YAMNet is sure of it only from 5 s. The sound
+     * began with its soft first moments, right before, not where YAMNet became sure.
+     */
+    @Test
+    fun theSoundBeganWithTheLoudBlocksRightBeforeYamnetWasSure() {
+        val start = levels(60 to silence, 40 to -30.0, 60 to -15.0)
+        assertEquals(3_000L - PRE_ROLL_MS, emptyEdgeMs(start, sounding = { it >= 10 }))
+    }
+
+    /** A short pause inside the sound is bridged; a second of silence is not. */
+    @Test
+    fun onlyAShortPauseIsBridged() {
+        val pause = levels(60 to silence, 20 to -20.0, 4 to silence, 60 to -15.0)
+        assertEquals(3_000L - PRE_ROLL_MS, emptyEdgeMs(pause, sounding = { it >= 8 }))
+        val apart = levels(60 to silence, 20 to -20.0, 20 to silence, 60 to -15.0)
+        assertEquals(5_000L - PRE_ROLL_MS, emptyEdgeMs(apart, sounding = { it >= 10 }))
+    }
 }

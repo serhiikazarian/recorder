@@ -25,7 +25,7 @@ private const val SNAP_ZOOM = 1.25f
 /** How long the snap back to the whole recording takes. */
 private const val SNAP_MS = 240
 
-/** How close the bar zooms in by itself as a handle nears its empty end (Serj: "zoom in accordingly")... */
+/** How close the bar zooms in by itself as a handle snaps onto its empty end (Serj: "zoom in accordingly")... */
 private const val NEAR_ZOOM = 4f
 
 /** ...and how long it takes to get there. */
@@ -84,7 +84,7 @@ internal fun merged(slices: FloatArray, by: Int) = FloatArray(slices.size / by) 
 
 /**
  * The trim bar's zoom: two fingers pinch and move it; let go nearly all out, it snaps back to the whole recording.
- * A handle dragged near its empty end zooms it in by itself ([closeIn]), and back out as the handle is let go.
+ * A handle snapped onto its empty end zooms it in by itself ([closeIn]), and back out as the handle is let go.
  */
 @Stable
 internal class TrimZoom(private val duration: Float) {
@@ -110,8 +110,8 @@ internal class TrimZoom(private val duration: Float) {
     }
 
     /**
-     * A handle at [handleMs] nears its empty end: the bar glides [NEAR_ZOOM] times in about it, so it stays under the
-     * finger; not when already that close.
+     * A handle has snapped onto its empty end at [handleMs]: the bar glides [NEAR_ZOOM] times in about it, so it stays
+     * where it is; not when already that close.
      */
     fun closeIn(scope: CoroutineScope, handleMs: Float, still: Boolean) {
         val zoom = view.zoom(duration)
