@@ -128,4 +128,14 @@ class LessonsTest {
         // Matched as patterns, as smoke.sh does ("." for the "?" of a question).
         words.forEach { assertTrue("\"$it\" is in strings.xml", Regex(">$it<").containsMatchIn(strings)) }
     }
+
+    /** 5.03 and before showed Android's delete prompt, which deletes by itself, before skipping one being trimmed. */
+    @Test
+    fun aBusyRecordingIsLeftOutBeforeAndroidIsAskedToDeleteIt() {
+        val changing = body(source("MainActivity.kt"), "changing")
+        val leftOut = changing.indexOf("notBusy(")
+        val asked = changing.indexOf("deleteRequest(")
+        assertTrue("changing leaves busy ones out and asks Android", leftOut >= 0 && asked >= 0)
+        assertTrue("left out first", leftOut < asked)
+    }
 }

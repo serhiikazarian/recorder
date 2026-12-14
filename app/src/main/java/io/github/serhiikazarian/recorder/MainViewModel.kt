@@ -225,14 +225,16 @@ class MainViewModel(private val app: Application, private val kept: SavedStateHa
      * False, with a word to the user, while [recording] is being trimmed or is still being saved: playing,
      * copying, sharing, renaming, deleting or overdubbing it would read a half-written file.
      */
-    fun usable(recording: Recording): Boolean {
-        val busy = when {
-            Trims.isTrimming(recording.id) -> R.string.busy_trimming
-            Recordings.isSaving(recording.id) -> R.string.state_saving
-            else -> return true
+    fun usable(recording: Recording): Boolean = notBusy(listOf(recording)).isNotEmpty()
+
+    /** [chosen] less those being trimmed or still being saved, which stay, with a word to the user. */
+    fun notBusy(chosen: List<Recording>): List<Recording> {
+        val (busy, free) = chosen.partition { Trims.isTrimming(it.id) || Recordings.isSaving(it.id) }
+        if (busy.isNotEmpty()) {
+            val saving = busy.any { Recordings.isSaving(it.id) }
+            Recorder.notify(app, if (saving) R.string.state_saving else R.string.busy_trimming)
         }
-        Recorder.notify(app, busy)
-        return false
+        return free
     }
 
     /**
@@ -328,12 +330,7 @@ class MainViewModel(private val app: Application, private val kept: SavedStateHa
     fun countdownTick() = sounds.click()
 
     fun delete(chosen: List<Recording>) {
-        // One being trimmed or still being saved stays; the rest go.
-        val recordings = chosen.filterNot { Trims.isTrimming(it.id) || Recordings.isSaving(it.id) }
-        if (recordings.size < chosen.size) {
-            val saving = chosen.any { Recordings.isSaving(it.id) }
-            Recorder.notify(app, if (saving) R.string.state_saving else R.string.busy_trimming)
-        }
+        val recordings = notBusy(chosen)
         if (recordings.isEmpty()) return
         if (recordings.any { it.id == player.currentId }) player.close()
         // The rows go at once, with their sound: many files take a while to delete. One that could not be

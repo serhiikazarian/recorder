@@ -383,8 +383,11 @@ class MainActivity : ComponentActivity() {
      * change them, or to delete them itself, since the app's own delete can leave their files. With Media management
      * allowed in the setup, Android says yes itself, without showing the prompt.
      */
-    private fun changing(recordings: List<Recording>, change: Change) {
+    private fun changing(chosen: List<Recording>, change: Change) {
         val delete = change.what == Change.What.DELETE
+        // Before Android's prompt, which deletes them itself: one being trimmed or saved stays.
+        val recordings = if (delete) viewModel.notBusy(chosen) else chosen
+        if (recordings.isEmpty()) return
         val locked = if (delete) recordings.filterNot { it.owned } else Recordings.locked(recordings)
         if (locked.isEmpty()) return viewModel.carryOut(change, recordings)
         viewModel.await(change)
