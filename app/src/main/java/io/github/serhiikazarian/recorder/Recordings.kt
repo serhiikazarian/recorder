@@ -414,12 +414,13 @@ object Recordings {
         else -> "audio/*"
     }
 
-    /** Strips characters that are not allowed in file names. */
+    /** Strips characters that are not allowed in file names; cut to 80, an emoji the cut would split left out. */
     fun sanitize(name: String): String = name.replace(Regex("""[\\/:*?"<>|\u0000-\u001F]"""), " ")
         .replace(Regex("""\s+"""), " ")
         .trim()
         .trim('.')
         .take(80)
+        .trimEnd(Char::isHighSurrogate)
         .trim()
 
     /** Reads the name of a file, pending or not. */

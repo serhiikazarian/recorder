@@ -35,7 +35,6 @@ import androidx.core.content.ContextCompat
 import androidx.core.graphics.ColorUtils
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -223,13 +222,20 @@ class RecordingService : Service() {
             )
         } catch (e: Exception) {
             Log.e(TAG, "Could not start recording", e)
-            releaseBacking()
-            releaseRecorder()
-            created?.let { Takes.discard(this, it) }
-            Recorder.notify(this, if (overdub != null) R.string.error_overdub else R.string.error_start)
+            startFailed(created, overdub = overdub != null)
             return
         }
         watch()
+    }
+
+    /** Undoes a [start] that failed, with its file [created] if it got that far, and says so. */
+    private fun startFailed(created: Uri?, overdub: Boolean) {
+        releaseBacking()
+        releaseRecorder()
+        created?.let { Takes.discard(this, it) }
+        Recorder.notify(this, if (overdub) R.string.error_overdub else R.string.error_start)
+        // The take before, still being saved, keeps the notification: said again, as this one does not record.
+        if (saving > 0) showSaving()
     }
 
     /** [start], timed: its file work is on the main thread on purpose, and a slow one shows in the error log. */
@@ -608,21 +614,21 @@ class RecordingService : Service() {
         val head = active.headMs
         saving++
         holdCpu()
-        var cut: Deferred<Boolean>? = null
-        val done = Takes.finishRecording(this, active.uri, active.elapsedMs(), end) { saved ->
-            // Saved whole first; only then is the wait before its sound cut, as any trim is.
-            if (saved == Saved.YES && head > 0) cut = Trims.trimInBackground(app, active.uri, head, Trims.TO_END_MS)
+        val done = Takes.finishRecording(this, active.uri, active.elapsedMs(), end) { saved, file ->
             when (saved) {
                 Saved.LATER -> Recorder.warn(app, R.string.error_saving)
                 Saved.YES -> if (tell) Recorder.warn(app, R.string.error_interrupted)
                 Saved.NOTHING -> if (tell || lasted) Recorder.warn(app, R.string.error_lost)
             }
+            // Saved whole first; only then is the wait before its sound cut, as any trim is, before its card lands.
+            if (saved == Saved.YES && head > 0 && !Trims.trimInBackground(app, file, head, Trims.TO_END_MS).await()) {
+                Recorder.notify(app, R.string.error_trim)
+            }
         }
         scope.launch {
             showSaving()
-            done.join()
             // The cut too, in the foreground: left in the background, the app could be stopped halfway through it.
-            if (cut?.await() == false) Recorder.notify(app, R.string.error_trim)
+            done.join()
             saving--
             letGo()
         }

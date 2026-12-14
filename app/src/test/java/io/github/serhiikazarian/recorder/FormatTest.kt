@@ -52,6 +52,9 @@ class FormatTest {
         assertEquals("a b", Recordings.sanitize("a:\t*b"))
         assertEquals("", Recordings.sanitize(" .. "))
         assertEquals("Інтерв’ю", Recordings.sanitize("Інтерв’ю"))
+        // An emoji is two chars: one that the 80th would split goes whole.
+        assertEquals("a".repeat(79), Recordings.sanitize("a".repeat(79) + "\uD83C\uDFB8"))
+        assertEquals("a".repeat(78) + "\uD83C\uDFB8", Recordings.sanitize("a".repeat(78) + "\uD83C\uDFB8b"))
     }
 
     @Test

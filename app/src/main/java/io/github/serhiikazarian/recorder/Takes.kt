@@ -92,7 +92,8 @@ object Takes {
 
     /**
      * A recording that has stopped: its file is written out from its raw take and marked finished, so it shows
-     * up everywhere. In the background, as a long take needs a while; [onDone] hears how it ended. Should it not
+     * up everywhere. In the background, as a long take needs a while; [onDone] hears how it ended and in which file,
+     * and what it does is done before the take's card lands, so nothing can open it meanwhile. Should it not
      * work out, it is tried again a few times, and failing that on the next start: the sound stays in the raw
      * take until its file is published. How the take [end]ed matters only to a recording without a raw take
      * ([settle]).
@@ -102,7 +103,7 @@ object Takes {
         uri: Uri,
         lengthMs: Long,
         end: TakeEnd,
-        onDone: (Saved) -> Unit,
+        onDone: suspend (Saved, Uri) -> Unit,
     ): Job {
         val app = context.applicationContext
         val journal = journal(app)
@@ -119,16 +120,20 @@ object Takes {
                     settled = settle(step, file)
                 }
             }
-            // Published by now, if it could be: whoever shows its card reads the list again and finds it there.
-            Recordings.doneSaving(uri)
             if (settled) journal.clear(uri.toString())
-            onDone(
-                when {
-                    !settled -> Saved.LATER
-                    Recordings.isPending(app, file.target) == false -> Saved.YES
-                    else -> Saved.NOTHING
-                },
-            )
+            try {
+                onDone(
+                    when {
+                        !settled -> Saved.LATER
+                        file.published -> Saved.YES
+                        else -> Saved.NOTHING
+                    },
+                    file.target,
+                )
+            } finally {
+                // Published by now, if it could be: whoever shows its card reads the list again and finds it there.
+                Recordings.doneSaving(uri)
+            }
         }
     }
 
@@ -201,7 +206,7 @@ object Takes {
         if (settled) {
             journal(context).clear(uri.toString())
             prefs.edit().remove(KEY_TRIES + uri).apply()
-            val kept = cutOff && Recordings.isPending(context, file.target) == false
+            val kept = cutOff && file.published
             if (file.plainly) {
                 Recorder.warn(context, R.string.saved_plain)
             } else if (kept) {
@@ -243,6 +248,9 @@ object Takes {
 
         /** The file was written the [plain] way. */
         var plainly = false
+
+        /** [target] was published: the take is kept, told without asking MediaStore again, which may not answer. */
+        var published = false
 
         override fun raw() = if (wav.exists()) wavState(wav) else rawState(raw)
 
@@ -291,7 +299,7 @@ object Takes {
 
         override fun exists() = Recordings.exists(context, uri)
 
-        override fun publish() = Recordings.publish(context, target)
+        override fun publish() = Recordings.publish(context, target).also { if (it) published = true }
 
         override fun delete() = Recordings.delete(context, uri)
     }

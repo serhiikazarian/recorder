@@ -86,4 +86,17 @@ class LessonsTest {
         assertTrue(trim.contains("trimInSteps("))
         assertFalse("no bare copy outside the steps", Regex("""\bcopyBack\(context""").findAll(trim).count() > 1)
     }
+
+    /**
+     * 5.02 and before let a start-on-sound take's card land before its empty start was cut: its length read short,
+     * full, short, and a Trim or Delete could slip in between. What is still owed to a take is done before it lands.
+     */
+    @Test
+    fun aTakeLandsOnlyOnceAllIsDone() {
+        val finishing = body(source("Takes.kt"), "finishRecording")
+        val owed = finishing.indexOf("onDone(")
+        val lands = finishing.indexOf("doneSaving(")
+        assertTrue("finishRecording hands over and lands the take", owed >= 0 && lands >= 0)
+        assertTrue("handed over first", owed < lands)
+    }
 }
