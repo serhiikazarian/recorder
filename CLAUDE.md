@@ -17,7 +17,7 @@ Only what a new session needs: one rule in one place, no history (that goes in c
 - Fragile rules live in small pure classes with unit tests (no Android or Compose in unit tests).
 
 ## Map (where a name doesn't say it)
-- `RecordingService` runs and saves a take. Saving: `Takes` (raw take, journal), `TakeCopy`, `Recovery` (`settle`), `Trims`, `Recordings` (MediaStore). Mic: `AudioInput`, `TakeWays`, `WavTake` (clean path).
+- `RecordingService` runs and saves a take. Saving: `Takes` (raw take, journal), `SaveAhead` (file written while recording), `TakeCopy`, `Recovery.kt` (pure rules: `settle`, `trimInSteps`, `lengthAgrees`), `Trims`, `Recordings` (MediaStore). `RecordingNotification`. `Peaks.decodeAudio` is the shared decoder. Mic: `AudioInput`, `TakeWays`, `WavTake` (clean path).
 - YAMNet (Play services' LiteRT; model fetched and hash-checked at build, `fetchYamnet`): `Yamnet` (`hearsSound`, the one voice-or-music check), `SoundTag` + `Hearing` (what a take holds), `SoundTags` (list tags).
 - Overdub: `Mixdown`, `Mix` (`MixNote`), `Lead` (the balance table of ratios), `Sung`, `Heard` (K-weighted loudness), `Bleed` + `Echo` (song's speaker copy and room echo out), `BackingTrack`.
 - Start on sound: `SoundStart` + `StartRules`. Trim's empty ends: `EdgeRules`, `EmptyEdges`, `ui/TrimEdges`, `ui/TrimZoom`.
@@ -27,7 +27,7 @@ Only what a new session needs: one rule in one place, no history (that goes in c
 ## Check and release
 - CI is the only build (cloud sessions can't reach `dl.google.com` or Hugging Face). Each push runs `check.yml`, ~3 min: function length (<68 lines), unit tests, lint, debug build, ktlint (sorted imports, 120 columns, blank line around a local `fun`), screen pictures. Check these by eye first.
 - Phone test (`tools/smoke.sh`, ~6 min) only when a push touches recording, service, manifest, build or CI (`recording` job).
-- Push straight to `main`, no PRs or force-push; `git log HEAD..origin/main` first. Then `python3 tools/ci.py main` once (9-min timeout); `--take` saves fresh pictures and applies the ktlint fix. Failed: fix in the next commit.
+- Push straight to `main`, no PRs or force-push; `git log HEAD..origin/main` first. Then `python3 tools/ci.py main` once, in the background (~4 min, ~10 with the phone test); `--take` saves fresh pictures and applies the ktlint fix. Failed: fix in the next commit.
 - Releases only for significant changes (new feature, fix Serj notices, sound change). Tweaks, cleanups and tests add a line to `release-notes/next.md` and ship with the next one; docs or CI only: no line. Unsure: no release, say so.
 - A release is yours to run, Serj never goes to GitHub: lines in `next.md`, stage, `python3 tools/release.py "<what changed>" -m "<trailers>"` (version +1/+0.01, notes renamed, one commit), push. CI publishes after the checks.
 - Pictures: refactors leave them unchanged; a meant change names them in the commit (`[new pictures: Setup]`), then `--take`, look, commit.
@@ -35,12 +35,12 @@ Only what a new session needs: one rule in one place, no history (that goes in c
 - Stalls: queued 5+ min, tell Serj and dispatch `check.yml` by hand. A failure the change can't explain: re-run failed jobs once. Never poll; `grep -m20` the log.
 
 ## Rules that bite (each one broke before; `LessonsTest` reads the source to guard the media ones)
-- **Never lose a recording.** Raw take first, file built from it after Stop or next start (`Recovery.settle`); journal before every risky step; raw take deleted last. Trim: spare + `TrimNote` first, recording locked (`usable()`). `IS_PENDING` only on new files.
+- **Never lose a recording.** Raw take first, file built from it after Stop or next start (`settle`); journal before every risky step; raw take deleted last. Trim: spare + `TrimNote` first, cut's length checked, recording locked (`notBusy()`). `IS_PENDING` only on new files.
 - **Flags by name.** Yes/no values side by side (`Recording`'s bookmarked/wav/overdub, `MixNote`'s loop/wav) always passed by name: swapped, they compile (`FlagsByNameTest`).
 - **Threads.** Record start/stop on main; every other wait off it, masked by motion.
 - **Hidden app:** nothing loops; outside the app nothing animates.
 - **Seek thumb** on its own clock (`SeekGlide`), never the raw position.
-- **Audio.** Music mode and overdub voice on the clean path (`WavTake`); a refused part drops silently, never stops a take. Overdub mix sound is Serj's approved baseline: refactors must not change a sample (`SoundPrintTest`; a change Serj approved updates its print).
+- **Audio.** Music mode and overdub voice on the clean path (`WavTake`); a refused Music-mode part drops silently, a refused WAV is said, an overdub without the clean path does not start. Overdub mix sound is Serj's approved baseline: refactors must not change a sample (`SoundPrintTest`; a change Serj approved updates its print).
 - **List:** new cards bounce until saved; slide to top by pixels, never a fade or jump.
 - Waveform reader never seeks (`advance()`). UI sounds quiet, never while recording. Online only for the tapped update check.
 - **CI.** Test tasks need 2 GB (at 512 MB the picture run broke down). Dependencies from Google's copy of Maven Central first (Maven Central answers CI 429). Never make CI pass a broken picture check.

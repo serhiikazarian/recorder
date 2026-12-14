@@ -23,7 +23,7 @@ The rules are in CLAUDE.md ("Check and release"); this is their order. Do each s
    - Release: lines in `next.md` in Serj's plain style (what he hears or sees, not code), `git add` everything, then
      `python3 tools/release.py "<what changed>" -m "<trailers>"`. It bumps the version and renames the notes.
 6. **Push** to main: `git push origin HEAD:main`, retrying network errors up to 4 times.
-7. **Wait for CI once**: `python3 tools/ci.py main` in the background (9-minute timeout), never a polling loop.
+7. **Wait for CI once**: `python3 tools/ci.py main` in the background (~4 min, ~10 with the phone test), never a polling loop.
    - Queued over 5 minutes: tell Serj, dispatch `check.yml` by hand.
    - Pictures changed on purpose, or a style failure: `python3 tools/ci.py main --take`, look at each new picture,
      commit them.

@@ -194,7 +194,7 @@ class RecordingService : Service() {
             }
             // On the clean path the start is silent: a buzz would be heard at the top of the take.
             if (!clean) vibrate()
-            startTake(wav, uri, music)
+            startTake(wav, uri, music = music)
             // Its file is written while it records, so Stop has little left to write; an overdub's mix only on Stop.
             SaveAhead.start(this, uri)
             silenced = false
