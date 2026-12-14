@@ -93,6 +93,13 @@ jobs:
             echo "=== $f"; base64 -w0 "$f"; echo; echo "=== end"
           done
 
+      # Which pictures failed, and why: the report itself is only in the download.
+      - name: Name the failed pictures
+        if: failure() && steps.gradle.outcome == 'failure'
+        run: |
+          grep -rhoE --include='*.xml' '<testcase name="[^"]+"|<failure message="[^"]{0,400}' app/build \
+            | grep -B1 '<failure' | head -60 || true
+
       - name: Keep the reports
         if: always()
         uses: actions/upload-artifact@v4
