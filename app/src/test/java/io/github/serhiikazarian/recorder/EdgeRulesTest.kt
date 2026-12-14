@@ -18,11 +18,12 @@ class EdgeRulesTest {
         assertEquals(3_000L - PRE_ROLL_MS, emptyEdgeMs(levels(60 to silence, 40 to voice), sounding = null))
     }
 
+    /** Counted on the empty stretch itself, before the half second kept (Serj: "more than couple of seconds"). */
     @Test
     fun twoSecondsOrLessIsNotAnEmptyEnd() {
+        assertEquals(0L, emptyEdgeMs(levels(30 to silence, 40 to voice), sounding = null))
         assertEquals(0L, emptyEdgeMs(levels(40 to silence, 40 to voice), sounding = null))
-        assertEquals(0L, emptyEdgeMs(levels(50 to silence, 40 to voice), sounding = null))
-        assertEquals(2_050L, emptyEdgeMs(levels(51 to silence, 40 to voice), sounding = null))
+        assertEquals(2_050L - PRE_ROLL_MS, emptyEdgeMs(levels(41 to silence, 40 to voice), sounding = null))
     }
 
     @Test

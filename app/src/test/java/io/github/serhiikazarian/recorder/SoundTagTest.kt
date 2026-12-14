@@ -108,14 +108,6 @@ class SoundTagTest {
         assertFalse(hearing(slice("Music" to 0.4f)).heardNothing())
     }
 
-    /** Trim's empty ends: a quiet voice, near its bar, is not nothing. */
-    @Test
-    fun nearItsBarAQuietVoiceIsHeard() {
-        assertTrue(hearing(slice("Speech" to 0.3f)).heardNothing())
-        assertFalse(hearing(slice("Speech" to 0.3f)).heardNothing(NEAR_BAR))
-        assertTrue(hearing(slice("Speech" to 0.2f, "Rustle" to 0.5f)).heardNothing(NEAR_BAR))
-    }
-
     @Test
     fun soundIsBroughtToYamnetsRateByAveraging() {
         val at48 = FloatArray(48_000) { if (it % 3 == 0) 0.3f else 0f }

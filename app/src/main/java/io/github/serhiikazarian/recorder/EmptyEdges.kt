@@ -40,14 +40,15 @@ private fun levels(sound: FloatArray, fromEnd: Boolean): DoubleArray {
 }
 
 /**
- * Whether YAMNet hears a voice or music in [sound], even a quiet one ([NEAR_BAR]), in the slice that begins
- * [EDGE_HOP_MS] times the index in from its start, or [fromEnd] that ends that far in from its end.
+ * Whether YAMNet hears a voice or music in [sound] over its bar, as the countdown's start on sound does, so the record
+ * tap's knock is not taken for a drum: in the slice that begins [EDGE_HOP_MS] times the index in from its start, or
+ * [fromEnd] that ends that far in from its end.
  */
 private fun sounding(yamnet: Yamnet, sound: FloatArray, fromEnd: Boolean): (Int) -> Boolean = { i ->
     val hop = YAMNET_RATE * EDGE_HOP_MS / 1000
     val from = if (fromEnd) sound.size - i * hop - YAMNET_SLICE else i * hop
     val slice = FloatArray(YAMNET_SLICE) { sound.getOrElse(from + it) { 0f } }
-    !Hearing(listOf(yamnet.scores(slice)), yamnet.labels).heardNothing(NEAR_BAR)
+    !Hearing(listOf(yamnet.scores(slice)), yamnet.labels).heardNothing()
 }
 
 /** [lengthMs] of the sound of [uri] from [fromMs] on, mono at [YAMNET_RATE]. Blocking. */
