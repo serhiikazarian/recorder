@@ -9,7 +9,7 @@
     <string name="action_record_countdown">Запис після 3, 2, 1</string>
     <string name="countdown_cancel">Торкніться, щоб скасувати</string>
     <string name="countdown_listening">Слухаю…</string>
-    <string name="nothing_heard">Нічого не почуто, запис скасовано</string>
+    <string name="nothing_heard">Запис скасовано</string>
     <string name="action_stop">Зупинити і зберегти</string>
     <string name="action_pause">Пауза</string>
     <string name="action_resume">Продовжити</string>
