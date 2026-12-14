@@ -1,0 +1,1 @@
+- The sound bars while recording move at an even pace, without the small jitter.

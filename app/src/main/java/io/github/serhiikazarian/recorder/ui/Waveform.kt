@@ -1,17 +1,17 @@
 package io.github.serhiikazarian.recorder.ui
 
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithCache
@@ -40,6 +40,9 @@ import kotlinx.coroutines.flow.collectLatest
 
 /** How often the recording service adds a new level (RecordingService.LEVEL_INTERVAL_MS). */
 private const val LEVEL_STEP_MS = 60
+
+/** Nanoseconds in a millisecond. */
+private const val NANOS_PER_MS = 1_000_000L
 
 /** The newest levels shaped: enough to fill the strip sideways (about 125 bars) with room for its smoothing. */
 private const val SHAPED_LEVELS = 160
@@ -78,12 +81,12 @@ private const val WARM_STOPS = 9
 private const val MASK_STOPS = 129
 
 /**
- * Input level over the last few seconds, newest a little in from the right edge: each new level brightens in there
- * and glides one bar to the left over the 60 ms until the next, so the past runs off to the left
- * (2.51 put now at the centre; Serj: "looks weird and cut in the center", 2.52). Slots with no level yet are dots,
- * so the strip never looks empty. The two ends mirror each other: the same inset and dimming, the oldest bars
- * fading away at the left just as new ones brighten in at the right, at their full height. Heights and colours come
- * from [waveShape], on the take's [scale], heights with a [ripple] so loud talk has peaks and valleys.
+ * Input level over the last few seconds, newest a little in from the right edge: each new level brightens in there and
+ * the strip glides left at an even pace, about a bar behind the newest ([LiveGlide]), so the past runs off to the left
+ * (2.51 put now at the centre; Serj: "looks weird and cut in the center", 2.52). Slots with no level yet are dots, so
+ * the strip never looks empty. The two ends mirror each other: the same inset and dimming, the oldest bars fading away
+ * at the left just as new ones brighten in at the right, at their full height. Heights and colours come from
+ * [waveShape], on the take's [scale], heights with a [ripple] so loud talk has peaks and valleys.
  *
  * Only loud sound that holds is coloured: a yellow bar, then orange tips over a yellow heart, then red.
  *
@@ -94,14 +97,15 @@ private const val MASK_STOPS = 129
  */
 @Composable
 fun Waveform(levels: () -> FloatArray, scale: LevelScale, color: Color, modifier: Modifier = Modifier) {
-    // 1 = the strip still sits one bar to the right of where it is heading, 0 = arrived.
-    val glide = remember { Animatable(0f) }
+    // How many bars the strip still sits to the right of where it rests (LiveGlide), 0 = arrived.
+    var behind by remember { mutableFloatStateOf(0f) }
     // Shaped at once, so the first frame already shows the strip; read unobserved, to keep composition out of it.
     var shape by remember { mutableStateOf(Snapshot.withoutReadObservation { waveShape(levels().recent(), scale) }) }
     // How many levels have arrived while in view: the newest bar's count, so each bar keeps its own ripple.
     var newest by remember { mutableLongStateOf(0L) }
     val still = reduceMotion()
     LaunchedEffect(still, scale) {
+        val glide = LiveGlide(LEVEL_STEP_MS.toFloat())
         var previous: FloatArray? = null
         snapshotFlow { levels() }.collectLatest { current ->
             val isNewSample = previous != null && previous !== current && current.isNotEmpty()
@@ -109,11 +113,13 @@ fun Waveform(levels: () -> FloatArray, scale: LevelScale, color: Color, modifier
             shape = waveShape(current.recent(), scale)
             if (isNewSample) newest++
             if (!isNewSample || still) {
-                glide.snapTo(0f)
+                behind = 0f
                 return@collectLatest
             }
-            glide.snapTo(1f)
-            glide.animateTo(0f, tween(LEVEL_STEP_MS, easing = EaseSteady))
+            // Set with the new shape, so no frame shows it before the strip has moved back by its bar.
+            glide.arrive(System.nanoTime() / NANOS_PER_MS)
+            behind = glide.behind
+            while (behind > 0f) behind = withFrameMillis { glide.at(it) }
         }
     }
 
@@ -129,7 +135,7 @@ fun Waveform(levels: () -> FloatArray, scale: LevelScale, color: Color, modifier
                 }
             }
             // Whole pixels only, like the bars: a bar's edges never land between pixels, so they never flicker.
-            .graphicsLayer { translationX = (glide.value * (BarWidth + BarGap).roundToPx()).roundToInt().toFloat() },
+            .graphicsLayer { translationX = (behind * (BarWidth + BarGap).roundToPx()).roundToInt().toFloat() },
     ) { drawBars(shape, newest, color) }
 }
 
@@ -149,8 +155,8 @@ private fun DrawScope.drawBars(shape: WaveShape, newest: Long, color: Color) {
     if (span <= 0f) return
     val midY = size.height / 2
     val last = shape.heights.size - 1
-    // Slot 0 holds the newest level, higher slots the past to the left; the last one comes in as the strip glides.
-    val reach = (span / step).toInt() + 1
+    // Slot 0 holds the newest level, higher slots the past to the left; the last few come in as the strip glides.
+    val reach = (span / step).toInt() + 1 + MAX_BEHIND_BARS
     for (slot in 0..reach) {
         val x = right - slot * step
         val index = last - slot
