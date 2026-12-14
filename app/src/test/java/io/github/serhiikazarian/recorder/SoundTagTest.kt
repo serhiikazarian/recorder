@@ -59,6 +59,17 @@ class SoundTagTest {
     }
 
     @Test
+    fun aQuietPartWithRestsIsMusicOrAVoiceNotNoise() {
+        // A flute heard in half its slices, breath on the microphone in the others: under its bar, but near it.
+        val note = slice("Flute" to 0.25f, "Wind noise (microphone)" to 0.1f)
+        val rest = slice("Wind noise (microphone)" to 0.4f, "Silence" to 0.3f)
+        assertEquals(Family.WINDS, hearing(note, rest).family())
+        assertEquals(SoundTag.VOICE, hearing(slice("Speech" to 0.3f, "Silence" to 0.8f)).tag())
+        // Hardly heard at all, under half its bar: noise wins.
+        assertEquals(SoundTag.NOISE, hearing(slice("Flute" to 0.05f, "Rustle" to 0.3f)).tag())
+    }
+
+    @Test
     fun withNothingClearTheBestGuessWins() {
         assertEquals(SoundTag.VOICE, hearing(slice("Speech" to 0.2f, "Rustle" to 0.03f)).tag())
         assertEquals(SoundTag.SILENCE, hearing(slice("Inside, small room" to 0.9f, "Silence" to 0.1f)).tag())
@@ -75,17 +86,17 @@ class SoundTagTest {
     }
 
     @Test
-    fun anUnclearPartLandsInBetweenItsPitchNudging() {
-        // Violin twice over its bar, singing at it: two thirds played by YAMNet, three quarters of the say.
+    fun anUnclearPartLandsInBetweenYamnetAndItsPitch() {
+        // Violin twice over its bar, singing at it: two thirds played by YAMNet, its pitch as much again.
         val both = hearing(slice("Violin, fiddle" to 0.4f, "Singing" to 0.2f))
-        assertEquals(0.5f, both.played { true }, 1e-6f)
-        assertEquals(0.75f, both.played { false }, 1e-6f)
-        // Music, no voice or instrument: half way, its pitch nudging.
-        assertEquals(0.375f, hearing(slice("Music" to 0.9f)).played { true }, 1e-6f)
-        assertEquals(0.625f, hearing(slice("Music" to 0.9f)).played { false }, 1e-6f)
-        // Talk under its tag's bar is not clearly a voice, but no instrument is heard: sung, or a quarter played.
+        assertEquals(1f / 3, both.played { true }, 1e-6f)
+        assertEquals(5f / 6, both.played { false }, 1e-6f)
+        // Music, no voice or instrument: half way by YAMNet, its pitch tipping it.
+        assertEquals(0.25f, hearing(slice("Music" to 0.9f)).played { true }, 1e-6f)
+        assertEquals(0.75f, hearing(slice("Music" to 0.9f)).played { false }, 1e-6f)
+        // Talk under its tag's bar is not clearly a voice, but no instrument is heard: sung, or half played.
         assertEquals(0f, hearing(slice("Speech" to 0.3f)).played { true }, 1e-6f)
-        assertEquals(0.25f, hearing(slice("Speech" to 0.3f)).played { false }, 1e-6f)
+        assertEquals(0.5f, hearing(slice("Speech" to 0.3f)).played { false }, 1e-6f)
     }
 
     @Test

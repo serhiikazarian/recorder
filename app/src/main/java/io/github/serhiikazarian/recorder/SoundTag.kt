@@ -19,11 +19,17 @@ private const val SHORTEST_SLICE = 0.5
 /** A voice or an instrument is a recording's tag once it scores this many times over its [Family.bar]. */
 private const val OVER_BAR = 1f
 
+/**
+ * One heard at this share of its bar comes before noise or silence: a quiet part with long rests, breath on the
+ * microphone between its notes, is still music or a voice.
+ */
+private const val NEAR_BAR = 0.5f
+
 /** The overdub's part is clearly sung, or clearly played, when the other scores less than this. */
 private const val ABSENT = 0.1f
 
 /** When YAMNet is unsure of an overdub's part, its pitch ([sung]) has this share of the say, YAMNet the rest. */
-private const val PITCH_SAY = 0.25f
+private const val PITCH_SAY = 0.5f
 
 /** A recording's tag, from what it sounds like most; or [OVERDUB], never heard, an overdub's own category (Serj). */
 enum class SoundTag { VOICE, MUSIC, NOISE, SILENCE, OVERDUB }
@@ -104,19 +110,21 @@ internal class Hearing(scores: List<FloatArray>, labels: List<String>) {
 
     /**
      * What the recording sounds like most: a voice first, then an instrument, each the family furthest over its bar;
-     * then music, noise or silence. When nothing is clear, the best guess: the tagged family nearest its bar (Serj:
-     * "if Yamnet is not sure make it use its best guess"). Null only when nothing was heard. Its [Family.tag] is the
-     * recording's tag.
+     * then music; then a voice or an instrument near its bar ([NEAR_BAR]); then noise or silence. When nothing is
+     * clear, the best guess: the tagged family nearest its bar (Serj: "if Yamnet is not sure make it use its best
+     * guess"). Null only when nothing was heard. Its [Family.tag] is the recording's tag.
      */
     fun family(): Family? = over(VOICES) ?: over(INSTRUMENTS)
-        ?: listOf(Family.MUSIC, Family.NOISE, Family.SILENCE).firstOrNull { this[it] >= it.bar }
+        ?: Family.MUSIC.takeIf { this[it] >= it.bar }
+        ?: over(VOICES + INSTRUMENTS, NEAR_BAR)
+        ?: listOf(Family.NOISE, Family.SILENCE).firstOrNull { this[it] >= it.bar }
         ?: Family.entries.filter { it.tag != null && this[it] > 0f }.maxByOrNull { this[it] / it.bar }
 
     /**
      * How played the overdub's part is, 0 sung to 1 played: 0 when a voice is over its bar, as for a tag, and no
      * instrument or whistle is there; 1 the other way round. When not clear (a song's copy left in it, say), in
-     * between: voice against instrument, each by how near its bar, [sungByPitch] nudging ([PITCH_SAY]), so a wrong
-     * guess costs a few dB, not all of them (Serj's pick: "Blend by what YAMNet heard").
+     * between: voice against instrument, each by how near its bar, [sungByPitch] as much ([PITCH_SAY]), so one
+     * wrong guess costs part of the step, not all of it (Serj's pick: "Blend by what YAMNet heard").
      */
     fun played(sungByPitch: () -> Boolean): Float = when {
         over(VOICES) != null && PLAYS.maxOf { this[it] } < ABSENT -> 0f
@@ -132,8 +140,8 @@ internal class Hearing(scores: List<FloatArray>, labels: List<String>) {
     /** Nothing sung or played in an overdub's part: no voice, instrument, whistle or music over its bar. */
     fun heardNothing(): Boolean = over(VOICES) == null && over(PLAYS) == null && this[Family.MUSIC] < Family.MUSIC.bar
 
-    private fun over(families: List<Family>): Family? =
-        families.maxBy { this[it] / it.bar }.takeIf { this[it] >= it.bar * OVER_BAR }
+    private fun over(families: List<Family>, share: Float = OVER_BAR): Family? =
+        families.maxBy { this[it] / it.bar }.takeIf { this[it] >= it.bar * share }
 }
 
 /** [sound], mono at [rate] a second, at [YAMNET_RATE]: each new sample the average of the ones it stands for. */
