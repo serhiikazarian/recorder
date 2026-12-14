@@ -10,8 +10,8 @@ The rules are in CLAUDE.md ("Check and release"); this is their order. Do each s
 1. **Look over the diff by eye** for what CI checks: functions under 68 lines, imports sorted, 120 columns, a blank
    line around a local `fun`, every new word in both `values/` and `values-uk/`. Then `python3 tools/style.py`:
    it fixes Kotlin style in place and lists what is left.
-2. **Release or not.** New feature, a fix Serj notices, or any sound change: release. Tweak, cleanup, test: a line in
-   `release-notes/next.md`, no release. Docs or CI only: no line, no release. Unsure: no release, and say so.
+2. **Release or not.** New feature, any sound change, or Serj asks: release. Anything small (visual tweak, wording,
+   small fix, cleanup, test) is the quick path, about 10 minutes: a line in `release-notes/next.md`, no release. Docs or CI only: no line, no release. Unsure: no release, and say so.
    A feature Serj asked to release after each change (see project memory) is released.
 3. **Reviews, at a release only** (Serj: tokens and checks kept for the release), once, on everything since the last
    one: `git fetch -q --tags origin; git diff $(git describe --tags --abbrev=0)..HEAD`. The `recording-safety-reviewer`
