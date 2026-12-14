@@ -18,12 +18,29 @@ class EdgeRulesTest {
         assertEquals(3_000L - PRE_ROLL_MS, emptyEdgeMs(levels(60 to silence, 40 to voice), sounding = null))
     }
 
-    /** Counted on the empty stretch itself, before the half second kept (Serj: "more than couple of seconds"). */
+    /** Counted on the empty stretch itself, before the half second kept. */
     @Test
-    fun twoSecondsOrLessIsNotAnEmptyEnd() {
+    fun aSecondAndAHalfOrLessIsNotAnEmptyEnd() {
+        assertEquals(0L, emptyEdgeMs(levels(20 to silence, 40 to voice), sounding = null))
         assertEquals(0L, emptyEdgeMs(levels(30 to silence, 40 to voice), sounding = null))
-        assertEquals(0L, emptyEdgeMs(levels(40 to silence, 40 to voice), sounding = null))
-        assertEquals(2_050L - PRE_ROLL_MS, emptyEdgeMs(levels(41 to silence, 40 to voice), sounding = null))
+        assertEquals(1_550L - PRE_ROLL_MS, emptyEdgeMs(levels(31 to silence, 40 to voice), sounding = null))
+    }
+
+    /**
+     * Serj's take (4.93 to 4.97 showed only its end): the record tap's knock, then silence, then music. YAMNet hears the
+     * knock's slice as a drum, but the next slice is silent, so the knock is not where the sound begins.
+     */
+    @Test
+    fun theRecordTapsKnockDoesNotStartTheSound() {
+        val start = levels(3 to -15.0, 57 to silence, 60 to voice)
+        assertEquals(3_000L - PRE_ROLL_MS, emptyEdgeMs(start, sounding = { it == 0 || it >= 6 }))
+    }
+
+    /** Music that starts just after the knock is still where the sound begins, not the knock. */
+    @Test
+    fun musicRightAfterTheKnockIsNoEmptyEnd() {
+        val start = levels(3 to -15.0, 7 to silence, 60 to voice)
+        assertEquals(0L, emptyEdgeMs(start, sounding = { true }))
     }
 
     @Test
