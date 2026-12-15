@@ -37,13 +37,22 @@ class EdgeRulesTest {
     }
 
     /**
-     * Serj's take in 5.14: the knock, hidden under the start handle's line, then four quiet seconds YAMNet may hear as
-     * a voice, then the voice. The knock does not go on, so the quiet start is empty, as the same quiet at the end was.
+     * Serj's take in 5.15, its levels as read from the file: two hushed blocks, four quiet seconds, the voice from
+     * 4.25 s to 8.4 s, then three quiet seconds. YAMNet heard the voice in two slices running only as read from the
+     * end, so the start showed no red. Heard in no two slices running, the level decides.
      */
     @Test
-    fun theKnockIsNoSoundEvenWhenYamnetHearsTheHushAfterIt() {
-        val start = levels(3 to -15.0, 77 to -60.0, 80 to voice)
-        assertEquals(4_000L - PRE_ROLL_MS, emptyEdgeMs(start, sounding = { true }))
+    fun aVoiceYamnetHearsInNoTwoSlicesRunningIsStillTheSound() {
+        val take = levels(2 to -180.0, 83 to -55.0, 83 to -14.0, 61 to -55.0)
+        assertEquals(4_250L - PRE_ROLL_MS, emptyEdgeMs(take, sounding = { it % 2 == 0 }))
+        assertEquals(4_250L - PRE_ROLL_MS, emptyEdgeMs(take, sounding = { false }))
+        assertEquals(3_050L - PRE_ROLL_MS, emptyEdgeMs(take.reversedArray(), sounding = { true }))
+    }
+
+    /** The knock is not the sound when the level alone decides either. */
+    @Test
+    fun theKnockIsNoSoundByLevelAlone() {
+        assertEquals(3_000L - PRE_ROLL_MS, emptyEdgeMs(levels(3 to -15.0, 57 to -60.0, 60 to voice), sounding = null))
     }
 
     /** Away from the knock, a short first word before a pause is sound: "Okay." ... then the talk. */
@@ -75,9 +84,8 @@ class EdgeRulesTest {
     }
 
     @Test
-    fun anEndWithNothingInItIsNotEmptyButUnknown() {
+    fun anEndWithNothingLoudInItIsNotEmptyButUnknown() {
         assertEquals(0L, emptyEdgeMs(levels(200 to silence), sounding = null))
-        assertEquals(0L, emptyEdgeMs(levels(60 to silence, 40 to noise), sounding = { false }))
         assertEquals(0L, emptyEdgeMs(DoubleArray(0), sounding = null))
     }
 
