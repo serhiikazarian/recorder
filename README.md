@@ -1,91 +1,80 @@
-# Recorder (Диктофон)
+# Krafty Recorder (Диктофон)
 
-A plain voice recorder for Android: one big button, a home-screen widget, nothing else.
-No accounts, no cloud, no AI. It goes online only when you tap **Check for updates**.
+A voice and music recorder for Android 12 and newer: one big button, a home-screen widget, and recordings
+kept as ordinary files on the phone. No accounts, no cloud, no ads. English and Ukrainian, light and dark.
 
 <p>
   <img src="app/src/screenshotTestDebug/reference/io/github/serhiikazarian/recorder/ScreenshotsKt/Recording_895d713e_0.png" width="240" alt="Recording screen">
   <img src="app/src/screenshotTestDebug/reference/io/github/serhiikazarian/recorder/ScreenshotsKt/LibraryPlaying_895d713e_0.png" width="240" alt="Recordings list">
 </p>
 
-## What it does
+## Recording
 
-- **Widget** (2×1 pill): tap the red button to start recording at once, without opening
-  the app; tap again to stop and save. The timer runs on the widget itself.
-  Tapping the timer opens the app.
-- **App**: the same red button, a large timer and a live level display while recording,
-  with pause and discard. Long-press the button to record after a 3, 2, 1 countdown.
-  Turned sideways, the buttons move to the side, like a camera's.
-  Below it, the recordings grouped by day: play, seek, rename, share, delete, and from each
-  recording's ⋮ menu:
-  - **Loop** plays it on repeat until the app closes.
-  - **Trim** cuts off its start and end, losslessly, over its waveform. A trim cut short
-    by a crash is finished on the next start, so the recording is never left half written.
-  - **Overdub** records a new part while it plays quietly underneath, on and on with the screen
-    locked or the app closed. If the backing stops on its own (a call, headphones unplugged),
-    the recording pauses with it.
-  - **Copy** makes a second recording with the same sound, to try out a trim or an overdub.
-- **In the background**: recording continues with the screen off or the app closed,
-  with a notification that shows the take's time and has Pause and Stop.
-- Long-press the app icon for a "New recording" shortcut.
-- Updates: ⋮ > **Check for updates** downloads the newest release and opens Android's installer.
-  Nothing checks on its own.
-- Interface in English and Ukrainian, light and dark.
+- **Tap** the red button to record; tap again to save. A large timer and a live waveform show while it
+  records, with Pause and Discard.
+- **Hold** it for a 3, 2, 1 countdown that then waits for sound: recording starts when a voice or music is
+  heard, without the quiet before it.
+- **Swipe up** from it to set how long to record (up to 5 hours); the recording stops and saves itself.
+- **Widget** (2×1): starts and stops a recording without opening the app, with the timer on it. Long-press
+  the app icon for a "New recording" shortcut.
+- Recording goes on with the screen off or the app closed; the notification has Pause and Stop. A phone call
+  pauses it, and it waits for you to resume.
+- **Recording options:** Music mode (the microphone's sound unprocessed, at a higher bitrate, for rehearsals
+  and gigs), WAV, and a wired or USB microphone.
 
-## Where the files are
+## Recordings
 
-Recordings are saved to the shared folder `Recordings/Recorder` as `.m4a`
-(AAC, 48 kHz, stereo, 256 kbit/s, about 115 MB per hour). They show up in any file manager
-and stay on the phone if the app is uninstalled.
+Grouped by day, with search and a filter by what was heard. Play (at any speed, or on a loop), rename,
+share, delete, bookmark with a swipe right, or select several at once. From a recording's ⋮ menu:
 
-The app lists the recordings in that folder. Its first start opens one setup screen with everything it
-needs allowed: the microphone, notifications, the background work, and after a reinstall or on a new
-phone, the earlier recordings (read access and Media management, so they list again and delete without
-a prompt). After that, nothing asks.
+- **Trim** its start and end over its waveform, without re-encoding. Quiet ends are marked in red.
+- **Overdub:** record a new part while the recording plays underneath. The two are mixed into a new
+  recording, balanced by whether the new part is sung or played, with the speaker's sound taken out of it.
+- **Copy**, to try a trim or an overdub on a spare.
 
-## Build
+## Sound recognition
 
-Needs JDK 17+ and the Android SDK (platform 36).
+The app uses [YAMNet](https://www.kaggle.com/models/google/yamnet), Google's open sound classifier, on the
+phone. It tags each recording as voice, music, noise or silence (vox, mus, nse, slc), tells Hold-to-record
+when sound begins, marks the quiet ends in Trim, and tells Overdub whether a part is sung or played.
+The sound never leaves the phone. YAMNet runs on Google Play services' engine (LiteRT), which sends Google
+its own usage statistics, without any sound; without Play services the app works the same, without tags.
+Details: [PRIVACY.md](PRIVACY.md).
 
-```bash
-./gradlew assembleRelease
-```
+## Files
 
-The APK is written to `app/build/outputs/apk/release/app-release.apk`. Release builds
-are signed with the project's permanent key, which is kept outside this public repo.
-[SIGNING.md](SIGNING.md) explains how a build finds it and how to back it up. Without
-the key, the build falls back to the local debug key and prints a warning.
+Recordings are saved in `Recordings/Recorder` on the phone: any file manager sees them, and they stay if the
+app is uninstalled. Formats:
 
-## Releases
+- `.m4a` (AAC, 48 kHz, stereo, 256 kbit/s, about 115 MB an hour); up to twice that in Music mode.
+- `.wav` (16-bit, 48 kHz) when WAV is on.
 
-Ready-to-install APKs are on the [Releases page](https://github.com/serhiikazarian/recorder/releases).
-GitHub Actions builds and publishes them (see "Making a release" in [SIGNING.md](SIGNING.md)).
+A recording is written to a safe raw copy first, so a crash, a kill or a full phone keeps what was recorded;
+an unfinished save or trim is completed on the next start. The first start opens one setup screen
+(microphone, notifications, background work, and access to earlier recordings after a reinstall). After
+that, nothing asks.
 
-## Google Play
+## Versions
 
-`./gradlew bundlePlay` builds the Google Play bundle: the same app without Check for updates (Play alone
-updates its apps) and without the direct battery prompt. Every release carries it next to the APK.
-The store listing's words and graphics are in [store/](store/listing.md) (`python3 tools/store.py` remakes
-the graphics from the screen pictures); the privacy policy is [PRIVACY.md](PRIVACY.md).
+- **GitHub** ([Releases](https://github.com/serhiikazarian/recorder/releases)): an APK that goes online only
+  when you tap ⋮ > Check for updates, then downloads the newest release and opens Android's installer.
+- **Google Play**: the same app without the update check, and with no internet permission.
 
-## Tests
+## For developers
+
+Kotlin and Jetpack Compose, one module `app`. Building needs JDK 17+, the Android SDK (platform 36) and
+internet access: the YAMNet model is downloaded and hash-checked during the build.
 
 ```bash
-./gradlew testDebugUnitTest
+./gradlew assembleRelease              # APK in app/build/outputs/apk/release/
+./gradlew bundlePlay                   # Google Play bundle
+./gradlew testDebugUnitTest            # unit tests
+./gradlew validateDebugScreenshotTest  # screens against app/src/screenshotTestDebug/reference
+./gradlew ktlintCheck                  # code style (ktlintFormat fixes most of it)
 ```
 
-Quick tests in `app/src/test` cover what can lose a recording or break the app: trimming (the
-cut, its crash-safe note, the handles), file names, the update check, the waveform reader and its
-saved copies, and the timer. Three of them guard the mistakes that once cost recordings. They run
-on every push and before every release, so a failing test stops a release from going out.
-
-## Checking the look without a phone
-
-```bash
-./gradlew updateDebugScreenshotTest
-```
-
-renders the screens, in Ukrainian and English, dark and light, to
-`app/src/screenshotTestDebug/reference`. The widget is not pictured: the renderer cannot build its taps.
-Every push checks the screens against those pictures (`./gradlew validateDebugScreenshotTest`),
-and checks the code style (`./gradlew ktlintCheck`; `./gradlew ktlintFormat` fixes most of it).
+GitHub Actions runs the tests and the style and screen checks on every push to `main`; a new version also
+gets Android lint and a phone test on an emulator, then is built, signed and published. Unit tests cover what could lose a
+recording (saving, recovery, trimming), and a sound print keeps the overdub mix from changing by accident.
+Release builds are signed with a key kept outside this repo; see [SIGNING.md](SIGNING.md). Without it, the
+build uses the debug key and warns. The Play listing is in [store/](store/listing.md).
