@@ -388,8 +388,9 @@ private fun DrawScope.drawWaveform(
     // Every bar, each the same shape in both passes; only the [kept] side's colour is drawn.
     fun bars(kept: Boolean) = (first.coerceAtLeast(0)..last.coerceAtMost(slices.lastIndex)).forEach { i ->
         val peak = slices[i]
-        val grow = whipIn(shown, i.toFloat() / slices.size, REVEAL_SWEEP)
-        if (grow == 0f) return@forEach
+        val due = inTurn(shown, i.toFloat() / slices.size, REVEAL_SWEEP)
+        if (due == 0f) return@forEach
+        val grow = EaseWhip.transform(due)
         val ms = (i + 0.5f) / slices.size * bar.duration
         // Around the dragged dot the nearest bars glow reddest, and loud bars lift where quiet ones
         // barely move. The cut-away part stays still.

@@ -173,7 +173,7 @@ private fun DrawScope.drawBars(shape: WaveShape, newest: Long, color: Color, rev
         val x = right - slot * step
         val index = last - slot
         val known = index >= 0
-        val grow = if (reveal < 1f) whipIn(reveal, slot.toFloat() / reach, REVEAL_SWEEP) else 1f
+        val grow = if (reveal < 1f) EaseWhip.transform(inTurn(reveal, slot.toFloat() / reach, REVEAL_SWEEP)) else 1f
         // Whipping past full height, a bar stops at the strip's edge rather than lose its tip.
         val height = if (known) shape.heights[index].let { min(it * ripple(it, newest - slot) * grow, 1f) } else 0f
         val heat = if (known) shape.heats[index] else 0f
