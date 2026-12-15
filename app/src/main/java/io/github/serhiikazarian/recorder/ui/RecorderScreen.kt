@@ -319,8 +319,15 @@ private fun RecordingPane(active: RecState.Active, levels: () -> FloatArray, onB
     // Back asks to discard ([onBack]); the pane shrinks a little with the swipe and grows back.
     val back = remember { BackPreview(leaves = false) }
     back.Follow(onBack = onBack)
-    // No side margins: the waveform runs to the edges of the screen and fades into them.
-    Column(Modifier.fillMaxSize().then(back.modifier), horizontalAlignment = Alignment.CenterHorizontally) {
+    // No side margins: the waveform runs to the edges of the screen and fades into them. Nothing shows while it
+    // waits for a sound, so a tap that cancels the wait fades the screen out without the clock showing through.
+    Column(
+        Modifier
+            .fillMaxSize()
+            .then(back.modifier)
+            .graphicsLayer { alpha = if (active.listening) 0f else 1f },
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
         Spacer(Modifier.weight(1f))
         StatusLabel(paused = active.paused)
         Spacer(Modifier.height(4.dp))

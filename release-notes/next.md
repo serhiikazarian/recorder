@@ -1,0 +1,1 @@
+- Cancelling Start on sound with a tap no longer flashes the clock and "REC" label as the screen fades out.
