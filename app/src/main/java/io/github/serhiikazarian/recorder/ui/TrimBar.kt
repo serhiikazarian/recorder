@@ -82,10 +82,10 @@ private val FlagPadding = 7.dp
 private val FlagSpace = FlagHeight + 4.dp
 
 /** How long the waveform takes to grow in once it has been read. */
-private const val REVEAL_MS = 520
+private const val REVEAL_MS = 900
 
-/** The share of that time the sweep takes from the first bar to the last; each bar grows in the rest. */
-private const val REVEAL_SWEEP = 0.45f
+/** The share of that time the sweep takes from the first bar to the last; each bar whips in ([EaseWhip]) in the rest. */
+private const val REVEAL_SWEEP = 0.5f
 
 /** How long the playback dot takes to fade in as playback opens, and out as it closes. */
 private const val DOT_FADE_MS = 200
@@ -157,7 +157,7 @@ internal fun TrimBar(
     val still = reduceMotion()
     val ripple by animateRipple(dragging, still = still)
     val presence by animatePresence(dot != null, still = still)
-    val reveal = rememberReveal(peaks)
+    val reveal = rememberReveal(peaks, still)
     val zoom = remember(duration) { TrimZoom(duration) }
     val detail = remember(peaks, finePeaks) { peaks?.let { WaveDetail(it, finePeaks) } }
     // Checked once, as the ends are found: an end its handle has already reached stays unmarked.
@@ -281,15 +281,16 @@ private fun animatePresence(present: Boolean, still: Boolean): State<Float> = an
 )
 
 /**
- * How far the waveform has grown in, 0..1, once [peaks] are known: it grows from the centre line,
- * sweeping left to right, rather than popping in when it is ready. Read only while drawing, so the
- * animation redraws the bar and nothing else.
+ * How far the waveform has grown in, 0..1, once [peaks] are known: each bar whips out of the centre line in turn,
+ * sweeping left to right, rather than popping in when it is ready; with motion reduced ([still]) it is there at once.
+ * Read only while drawing, so the animation redraws the bar and nothing else.
  */
 @Composable
-private fun rememberReveal(peaks: FloatArray?): Animatable<Float, AnimationVector1D> {
+private fun rememberReveal(peaks: FloatArray?, still: Boolean): Animatable<Float, AnimationVector1D> {
     val reveal = remember { Animatable(0f) }
     LaunchedEffect(peaks) {
-        if (peaks != null) reveal.animateTo(1f, tween(REVEAL_MS, easing = EaseOutSoft))
+        if (peaks == null) return@LaunchedEffect
+        if (still) reveal.snapTo(1f) else reveal.animateTo(1f, tween(REVEAL_MS, easing = EaseSteady))
     }
     return reveal
 }
@@ -387,8 +388,9 @@ private fun DrawScope.drawWaveform(
     // Every bar, each the same shape in both passes; only the [kept] side's colour is drawn.
     fun bars(kept: Boolean) = (first.coerceAtLeast(0)..last.coerceAtMost(slices.lastIndex)).forEach { i ->
         val peak = slices[i]
-        val grow = ((shown - REVEAL_SWEEP * i / slices.size) / (1 - REVEAL_SWEEP)).coerceIn(0f, 1f)
-        if (grow == 0f) return@forEach
+        val due = ((shown - REVEAL_SWEEP * i / slices.size) / (1 - REVEAL_SWEEP)).coerceIn(0f, 1f)
+        if (due == 0f) return@forEach
+        val grow = EaseWhip.transform(due)
         val ms = (i + 0.5f) / slices.size * bar.duration
         // Around the dragged dot the nearest bars glow reddest, and loud bars lift where quiet ones
         // barely move. The cut-away part stays still.
@@ -396,7 +398,7 @@ private fun DrawScope.drawWaveform(
         val dx = bar.x(ms) - rippleX
         val lift = if (stirred) RIPPLE_LIFT * nearness(dx, liftReach) * peak else 0f
         val half = min(max(peak * bar.waveHeight, minBar) / 2 * grow * (1 + lift), tallest)
-        val base = look.handle.copy(alpha = (if (kept) 0.75f else 0.2f) * grow)
+        val base = look.handle.copy(alpha = (if (kept) 0.75f else 0.2f) * due)
         val loudness = 1 - GLOW_LOUDNESS + GLOW_LOUDNESS * peak
         val glow = if (stir > 0f && kept) GLOW_STRENGTH * nearness(dx, glowReach) * loudness else 0f
         val color = if (glow > 0f) lerp(base, look.dot, glow) else base

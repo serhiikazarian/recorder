@@ -121,37 +121,36 @@ internal class EdgeSnap(private var on: Boolean) {
 }
 
 /**
- * How red each empty end is, 1 its dim red: both fade in [FADES] times at once when found ([rememberEdgeFlash]) and
- * stay on the last, even while its handle is dragged, until the handle snaps onto that end ([land]): it glows once and
- * its red goes (Serj: "make it stay until ползунок snapped, keep flash"). With motion reduced ([still]) they show dim
- * red at once and go at once, and never glow.
+ * How red each empty end is, 1 its dim red: both fade in [FADES] times when found ([rememberEdgeFlash]), on one clock so
+ * they keep in step (Serj: they flashed "out of sync"), and stay on the last, even while a handle is dragged, until a
+ * handle snaps onto its end ([land]): that end glows once and its red goes (Serj: "make it stay until ползунок snapped,
+ * keep flash"). With motion reduced ([still]) they show dim red at once and go at once, and never glow.
  */
 @Stable
 internal class EdgeFlash(private val scope: CoroutineScope, private val still: Boolean) {
-    private val lead = Animatable(0f)
-    private val tail = Animatable(0f)
+    /** Both ends' red. */
+    private val red = Animatable(0f)
+
+    /** How much of [red] each end still shows: all of it until its handle snaps onto it. */
+    private val leadLeft = Animatable(1f)
+    private val tailLeft = Animatable(1f)
     private val glow = Animatable(0f)
     private var glowing by mutableStateOf<Grip?>(null)
 
-    private fun light(grip: Grip) = if (grip == Grip.Start) lead else tail
+    private fun left(grip: Grip) = if (grip == Grip.Start) leadLeft else tailLeft
 
     /** How red the end [grip]'s handle cuts away is, 1 its dim red. Read while drawing, so it redraws only the bar. */
-    fun at(grip: Grip): Float = max(light(grip).value, if (glowing == grip) glow.value else 0f)
+    fun at(grip: Grip): Float = max(red.value * left(grip).value, if (glowing == grip) glow.value else 0f)
 
-    /** Both ends fade in together, each on its own, so a snap meanwhile stops only its end. */
+    /** Both ends fade in together. */
     fun flash() {
-        for (grip in listOf(Grip.Start, Grip.End)) {
-            scope.launch {
-                val light = light(grip)
-                if (still) light.snapTo(1f) else light.fadeIn()
-            }
-        }
+        scope.launch { if (still) red.snapTo(1f) else red.fadeIn() }
     }
 
     /** [grip]'s handle has just snapped onto its empty end: that end glows once as its red goes. */
     fun land(grip: Grip) {
-        val light = light(grip)
-        scope.launch { if (still) light.snapTo(0f) else light.animateTo(0f, tween(FADE_MS, easing = EaseBreath)) }
+        val left = left(grip)
+        scope.launch { if (still) left.snapTo(0f) else left.animateTo(0f, tween(FADE_MS, easing = EaseBreath)) }
         if (still) return
         glowing = grip
         scope.launch {

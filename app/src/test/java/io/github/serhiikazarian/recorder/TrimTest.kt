@@ -1,5 +1,6 @@
 package io.github.serhiikazarian.recorder
 
+import io.github.serhiikazarian.recorder.ui.EaseWhip
 import io.github.serhiikazarian.recorder.ui.EdgeHelp
 import io.github.serhiikazarian.recorder.ui.EdgeSnap
 import io.github.serhiikazarian.recorder.ui.EndTicks
@@ -263,5 +264,15 @@ class TrimTest {
         assertEquals(0L, tailCut?.tailMs)
         assertEquals(0L, both.notReached(1_000f..10_000f, duration = 10_000f)?.leadMs)
         assertNull(both.notReached(4_000f..6_000f, duration = 10_000f))
+    }
+
+    /** The waveform whips in (Serj): from nothing, past its height and back, resting exactly on it. */
+    @Test
+    fun theWhipOvershootsAndRestsOnItsMark() {
+        assertEquals(0f, EaseWhip.transform(0f), 1e-6f)
+        assertEquals(1f, EaseWhip.transform(1f), 1e-6f)
+        val swing = (0..100).map { EaseWhip.transform(it / 100f) }
+        assertTrue(swing.max() > 1.1f)
+        assertTrue(swing.all { it >= 0f })
     }
 }

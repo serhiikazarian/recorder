@@ -169,10 +169,12 @@ class EdgeRulesTest {
         assertEquals(5_000L - PRE_ROLL_MS, emptyEdgeMs(apart, sounding = { it >= 10 }))
     }
 
-    /** Serj: no "micro endings and micro beginnings": 3% of the recording, 5 s at most, is marked. */
+    /** Serj: no "micro endings and micro beginnings", no "1,5 second parts": 3% of the recording, 3 to 5 s. */
     @Test
     fun onlyAnEndOfSomeSizeIsMarked() {
-        assertTrue(worthMarking(1_000, durationMs = 10_000))
+        assertFalse(worthMarking(1_500, durationMs = 10_000))
+        assertFalse(worthMarking(2_900, durationMs = 10_000))
+        assertTrue(worthMarking(3_000, durationMs = 10_000))
         assertFalse(worthMarking(2_200, durationMs = 142_000))
         assertTrue(worthMarking(4_300, durationMs = 142_000))
         assertFalse(worthMarking(4_900, durationMs = 600_000))

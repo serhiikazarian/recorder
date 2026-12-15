@@ -34,6 +34,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -718,7 +719,8 @@ class RecordingService : Service() {
      */
     private suspend fun tickNotification() {
         while (true) {
-            val active = state.value as? RecState.Active ?: break
+            // Paused, the time stands still: wait for it to run again rather than wake for nothing.
+            val active = state.first { it !is RecState.Active || !it.paused } as? RecState.Active ?: break
             delay(SECOND_MS - active.elapsedMs() % SECOND_MS)
             val now = state.value as? RecState.Active ?: break
             if (!now.paused) notifyTime(now)

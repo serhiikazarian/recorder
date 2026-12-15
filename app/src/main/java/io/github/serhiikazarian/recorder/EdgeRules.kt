@@ -17,7 +17,10 @@ private const val SHORTEST_EDGE_MS = 1_500L
  */
 private const val MARKED_SHARE = 0.03
 
-/** ...or at least this long, in ms, however long the recording. */
+/** ...and never one shorter than this, in ms (Serj: cutting "1,5 second parts" is "redundant")... */
+private const val SHORTEST_MARKED_MS = 3_000L
+
+/** ...while one this long, in ms, is marked however long the recording. */
 private const val ALWAYS_MARKED_MS = 5_000L
 
 /**
@@ -105,6 +108,6 @@ internal fun emptyEdgeMs(levels: DoubleArray, sounding: ((Int) -> Boolean)?): Lo
     return if (empty > SHORTEST_EDGE_MS) empty - PRE_ROLL_MS else 0
 }
 
-/** Whether an empty end [edgeMs] long is worth marking in a recording [durationMs] long ([MARKED_SHARE]). */
+/** Whether an empty end [edgeMs] long is worth marking in a recording [durationMs] long ([MARKED_SHARE], 3 to 5 s). */
 internal fun worthMarking(edgeMs: Long, durationMs: Long): Boolean =
-    edgeMs > 0 && edgeMs >= minOf(durationMs * MARKED_SHARE, ALWAYS_MARKED_MS.toDouble())
+    edgeMs >= (durationMs * MARKED_SHARE).toLong().coerceIn(SHORTEST_MARKED_MS, ALWAYS_MARKED_MS)

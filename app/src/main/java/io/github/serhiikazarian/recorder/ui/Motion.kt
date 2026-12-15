@@ -10,6 +10,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.exp
 
 /** A soft deceleration used for things settling into place. */
 val EaseOutSoft = CubicBezierEasing(0.2f, 0f, 0f, 1f)
@@ -31,6 +34,18 @@ val EaseInOutSoft = CubicBezierEasing(0.45f, 0f, 0.55f, 1f)
 
 /** Gentler still, a sine's rise and fall: slow, faint fades that must not seem to lurch through their middle. */
 val EaseBreath = CubicBezierEasing(0.37f, 0f, 0.63f, 1f)
+
+/**
+ * Like a whip: shoots past its mark, about a fifth, flicks back a little under it and settles, for things that snap
+ * into being (Serj: "Elastic whip animation"). A spring's swing, damped to rest exactly at 1.
+ */
+val EaseWhip = Easing { t -> 1 - exp(-WHIP_DAMPING * t) * cos(WHIP_SWINGS * PI.toFloat() * t) * (1 - t) }
+
+/** How quickly [EaseWhip]'s swing dies down... */
+private const val WHIP_DAMPING = 4f
+
+/** ...and how many half swings it makes. */
+private const val WHIP_SWINGS = 3f
 
 /** An even pace, for motion that keeps time with something steady, like new levels arriving. */
 val EaseSteady: Easing = LinearEasing
