@@ -86,13 +86,18 @@ object Trims {
 
     /** Marks the recording an interrupted trim was rewriting as being trimmed. Call at start, before the list opens. */
     fun holdInterruptedTrim(context: Context) {
-        val note = Recordings.prefs(context).getString(KEY_TRIM, null)?.let(TrimNote::decode) ?: return
-        val id = try {
+        val id = interruptedId(context) ?: return
+        held = id to holdForTrim(id)
+    }
+
+    /** The recording an interrupted trim was rewriting, by its note; null with none. */
+    private fun interruptedId(context: Context): Long? {
+        val note = Recordings.prefs(context).getString(KEY_TRIM, null)?.let(TrimNote::decode) ?: return null
+        return try {
             ContentUris.parseId(Uri.parse(note.uri))
         } catch (e: RuntimeException) {
-            return
+            null
         }
-        held = id to holdForTrim(id)
     }
 
     /**
@@ -110,7 +115,7 @@ object Trims {
 
     /**
      * Android's prompt for the stuck trim's recording answered: on [yes] the trim is finished, and the recording opens;
-     * on a no it opens as it is, and the next start asks again. In the background.
+     * on a no it opens as it is, and the next trim or start asks again. In the background.
      */
     fun answerStuck(context: Context, yes: Boolean) {
         val app = context.applicationContext
@@ -138,8 +143,12 @@ object Trims {
     private fun trim(context: Context, uri: Uri, startMs: Long, endMs: Long): Boolean {
         synchronized(trimLock) {
             // A trim left unfinished earlier is finished first. If it still cannot be, this one waits,
-            // so the note that lets it finish later is never overwritten.
-            if (!finishInterruptedTrim(context)) return false
+            // so the note that lets it finish later is never overwritten, and it is put to the user again: refused at
+            // start, or its recording not listed then, it would hold up every trim till the next start.
+            if (!finishInterruptedTrim(context)) {
+                stuck.value = interruptedId(context)
+                return false
+            }
             val prefs = Recordings.prefs(context)
             val wav = try {
                 Recordings.withWav(context, uri) { _, _ -> true } == true

@@ -189,6 +189,7 @@ class MainViewModel(private val app: Application, private val kept: SavedStateHa
      * last one asked.
      */
     fun toggleBookmark(recording: Recording) {
+        if (!usable(recording)) return
         val on = !recording.bookmarked
         val startWriter = bookmarkWrites.want(recording.id, on)
         show()

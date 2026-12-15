@@ -38,6 +38,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -79,8 +80,8 @@ class RecordingService : Service() {
     /** The shutdown and unlock receivers and the call watch are registered: from [watch] until [finish]. */
     private var watching = false
 
-    /** Stopped recordings still being written out; the service stays until there are none (see [save]). */
-    private var saving = 0
+    /** Stopped recordings still being written out; the service stays until there are none (see [save]). Main only. */
+    private val saves = mutableSetOf<Job>()
 
     /** The newest command; stopping with it lets a command that arrived meanwhile still run. */
     private var lastStartId = 0
@@ -153,13 +154,21 @@ class RecordingService : Service() {
         scope.cancel()
         // Normally already idle; this covers the system tearing the service down.
         finish(Finish.KEEP)
-        releaseCpu()
+        // A take still being written keeps the CPU awake till it is, though the service goes.
+        val left = saves.toList()
+        appScope.launch {
+            left.joinAll()
+            releaseCpu()
+        }
         super.onDestroy()
     }
 
-    /** Starts recording, with [overdub] playing underneath if given, to stop by itself at [limitMs]. */
-    private fun start(overdub: Overdub?, limitMs: Long) {
-        if (state.value is RecState.Active || !goForeground()) return
+    /**
+     * Starts recording, with [overdub] playing underneath if given, to stop by itself at [limitMs]. False when it did
+     * not: already recording, or it could not.
+     */
+    private fun start(overdub: Overdub?, limitMs: Long): Boolean {
+        if (state.value is RecState.Active || !goForeground()) return false
         var created: Uri? = null
         try {
             val music = AudioInput.music(this)
@@ -218,9 +227,10 @@ class RecordingService : Service() {
         } catch (e: Exception) {
             Log.e(TAG, "Could not start recording", e)
             startFailed(created, overdub = overdub != null)
-            return
+            return false
         }
         watch()
+        return true
     }
 
     /** Undoes a [start] that failed, with its file [created] if it got that far, and says so. */
@@ -230,16 +240,17 @@ class RecordingService : Service() {
         created?.let { Takes.discard(this, it) }
         Recorder.notify(this, if (overdub) R.string.error_overdub else R.string.error_start)
         // The take before, still being saved, keeps the notification: said again, as this one does not record.
-        if (saving > 0) showSaving()
+        if (saves.isNotEmpty()) showSaving()
     }
 
     /** [start], timed: its file work is on the main thread on purpose, and a slow one shows in the error log. */
     private fun startTimed(intent: Intent) {
         val began = SystemClock.elapsedRealtime()
-        start(intent.overdub(), intent.limitMs())
+        val started = start(intent.overdub(), intent.limitMs())
         val took = SystemClock.elapsedRealtime() - began
         if (took > SLOW_START_MS) Log.w(TAG, "Record took $took ms")
-        if (intent.getBooleanExtra(Recorder.EXTRA_ON_SOUND, false)) listen()
+        // Never on a take already running: it would be held at Listening, and noted as one to drop.
+        if (started && intent.getBooleanExtra(Recorder.EXTRA_ON_SOUND, false)) listen()
     }
 
     /**
@@ -275,7 +286,7 @@ class RecordingService : Service() {
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             // Microphone access was taken away after the widget was drawn. The widget's
             // next tap opens the app, where it can be asked for again. A take still being saved keeps the foreground.
-            if (saving == 0) settleForeground()
+            if (saves.isEmpty()) settleForeground()
             RecorderWidget.updateAll(this)
             Recorder.notify(this, R.string.error_no_mic)
             return false
@@ -283,13 +294,13 @@ class RecordingService : Service() {
         if (inCall(audio().mode)) {
             // Android gives a take silence for as long as a call lasts: said, rather than recorded. A take still
             // being saved keeps the service in the foreground, and its notification.
-            if (saving == 0) settleForeground()
+            if (saves.isEmpty()) settleForeground()
             Recorder.notify(this, R.string.error_in_call)
             return false
         }
         if (freeBytes() < MIN_FREE_BYTES) {
             // The take would stop at the first storage check ([watchStorage]): said before it begins.
-            if (saving == 0) settleForeground()
+            if (saves.isEmpty()) settleForeground()
             Recorder.notify(this, R.string.error_no_room)
             return false
         }
@@ -301,7 +312,7 @@ class RecordingService : Service() {
             )
         } catch (e: RuntimeException) {
             Log.e(TAG, "Not allowed to start the microphone service", e)
-            if (saving == 0) settleForeground()
+            if (saves.isEmpty()) settleForeground()
             Recorder.notify(this, R.string.error_start)
             return false
         }
@@ -621,7 +632,6 @@ class RecordingService : Service() {
         val lasted = active.elapsedMs() >= HARDLY_BEGUN_MS
         val tell = how == Finish.UNEXPECTED
         val head = active.headMs
-        saving++
         holdCpu()
         val done = Takes.finishRecording(this, active.uri, active.elapsedMs(), end, written) { saved, file ->
             when (saved) {
@@ -632,11 +642,12 @@ class RecordingService : Service() {
             // Saved whole first; only then is the wait before its sound cut, as any trim is, before its card lands.
             if (saved == Saved.YES && head > 0) Trims.trimInBackground(app, file, head, Trims.TO_END_MS).await()
         }
+        saves += done
         scope.launch {
             showSaving()
             // The cut too, in the foreground: left in the background, the app could be stopped halfway through it.
             done.join()
-            saving--
+            saves -= done
             letGo()
         }
     }
@@ -650,7 +661,7 @@ class RecordingService : Service() {
 
     /** Lets the service go, once nothing is being recorded and nothing saved. */
     private fun letGo() {
-        if (state.value is RecState.Active || saving > 0) return
+        if (state.value is RecState.Active || saves.isNotEmpty()) return
         releaseCpu()
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf(lastStartId)

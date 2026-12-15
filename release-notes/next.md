@@ -1,0 +1,6 @@
+- A trim that broke off halfway and could not be finished no longer blocks every later trim: trying one asks again.
+- A take still being saved when Android closes the recorder keeps the phone awake until it is written.
+- Start on sound: asked for the microphone first, it now starts on sound once allowed, not straight away.
+- Overdub: a song silent where the voice is measured can no longer leave the voice silent in the mix.
+- Bookmarking a card still being saved waits, with the same "still saving" word as the other actions.
+- Smaller: a start-on-sound command can never take over a running take; a stuck save lets go of its file; tags read once.

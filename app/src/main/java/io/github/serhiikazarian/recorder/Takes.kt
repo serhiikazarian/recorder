@@ -117,7 +117,11 @@ object Takes {
         if (step == Step.PUBLISH && !journal.set(uri.toString(), step)) Log.w(TAG, "Could not note $uri as stopped")
         return appScope.launch {
             val closed = written == null || withTimeoutOrNull(WRITE_WAIT_MS) { written.join() } != null
-            if (!closed) Log.w(TAG, "The writer of $uri is stuck: left to the next start")
+            if (!closed) {
+                Log.w(TAG, "The writer of $uri is stuck: left to the next start")
+                // Nothing here writes it now: its file is let go, and nothing more written ahead into it.
+                SaveAhead.drop(uri)
+            }
             val file = fileOps(app, uri, end)
             Recordings.listAsSaving(app, uri, lengthMs)
             var settled = closed && settle(step, file)

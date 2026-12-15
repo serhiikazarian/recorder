@@ -44,7 +44,8 @@ object SoundTags {
     /** Each heard recording's tag, by [waveformKey]. */
     val heard: StateFlow<Map<String, SoundTag>> = tags
 
-    /** Reads the kept tags, once a run. Blocking. */
+    /** Reads the kept tags, once a run: the first of the screen and [listen] to ask. Blocking. */
+    @Synchronized
     fun load(context: Context) {
         if (kept.value != null) return
         val lines = try {

@@ -119,4 +119,13 @@ class BleedTest {
         val voice = FloatArray(frames) { random.nextFloat() - 0.5f }
         assertNull(echoLag(listOf(Stretch(voice, FloatArray(frames + 2 * BLEED_MARGIN)))))
     }
+
+    @Test
+    fun aSilentSongTakesNothingFromTheVoice() {
+        val random = Random(7)
+        val reference = FloatArray(frames + 2 * BLEED_MARGIN)
+        val voice = FloatArray(frames) { random.nextFloat() - 0.5f }
+        val bleed = fitBleed(listOf(Stretch(voice, reference)), lag = 0)
+        assertTrue(voice.indices.all { bleed.at(reference, it, -BLEED_MARGIN) == 0f })
+    }
 }

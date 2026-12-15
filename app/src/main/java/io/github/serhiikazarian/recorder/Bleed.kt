@@ -91,7 +91,9 @@ internal fun fitBleed(stretches: List<Stretch>, lag: Int): Bleed {
             }
         }
     }
-    return Bleed(start, solve(BLEED_TAPS, ridged(auto), cross))
+    // Backing silent all through these stretches: no copy to work out, and dividing by its nothing would wipe the voice.
+    val taps = if (auto[0] == 0.0) FloatArray(BLEED_TAPS) else solve(BLEED_TAPS, ridged(auto), cross)
+    return Bleed(start, taps)
 }
 
 /** Least squares' equations from a sound's likeness to itself at each lag [auto], kept steady ([RIDGE]). */
@@ -141,8 +143,9 @@ private fun likest(voices: List<FloatArray>, references: List<FloatArray>, from:
         }
     }
     val best = likeness.indices.maxBy { abs(likeness[it]) }
-    // Not a number over a song silent all through: nothing to flatten, no copy.
-    if (!(abs(likeness[best]) >= MIN_LIKENESS * sqrt(voicePower * backingPower)) || voicePower == 0.0) return null
+    // Not a number over a song silent all through: nothing to flatten, no copy; nor under the voice alone.
+    val silent = voicePower == 0.0 || backingPower == 0.0
+    if (!(abs(likeness[best]) >= MIN_LIKENESS * sqrt(voicePower * backingPower)) || silent) return null
     return best + from
 }
 
