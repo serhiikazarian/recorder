@@ -26,6 +26,9 @@ val EaseSlide = CubicBezierEasing(0.3f, 0f, 0.3f, 1f)
 /** A gentle in-and-out for looping, breathing motion. */
 val EaseInOutSoft = CubicBezierEasing(0.45f, 0f, 0.55f, 1f)
 
+/** Gentler still, a sine's rise and fall: slow, faint fades that must not seem to lurch through their middle. */
+val EaseBreath = CubicBezierEasing(0.37f, 0f, 0.63f, 1f)
+
 /** An even pace, for motion that keeps time with something steady, like new levels arriving. */
 val EaseSteady: Easing = LinearEasing
 

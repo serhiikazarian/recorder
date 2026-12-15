@@ -22,6 +22,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameMillis
+import androidx.compose.ui.FrameRateCategory
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.CornerRadius
@@ -40,6 +41,7 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.preferredFrameRate
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
@@ -169,6 +171,9 @@ internal fun TrimBar(
             .fillMaxWidth()
             .height(104.dp + FlagSpace)
             .clipToBounds()
+            // Full frame rate: left to itself, the phone may lower it for slow, faint motion like the red ends' fades,
+            // which then stutter (Serj: "make this flashing smoother").
+            .preferredFrameRate(FrameRateCategory.High)
             .pointerInput(duration, block = touch),
     ) {
         val bar = barLayout(duration, zoom.view)
@@ -402,19 +407,19 @@ private fun DrawScope.drawWaveform(
 }
 
 /**
- * The dim red over each empty end, dithered ([ditheredAlphas]) so its fades have no steps. A tile is made only when an
- * end's alpha moves on a step, and kept for the end until it does again.
+ * The dim red over each empty end, dithered ([ditheredAlphas]) so its fades have no steps. Each step's tile is made
+ * once and shared by both ends, until Trim closes.
  */
 private class EdgeRed {
-    private val made = HashMap<Grip, Pair<Int, Brush>>()
+    private val made = HashMap<Int, Brush>()
 
-    fun at(grip: Grip, alpha: Float): Brush {
-        val step = ditherStep(alpha)
-        made[grip]?.let { (was, brush) -> if (was == step) return brush }
+    fun at(alpha: Float): Brush = ditherStep(alpha).let { step -> made.getOrPut(step) { tile(step) } }
+
+    private fun tile(step: Int): Brush {
         val red = RecordRed.toArgb() and 0xFFFFFF
         val pixels = ditheredAlphas(step).map { it shl 24 or red }.toIntArray()
         val tile = Bitmap.createBitmap(pixels, DITHER_SIDE, DITHER_SIDE, Bitmap.Config.ARGB_8888).asImageBitmap()
-        return ShaderBrush(ImageShader(tile, TileMode.Repeated, TileMode.Repeated)).also { made[grip] = step to it }
+        return ShaderBrush(ImageShader(tile, TileMode.Repeated, TileMode.Repeated))
     }
 }
 
@@ -427,7 +432,7 @@ private fun DrawScope.drawEdges(edges: EmptyEdges, bar: BarLayout, flash: EdgeFl
         val alpha = flash.at(grip) * EDGE_ALPHA
         if (alpha <= 0f) return
         val area = Size(bar.x(to) - bar.x(from), height)
-        drawRoundRect(red.at(grip, alpha), Offset(bar.x(from), top), area, CornerRadius(EdgeCorner.toPx()))
+        drawRoundRect(red.at(alpha), Offset(bar.x(from), top), area, CornerRadius(EdgeCorner.toPx()))
     }
 
     edges.edgeOf(Grip.Start, bar.duration)?.let { end(Grip.Start, 0f, it) }

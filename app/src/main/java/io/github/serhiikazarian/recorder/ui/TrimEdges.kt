@@ -24,8 +24,11 @@ import kotlinx.coroutines.launch
  */
 private const val FADES = 3
 
-/** Each fade in or out, in ms: slow and gradual (Serj: at 700 they seemed to "jitter or struggle"). */
-private const val FADE_MS = 1_000
+/**
+ * Each fade in or out, in ms: slow and gradual (Serj: at 700 they seemed to "jitter or struggle"; at 1000 "make this
+ * flashing smoother, more gradual and gentle").
+ */
+private const val FADE_MS = 1_400
 
 /** A snapped end's glow: this many times its dim red... */
 private const val GLOW = 1.5f
@@ -136,7 +139,7 @@ internal class EdgeFlash(private val scope: CoroutineScope, private val still: B
     /** [grip]'s handle has just snapped onto its empty end: that end glows once as its red goes. */
     fun land(grip: Grip) {
         val light = light(grip)
-        scope.launch { if (still) light.snapTo(0f) else light.animateTo(0f, tween(FADE_MS, easing = EaseInOutSoft)) }
+        scope.launch { if (still) light.snapTo(0f) else light.animateTo(0f, tween(FADE_MS, easing = EaseBreath)) }
         if (still) return
         glowing = grip
         scope.launch {
@@ -158,7 +161,7 @@ internal fun rememberEdgeFlash(edges: EmptyEdges?, still: Boolean): EdgeFlash {
 /** From clear to dim red [FADES] times, smoothly, back to clear between, resting on dim. */
 private suspend fun Animatable<Float, AnimationVector1D>.fadeIn() {
     repeat(FADES) {
-        if (it > 0) animateTo(0f, tween(FADE_MS, easing = EaseInOutSoft))
-        animateTo(1f, tween(FADE_MS, easing = EaseInOutSoft))
+        if (it > 0) animateTo(0f, tween(FADE_MS, easing = EaseBreath))
+        animateTo(1f, tween(FADE_MS, easing = EaseBreath))
     }
 }
