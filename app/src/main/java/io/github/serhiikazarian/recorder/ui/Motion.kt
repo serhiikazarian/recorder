@@ -23,6 +23,9 @@ val EaseInFall = CubicBezierEasing(0.4f, 0f, 1f, 1f)
  */
 val EaseSlide = CubicBezierEasing(0.3f, 0f, 0.3f, 1f)
 
+/** Lands just past its mark and settles back: a slight bounce, as each countdown number arrives. */
+val EaseLand = CubicBezierEasing(0.34f, 1.56f, 0.64f, 1f)
+
 /** A gentle in-and-out for looping, breathing motion. */
 val EaseInOutSoft = CubicBezierEasing(0.45f, 0f, 0.55f, 1f)
 

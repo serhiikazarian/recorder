@@ -5,7 +5,6 @@ import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.core.EaseOutBack
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
@@ -213,7 +212,7 @@ private fun CountNumber(count: Int) {
             (
                 fadeIn(tween(NUMBER_IN_MS, delayMillis = NUMBER_OUT_MS)) +
                     scaleIn(
-                        tween(NUMBER_LAND_MS, delayMillis = NUMBER_OUT_MS, easing = EaseOutBack),
+                        tween(NUMBER_LAND_MS, delayMillis = NUMBER_OUT_MS, easing = EaseLand),
                         initialScale = NUMBER_IN_SCALE,
                     )
                 )
