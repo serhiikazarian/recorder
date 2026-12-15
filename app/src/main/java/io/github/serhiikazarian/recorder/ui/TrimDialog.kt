@@ -24,9 +24,12 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -44,6 +47,7 @@ import io.github.serhiikazarian.recorder.Waveforms
 import io.github.serhiikazarian.recorder.readPeaks
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -88,7 +92,8 @@ internal fun TrimDialog(recording: Recording, playback: PlaybackUi, actions: Rec
     // Paused somewhere between the handles. Read only while paused, so playing never recomposes the window.
     val pausedInside = opened && !previewing && tagShownAt(playback.positionMs(), startMs, endMs)
     val peaks by rememberPeaks(recording)
-    val finePeaks by rememberFinePeaks(recording, after = peaks != null)
+    var closeUpRead by remember(recording) { mutableStateOf(false) }
+    val finePeaks by rememberFinePeaks(recording, after = peaks != null) { closeUpRead = true }
 
     // The player itself pauses at the end handle, or loops back to the start one; it lets go when this closes.
     LaunchedEffect(opened, startMs, endMs) { if (opened) actions.stopAt(startMs..endMs) }
@@ -125,7 +130,7 @@ internal fun TrimDialog(recording: Recording, playback: PlaybackUi, actions: Rec
                     showTime = pausedInside,
                     onSeek = actions.seek,
                     onHold = actions.hold,
-                    edges = rememberEdges(recording).value,
+                    edges = rememberEdges(recording) { closeUpRead }.value,
                 )
             }
         },
@@ -168,25 +173,30 @@ private fun rememberPeaks(recording: Recording): State<FloatArray?> {
 
 /**
  * The waveform of [recording] [MAX_ZOOM] times finer, for a close look when zoomed in; read only [after] the usual
- * one is there, so the window opens as quickly as ever, and kept only while it is open.
+ * one is there, so the window opens as quickly as ever, and kept only while it is open. [onRead] once read or given up.
  */
 @Composable
-private fun rememberFinePeaks(recording: Recording, after: Boolean): State<FloatArray?> {
+private fun rememberFinePeaks(recording: Recording, after: Boolean, onRead: () -> Unit): State<FloatArray?> {
     val context = LocalContext.current
     return produceState<FloatArray?>(null, recording, after) {
-        if (after) value = readOrNull { readPeaks(context, recording.uri, Waveforms.SLICES * MAX_ZOOM) }
+        if (!after) return@produceState
+        value = readOrNull { readPeaks(context, recording.uri, Waveforms.SLICES * MAX_ZOOM) }
+        onRead()
     }
 }
 
 /**
  * The empty ends of [recording] ([EmptyEdges]), looked for off the main thread as the window opens, and given up on
  * if it closes first. Null until found, and when there are none or they cannot be read: Trim then works as ever.
+ * Given once the window has done its reading too ([read], or [PEAKS_TIMEOUT_MS] at most), so their slow red fades
+ * run on a phone free of it (Serj: they seemed to "jitter or struggle").
  */
 @Composable
-private fun rememberEdges(recording: Recording): State<EmptyEdges?> {
+private fun rememberEdges(recording: Recording, read: () -> Boolean): State<EmptyEdges?> {
     val context = LocalContext.current
+    val currentRead by rememberUpdatedState(read)
     return produceState<EmptyEdges?>(null, recording) {
-        value = withContext(Dispatchers.IO) {
+        val found = withContext(Dispatchers.IO) {
             try {
                 EmptyEdges.find(context, recording.uri, recording.durationMs)
             } catch (e: CancellationException) {
@@ -195,6 +205,8 @@ private fun rememberEdges(recording: Recording): State<EmptyEdges?> {
                 null
             }
         }
+        if (found != null) withTimeoutOrNull(PEAKS_TIMEOUT_MS) { snapshotFlow { currentRead() }.first { it } }
+        value = found
     }
 }
 

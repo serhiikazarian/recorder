@@ -24,8 +24,8 @@ import kotlinx.coroutines.launch
  */
 private const val FADES = 3
 
-/** Each fade in or out, in ms: slow. */
-private const val FADE_MS = 700
+/** Each fade in or out, in ms: slow and gradual (Serj: at 700 they seemed to "jitter or struggle"). */
+private const val FADE_MS = 1_000
 
 /** A snapped end's glow: this many times its dim red... */
 private const val GLOW = 1.5f
