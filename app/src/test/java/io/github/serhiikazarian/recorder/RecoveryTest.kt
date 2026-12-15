@@ -76,6 +76,55 @@ class RecoveryTest {
         assertEquals(2_812L, TakeEnd.GAVE_UP.kept(2_812, 48_000.0 / 1_024))
     }
 
+    /** 5.25 and before rebuilt a take the recorder gave up on as stopped: its last 200 ms were left out. */
+    @Test
+    fun aLaterStartKeepsHowATakeEnded() {
+        assertEquals(TakeEnd.STOPPED, TakeEnd.at(Step.PUBLISH, gaveUp = false))
+        assertEquals(TakeEnd.GAVE_UP, TakeEnd.at(Step.PUBLISH, gaveUp = true))
+        assertEquals(TakeEnd.CUT_OFF, TakeEnd.at(Step.RECORDING, gaveUp = false))
+        assertEquals(TakeEnd.CUT_OFF, TakeEnd.at(Step.RECORDING, gaveUp = true))
+    }
+
+    @Test
+    fun aSavedRecordingIsNeverWrittenOver() {
+        var asked = 0
+        val exists = {
+            asked++
+            true
+        }
+        assertEquals(BuildInto.KEEP, buildInto(pending = false, plainWav = false, exists = exists))
+        assertEquals(BuildInto.KEEP, buildInto(pending = false, plainWav = true, exists = exists))
+        assertEquals("MediaStore is asked again only when it could not tell", 0, asked)
+    }
+
+    @Test
+    fun aNewFileIsMadeOnlyWhenTheOldOneIsConfirmedGoneOrThePlainWayNeedsIt() {
+        assertEquals(BuildInto.OWN_FILE, buildInto(pending = true, plainWav = false) { null })
+        assertEquals(BuildInto.NEW_FILE, buildInto(pending = true, plainWav = true) { null })
+        assertEquals(BuildInto.NEW_FILE, buildInto(pending = null, plainWav = false) { false })
+        // Cannot tell, or still listed though it could not say whether pending: left for later, whatever the way.
+        for (plainWav in listOf(false, true)) {
+            assertEquals(BuildInto.WAIT, buildInto(pending = null, plainWav = plainWav) { null })
+            assertEquals(BuildInto.WAIT, buildInto(pending = null, plainWav = plainWav) { true })
+        }
+    }
+
+    @Test
+    fun aTakeIsWrittenThePlainWayFirstThenFromItsMix() {
+        assertEquals(WriteFrom.PLAIN_WAV, writeFrom(plain = true, mix = true, wav = true))
+        assertEquals(WriteFrom.PLAIN_RAW, writeFrom(plain = true, mix = false, wav = false))
+        assertEquals(WriteFrom.MIX, writeFrom(plain = false, mix = true, wav = true))
+        assertEquals(WriteFrom.WAV, writeFrom(plain = false, mix = false, wav = true))
+        assertEquals(WriteFrom.RAW, writeFrom(plain = false, mix = false, wav = false))
+    }
+
+    @Test
+    fun whatWasWrittenAheadFinishesOnlyItsOwnFileAndNeverThePlainWay() {
+        assertTrue(mayFinishAhead(plain = false, ownFile = true))
+        assertFalse(mayFinishAhead(plain = false, ownFile = false))
+        assertFalse(mayFinishAhead(plain = true, ownFile = true))
+    }
+
     @Test
     fun writingAheadNeverWritesWhatStopLeavesOut() {
         // AAC frames and WAV frames: whenever Stop comes later, it keeps at least what was written ahead.

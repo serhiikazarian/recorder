@@ -7,6 +7,7 @@ import java.io.File
 import java.io.FileDescriptor
 import java.io.FileInputStream
 import java.io.IOException
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -60,6 +61,12 @@ object Takes {
     /** The new file a take's sound went into instead of its own ([newFile]): this, then its uri. */
     private const val KEY_MOVED = "moved "
 
+    /** The wait before a start-on-sound take's sound, cut once it is saved ([noteHead]): this, then its uri. */
+    private const val KEY_HEAD = "head "
+
+    /** A take the recorder ended on its own ([TakeEnd.GAVE_UP]), so a later start keeps its end: this, then its uri. */
+    private const val KEY_GAVE_UP = "gave up "
+
     /**
      * What is owed to each recording file should the process die (see [Step]): one entry per file, so
      * a new recording never pushes out an older one still unfinished. Saved with commit(), whose
@@ -95,12 +102,12 @@ object Takes {
 
     /**
      * A recording that has stopped: its file is written out from its raw take and marked finished, so it shows
-     * up everywhere. In the background, as a long take needs a while; [onDone] hears how it ended and in which file,
-     * and what it does is done before the take's card lands, so nothing can open it meanwhile. Should it not
-     * work out, it is tried again a few times, and failing that on the next start: the sound stays in the raw
-     * take until its file is published. How the take [end]ed says how much of it is kept ([TakeEnd.kept]), and
-     * whether one without a raw take is kept whatever it looks like ([settle]). Nothing is read before [written]: the
-     * WAV take's writer has closed its raw take; one stuck for good leaves the take, noted, to the next start.
+     * up everywhere. In the background, as a long take needs a while; [onDone] hears how it ended. That, and the cut
+     * of the wait [headMs] before its sound, are done before the take's card lands, so nothing can open it meanwhile.
+     * Should it not work out, it is tried again a few times, and failing that on the next start: the sound stays in
+     * the raw take until its file is published. How the take [end]ed says how much of it is kept ([TakeEnd.kept]),
+     * and whether one without a raw take is kept whatever it looks like ([settle]). Nothing is read before [written]:
+     * the WAV take's writer has closed its raw take; one stuck for good leaves the take, noted, to the next start.
      */
     internal fun finishRecording(
         context: Context,
@@ -108,20 +115,18 @@ object Takes {
         headMs: Long,
         end: TakeEnd,
         written: Job?,
-        onDone: suspend (Saved, Uri) -> Unit,
+        onDone: (Saved) -> Unit,
     ): Job {
         val app = context.applicationContext
         val journal = journal(app)
         val step = if (end == TakeEnd.CUT_OFF) Step.RECORDING else Step.PUBLISH
+        // Should this not stick, a later start takes it for stopped, its last moment left out.
+        if (end == TakeEnd.GAVE_UP) Recordings.prefs(app).edit().putBoolean(KEY_GAVE_UP + uri, true).commit()
         // Should this not stick, the RECORDING entry still gets the file finished on the next start.
         if (step == Step.PUBLISH && !journal.set(uri.toString(), step)) Log.w(TAG, "Could not note $uri as stopped")
         return appScope.launch {
             val closed = written == null || withTimeoutOrNull(WRITE_WAIT_MS) { written.join() } != null
-            if (!closed) {
-                Log.w(TAG, "The writer of $uri is stuck: left to the next start")
-                // Nothing here writes it now: its file is let go, and nothing more written ahead into it.
-                SaveAhead.drop(uri)
-            }
+            if (!closed) Log.w(TAG, "The writer of $uri is stuck: left to the next start")
             val file = fileOps(app, uri, end)
             // The length its file will have: the raw take as [end] keeps it, less the [headMs] cut once saved.
             Recordings.listAsSaving(app, uri, (rawLengthMs(app, uri, end) - headMs).coerceAtLeast(0))
@@ -132,15 +137,19 @@ object Takes {
                     settled = settle(step, file)
                 }
             }
-            if (settled) journal.clear(uri.toString())
+            // Finished through it or not (nothing kept, left for later, moved), nothing more is written ahead.
+            SaveAhead.drop(uri)
             try {
+                if (settled) journal.clear(uri.toString())
+                // Saved whole first; only then is the wait before its sound cut, as any trim is, before its card lands.
+                if (file.published) cutHead(app, uri, file.target, headMs)?.await()
+                if (settled) forgetTake(app, uri)
                 onDone(
                     when {
                         !settled -> Saved.LATER
                         file.published -> Saved.YES
                         else -> Saved.NOTHING
                     },
-                    file.target,
                 )
             } finally {
                 // Published by now, if it could be: whoever shows its card reads the list again and finds it there.
@@ -160,7 +169,10 @@ object Takes {
         val app = context.applicationContext
         appScope.launch {
             SaveAhead.drop(uri)
-            if (settle(Step.DELETE, fileOps(app, uri, TakeEnd.CUT_OFF))) journal.clear(uri.toString())
+            if (settle(Step.DELETE, fileOps(app, uri, TakeEnd.CUT_OFF))) {
+                forgetTake(app, uri)
+                journal.clear(uri.toString())
+            }
         }
     }
 
@@ -207,17 +219,21 @@ object Takes {
     internal fun settleUnfinished(context: Context, uri: Uri, step: Step) {
         val prefs = Recordings.prefs(context)
         val tries = prefs.getInt(KEY_TRIES + uri, 0)
-        val file = fileOps(context, uri, TakeEnd.at(step), plain = tries >= PLAIN_AFTER_STARTS)
+        val head = prefs.getLong(KEY_HEAD + uri, 0)
+        val end = TakeEnd.at(step, gaveUp = prefs.getBoolean(KEY_GAVE_UP + uri, false))
+        val file = fileOps(context, uri, end, plain = tries >= PLAIN_AFTER_STARTS)
         val cutOff = step == Step.RECORDING
-        if (cutOff) Recordings.listAsSaving(context, uri, rawLengthMs(context, uri, TakeEnd.CUT_OFF))
+        if (cutOff) Recordings.listAsSaving(context, uri, (rawLengthMs(context, uri, end) - head).coerceAtLeast(0))
         val settled = try {
-            settle(step, file)
+            settle(step, file).also { ok ->
+                if (ok) journal(context).clear(uri.toString())
+                if (file.published) cutHead(context, uri, file.target, head)
+            }
         } finally {
             if (cutOff) Recordings.doneSaving(uri)
         }
         if (settled) {
-            journal(context).clear(uri.toString())
-            prefs.edit().remove(KEY_TRIES + uri).apply()
+            forgetTake(context, uri)
             val kept = cutOff && file.published
             if (file.plainly) {
                 Recorder.warn(context, R.string.saved_plain)
@@ -229,6 +245,29 @@ object Takes {
             Log.w(TAG, "Left $uri (${step.name}) for the next start, after ${tries + 1}")
         }
     }
+
+    /**
+     * Notes the wait before the sound of the take [uri], [headMs], so a later start still cuts it should this process
+     * die before [finishRecording] does.
+     */
+    fun noteHead(context: Context, uri: Uri, headMs: Long) {
+        if (!Recordings.prefs(context).edit().putLong(KEY_HEAD + uri, headMs).commit()) Log.w(TAG, "Head of $uri lost")
+    }
+
+    /**
+     * Cuts the wait [headMs] before the sound of the take [uri], published in [target]; null when there is none. Once
+     * published, never later: the user may have trimmed it since. Its note goes first, and the take's journal entry
+     * before it is called, so a kill meanwhile never has the next start cut it twice, nor take a file half copied
+     * back for broken: one the trim began, its own note finishes. Should that not stick, the wait stays.
+     */
+    private fun cutHead(context: Context, uri: Uri, target: Uri, headMs: Long): Deferred<Boolean>? {
+        if (headMs <= 0 || !Recordings.prefs(context).edit().remove(KEY_HEAD + uri).commit()) return null
+        return Trims.trimInBackground(context, target, headMs, Trims.TO_END_MS)
+    }
+
+    /** What was noted of the take [uri] for a later start, no longer needed once it is settled. */
+    private fun forgetTake(context: Context, uri: Uri) = Recordings.prefs(context).edit()
+        .remove(KEY_HEAD + uri).remove(KEY_GAVE_UP + uri).remove(KEY_TRIES + uri).apply()
 
     /** What a take cut off says: with the setup not done, that it is the likely cause. */
     private fun cutOffWords(context: Context) =
@@ -271,30 +310,25 @@ object Takes {
 
         override fun build(): Boolean {
             val before = target
-            val pending = Recordings.isPending(context, target)
-            // Already a saved recording, perhaps trimmed since: never written over.
-            if (pending == false) return true
+            val into = buildInto(Recordings.isPending(context, target), plainWav = plain && wav.exists()) {
+                Recordings.exists(context, target)
+            }
+            if (into == BuildInto.KEEP) return true
+            if (into == BuildInto.WAIT) return false
             val mix = try {
                 if (plain) null else Mixdown.read(context, uri)
             } catch (e: IOException) {
                 return false
             }
-            // The plain way's WAV may not be what the take's own file was named for: it gets one of its own.
-            if (pending == null || (plain && wav.exists())) {
-                if (pending == null && Recordings.exists(context, target) != false) return false
+            if (into == BuildInto.NEW_FILE) {
                 val from = if (wav.exists()) wav else raw
                 target = newFile(context, uri, from, wav = mix?.wav ?: wav.exists()) ?: return false
             }
             return try {
-                when {
-                    plain && wav.exists() -> writeFromWav(context, wav, target, end, verify = false)
-                    plain -> writeFromRaw(context, raw, target, end, verify = false)
-                    // Most of it was written while it recorded; should that not work out, it is written whole.
-                    target == uri && SaveAhead.finish(uri, end, ::checkLength) -> Unit
-                    mix != null -> writeFromMix(context, uri, wav, mix, target, end)
-                    wav.exists() -> writeFromWav(context, wav, target, end)
-                    else -> writeFromRaw(context, raw, target, end)
-                }
+                // Most of it was written while it recorded; should that not work out, it is written whole.
+                val ahead = mayFinishAhead(plain = plain, ownFile = target == uri) &&
+                    SaveAhead.finish(uri, end, ::checkLength)
+                if (!ahead) writeWhole(context, uri, target, mix, end, plain = plain)
                 plainly = plain
                 // The files it was meant for before, if still there, are no longer needed.
                 (setOf(uri, before) - target).forEach { Recordings.delete(context, it) }
@@ -318,6 +352,22 @@ object Takes {
         override fun publish() = Recordings.publish(context, target).also { if (it) published = true }
 
         override fun delete() = Recordings.delete(context, uri)
+    }
+
+    /**
+     * Writes [target] whole from the raw take of [uri], as it [end]ed: the [plain] way, or from its [mix], its WAV take
+     * or its AAC take ([writeFrom]). Throws when it could not; the raw take is untouched either way. Blocking.
+     */
+    private fun writeWhole(context: Context, uri: Uri, target: Uri, mix: MixNote?, end: TakeEnd, plain: Boolean) {
+        val raw = rawFile(context, uri)
+        val wav = wavFile(context, uri)
+        when (writeFrom(plain = plain, mix = mix != null, wav = wav.exists())) {
+            WriteFrom.PLAIN_WAV -> writeFromWav(context, wav, target, end, verify = false)
+            WriteFrom.PLAIN_RAW -> writeFromRaw(context, raw, target, end, verify = false)
+            WriteFrom.MIX -> writeFromMix(context, uri, wav, checkNotNull(mix), target, end)
+            WriteFrom.WAV -> writeFromWav(context, wav, target, end)
+            WriteFrom.RAW -> writeFromRaw(context, raw, target, end)
+        }
     }
 
     /**

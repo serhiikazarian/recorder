@@ -261,6 +261,8 @@ class RecordingService : Service() {
                 return@launch finish(Finish.DISCARD)
             }
             val head = now.elapsedMs(at)
+            // Before it is noted as kept: one the phone kills from here on still has its wait cut.
+            Takes.noteHead(this@RecordingService, now.uri, head)
             keepIfKilled(now.uri)
             mutableState.value = now.copy(accumulatedMs = now.accumulatedMs - head, headMs = head, listening = false)
             publish()
@@ -599,16 +601,13 @@ class RecordingService : Service() {
         val app = applicationContext
         val lasted = active.elapsedMs() >= HARDLY_BEGUN_MS
         val tell = how == Finish.UNEXPECTED
-        val head = active.headMs
         holdCpu()
-        val done = Takes.finishRecording(this, active.uri, head, end, written) { saved, file ->
+        val done = Takes.finishRecording(this, active.uri, active.headMs, end, written) { saved ->
             when (saved) {
                 Saved.LATER -> Recorder.warn(app, R.string.error_saving)
                 Saved.YES -> if (tell) Recorder.warn(app, R.string.error_interrupted)
                 Saved.NOTHING -> if (tell || lasted) Recorder.warn(app, R.string.error_lost)
             }
-            // Saved whole first; only then is the wait before its sound cut, as any trim is, before its card lands.
-            if (saved == Saved.YES && head > 0) Trims.trimInBackground(app, file, head, Trims.TO_END_MS).await()
         }
         saves += done
         scope.launch {

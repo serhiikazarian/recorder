@@ -35,7 +35,7 @@ internal object SaveAhead {
             val raw = Takes.rawFile(context, uri)
             val mix = Mixdown.read(context, uri)
             if ((!wav.exists() && !raw.exists()) || mix?.alone == false) return
-            val fd = context.contentResolver.openFileDescriptor(uri, "rwt") ?: return
+            val fd = Recordings.openForWriting(context, uri)
             val writer = when {
                 mix != null -> MusicWriter(wav, fd.fileDescriptor, mix.wav)
                 wav.exists() -> WavWriter(wav, fd.fileDescriptor)

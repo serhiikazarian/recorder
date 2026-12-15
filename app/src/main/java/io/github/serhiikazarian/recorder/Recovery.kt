@@ -56,8 +56,12 @@ internal enum class TakeEnd {
     fun kept(frames: Long, perSecond: Double): Long = if (this == STOPPED) keptOnStop(frames, perSecond) else frames
 
     companion object {
-        /** How a take left owed at [step] ended, as far as a later start can tell. */
-        fun at(step: Step) = if (step == Step.PUBLISH) STOPPED else CUT_OFF
+        /** How a take left owed at [step] ended, as far as a later start can tell: noted if the recorder [gaveUp]. */
+        fun at(step: Step, gaveUp: Boolean) = when {
+            step != Step.PUBLISH -> CUT_OFF
+            gaveUp -> GAVE_UP
+            else -> STOPPED
+        }
     }
 }
 
@@ -154,6 +158,59 @@ internal interface FileOps {
 
     fun delete(): Boolean
 }
+
+/** What [FileOps.build] does with a take's file ([buildInto]). */
+internal enum class BuildInto {
+    /** Already a saved recording, perhaps trimmed since: never written over. */
+    KEEP,
+
+    /** MediaStore cannot tell right now: tried again later. */
+    WAIT,
+
+    /** Confirmed gone (Android removes an unfinished file after a week), or the plain way's WAV: a new file. */
+    NEW_FILE,
+
+    /** Written into the file it was recorded for. */
+    OWN_FILE,
+}
+
+/**
+ * Where a take's sound is written, by whether its file is still [pending] (null: MediaStore cannot tell) and, asked
+ * only then, whether MediaStore still lists it ([exists]). The plain way's WAV ([plainWav]) may not be what the file
+ * was named for, so it gets one of its own.
+ */
+internal fun buildInto(pending: Boolean?, plainWav: Boolean, exists: () -> Boolean?): BuildInto = when (pending) {
+    false -> BuildInto.KEEP
+    null -> if (exists() == false) BuildInto.NEW_FILE else BuildInto.WAIT
+    true -> if (plainWav) BuildInto.NEW_FILE else BuildInto.OWN_FILE
+}
+
+/** What [FileOps.build] writes a take's file from, once what was written ahead did not finish it ([mayFinishAhead]). */
+internal enum class WriteFrom {
+    /** The plain way: the WAV take as it is, unchecked, unmixed and unraised. */
+    PLAIN_WAV,
+
+    /** The plain way: the AAC take's frames, unchecked. */
+    PLAIN_RAW,
+
+    /** An overdub's or a Music mode take's mix ([Mixdown]). */
+    MIX,
+
+    WAV,
+    RAW,
+}
+
+/** The plain way first, then a [mix] over the [wav] take it is made from, then the WAV take, then the AAC take. */
+internal fun writeFrom(plain: Boolean, mix: Boolean, wav: Boolean): WriteFrom = when {
+    plain && wav -> WriteFrom.PLAIN_WAV
+    plain -> WriteFrom.PLAIN_RAW
+    mix -> WriteFrom.MIX
+    wav -> WriteFrom.WAV
+    else -> WriteFrom.RAW
+}
+
+/** Whether what was written while recording ([SaveAhead]) may finish the file: never the plain way, nor a new file. */
+internal fun mayFinishAhead(plain: Boolean, ownFile: Boolean): Boolean = !plain && ownFile
 
 /**
  * Finishes what [step] says is owed to a file. True when nothing is owed any more and its journal

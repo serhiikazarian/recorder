@@ -95,9 +95,40 @@ class LessonsTest {
     fun aTakeLandsOnlyOnceAllIsDone() {
         val finishing = body(source("Takes.kt"), "finishRecording")
         val owed = finishing.indexOf("onDone(")
+        val cut = finishing.indexOf("cutHead(")
         val lands = finishing.indexOf("doneSaving(")
-        assertTrue("finishRecording hands over and lands the take", owed >= 0 && lands >= 0)
-        assertTrue("handed over first", owed < lands)
+        assertTrue("finishRecording hands over, cuts the wait and lands the take", owed >= 0 && cut >= 0 && lands >= 0)
+        assertTrue("handed over and cut first", owed < lands && cut < lands)
+    }
+
+    /** 5.25 and before stopped writing ahead only once it finished the file: a quick Record and Stop left it on. */
+    @Test
+    fun everySaveStopsWritingAhead() {
+        val finishing = body(source("Takes.kt"), "finishRecording")
+        val stopped = finishing.indexOf("SaveAhead.drop(uri)")
+        val settled = finishing.lastIndexOf("settle(")
+        assertTrue("finishRecording stops writing ahead after its last try", stopped > settled && settled >= 0)
+    }
+
+    /**
+     * A start-on-sound take's wait is cut once: its note goes before the cut, so a later start never cuts it again;
+     * and its journal entry too, so a later start never takes the file the cut half copied back for a broken one.
+     */
+    @Test
+    fun aWaitIsForgottenBeforeItIsCut() {
+        val cut = body(source("Takes.kt"), "cutHead")
+        val forgotten = cut.indexOf("remove(KEY_HEAD")
+        val trimmed = cut.indexOf("trimInBackground(")
+        assertTrue("cutHead forgets the wait and cuts it", forgotten >= 0 && trimmed >= 0)
+        assertTrue("forgotten first", forgotten < trimmed)
+        for (name in listOf("finishRecording", "settleUnfinished")) {
+            val owner = body(source("Takes.kt"), name)
+            val cleared = owner.indexOf("clear(uri.toString())")
+            assertTrue(
+                "$name crosses the take out before its wait is cut",
+                cleared in 0 until owner.indexOf("cutHead("),
+            )
+        }
     }
 
     /** 5.03 and before let an .m4a cut that stopped reading early take the recording's place: its end was gone. */
