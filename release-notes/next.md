@@ -1,0 +1,1 @@
+- Trim: recordings made with Start on sound get their red quiet-end marks again (since 5.27 the automatic cut of the wait counted as if you had trimmed them).

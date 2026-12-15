@@ -262,7 +262,7 @@ object Takes {
      */
     private fun cutHead(context: Context, uri: Uri, target: Uri, headMs: Long): Deferred<Boolean>? {
         if (headMs <= 0 || !Recordings.prefs(context).edit().remove(KEY_HEAD + uri).commit()) return null
-        return Trims.trimInBackground(context, target, headMs, Trims.TO_END_MS)
+        return Trims.trimInBackground(context, target, headMs, Trims.TO_END_MS, byUser = false)
     }
 
     /** What was noted of the take [uri] for a later start, no longer needed once it is settled. */
