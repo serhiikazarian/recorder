@@ -378,20 +378,9 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    /**
-     * Carries out [change] on [recordings], once Android's prompt has allowed it for any an earlier install made: to
-     * change them, or to delete them itself, since the app's own delete can leave their files. With Media management
-     * allowed in the setup, Android says yes itself, without showing the prompt.
-     */
+    /** Carries out [change] on [chosen], after Android's prompt where one is needed ([MainViewModel.change]). */
     private fun changing(chosen: List<Recording>, change: Change) {
-        val delete = change.what == Change.What.DELETE
-        // Before Android's prompt, which deletes them itself: one being trimmed or saved stays.
-        val recordings = if (delete) viewModel.notBusy(chosen) else chosen
-        if (recordings.isEmpty()) return
-        val locked = if (delete) recordings.filterNot { it.owned } else Recordings.locked(recordings)
-        if (locked.isEmpty()) return viewModel.carryOut(change, recordings)
-        viewModel.await(change)
-        val prompt = if (delete) Recordings.deleteRequest(this, locked) else Recordings.writeRequest(this, locked)
+        val prompt = viewModel.change(change, chosen) ?: return
         promptLauncher.launch(IntentSenderRequest.Builder(prompt).build())
     }
 

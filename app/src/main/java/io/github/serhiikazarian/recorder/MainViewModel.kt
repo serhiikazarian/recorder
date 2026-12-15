@@ -1,6 +1,7 @@
 package io.github.serhiikazarian.recorder
 
 import android.app.Application
+import android.content.IntentSender
 import android.database.ContentObserver
 import android.os.Bundle
 import android.os.Handler
@@ -288,8 +289,29 @@ class MainViewModel(private val app: Application, private val kept: SavedStateHa
         sounds.scrub(fraction, loudness ?: 1f)
     }
 
+    /**
+     * Carries out [change] on [chosen]; or, for those an earlier install made, keeps it and gives Android's prompt
+     * for the screen to show ([answered] carries it out): to change them, or to delete them itself, since the app's
+     * own delete can leave their files. With Media management allowed in the setup, Android says yes itself.
+     */
+    fun change(change: Change, chosen: List<Recording>): IntentSender? {
+        val delete = change.what == Change.What.DELETE
+        // Before Android's prompt, which deletes them itself: one being trimmed or saved stays.
+        val recordings = if (delete) notBusy(chosen) else chosen
+        if (recordings.isEmpty()) return null
+        val locked = if (delete) recordings.filterNot { it.owned } else Recordings.locked(recordings)
+        if (locked.isEmpty()) {
+            carryOut(change, recordings)
+            return null
+        }
+        // Kept in the screen's saved state: a screen rebuilt under the prompt (the phone turned, dark mode, the app
+        // cleared from memory) still carries it out.
+        kept[KEY_WAITING] = change.toBundle()
+        return if (delete) Recordings.deleteRequest(app, locked) else Recordings.writeRequest(app, locked)
+    }
+
     /** Carries out [change] on [chosen] now: Android's yes, where one was needed, is given. */
-    fun carryOut(change: Change, chosen: List<Recording>) {
+    private fun carryOut(change: Change, chosen: List<Recording>) {
         val one = chosen.firstOrNull() ?: return
         if (change.what != Change.What.DELETE) Recordings.allow(chosen)
         when (change.what) {
@@ -299,14 +321,6 @@ class MainViewModel(private val app: Application, private val kept: SavedStateHa
             Change.What.DELETE -> delete(chosen)
             Change.What.FINISH_TRIM -> Trims.answerStuck(app, yes = true)
         }
-    }
-
-    /**
-     * Keeps [change] until Android's prompt for it answers ([answered]), in the screen's saved state: a screen rebuilt
-     * meanwhile (the phone turned, dark mode, the app cleared from memory under the prompt) still carries it out.
-     */
-    fun await(change: Change) {
-        kept[KEY_WAITING] = change.toBundle()
     }
 
     /** Android's prompt answered: on a yes, the change waiting for it is carried out, once the list is read. */
@@ -362,7 +376,7 @@ class MainViewModel(private val app: Application, private val kept: SavedStateHa
     }
 }
 
-/** A change to recordings, kept as data while it waits on Android's prompt ([MainViewModel.await]). */
+/** A change to recordings, kept as data while it waits on Android's prompt ([MainViewModel.change]). */
 class Change(val what: What, val ids: List<Long>, val name: String = "", val startMs: Long = 0, val endMs: Long = 0) {
     enum class What { BOOKMARK, RENAME, TRIM, DELETE, FINISH_TRIM }
 
