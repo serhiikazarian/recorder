@@ -311,7 +311,8 @@ private fun RecordingList(
                 DayHeader(day, today, first = index == 0, cover = cover, modifier = listItem())
             }
             items(group, key = { it.id }, contentType = { CARD_ROW }) { recording ->
-                ListedRecording(recording, playback, leaving, selected, actions, arrival, onToggle, onDialog)
+                val tagged = filter.categories
+                ListedRecording(recording, playback, leaving, selected, actions, arrival, onToggle, onDialog, tagged)
             }
         }
     }
@@ -356,6 +357,8 @@ private fun LazyItemScope.ListedRecording(
     arrival: Arrival,
     onToggle: (Long) -> Unit,
     onDialog: (ListDialog) -> Unit,
+    /** Whether the card shows its category: only while the categories are open. */
+    tagged: Boolean,
 ) {
     val selecting = selected.isNotEmpty()
     val locked = playback.overdubId != null
@@ -371,6 +374,7 @@ private fun LazyItemScope.ListedRecording(
             recording = recording,
             playback = playback.takeIf { it.id == recording.id } ?: leaving[recording.id],
             looping = recording.id in playback.looped,
+            tagged = tagged,
             overdub = playback.overdubMs.takeIf { recording.id == playback.overdubId },
             locked = locked,
             actions = actions,
@@ -431,13 +435,12 @@ private class ListFilter(bookmarks: Boolean, search: String?, categories: Boolea
         }
 
     /** Everything [shown] goes by. */
-    val choices get() = listOf(bookmarks, search, categories, category)
+    val choices get() = listOf(bookmarks, search, category)
 
     fun shown(list: List<Recording>): List<Recording> {
         val words = search.orEmpty().trim()
-        val tagged = if (categories) list else list.map { it.copy(heard = null) }
-        if (!bookmarks && words.isEmpty() && category == null) return tagged
-        return tagged.filter {
+        if (!bookmarks && words.isEmpty() && category == null) return list
+        return list.filter {
             (it.bookmarked || !bookmarks) &&
                 it.name.contains(words, ignoreCase = true) &&
                 (category == null || it.heard == category)

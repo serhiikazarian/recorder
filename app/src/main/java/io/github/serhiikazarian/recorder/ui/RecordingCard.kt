@@ -164,6 +164,8 @@ internal fun RecordingCard(
     recording: Recording,
     playback: PlaybackUi?,
     looping: Boolean,
+    /** Whether its sound's category shows beside its length. */
+    tagged: Boolean,
     /** While a new recording is made over this one, the time it has captured; null otherwise. */
     overdub: (() -> Long)?,
     locked: Boolean,
@@ -208,6 +210,7 @@ internal fun RecordingCard(
             recording = recording,
             playback = playback,
             looping = looping,
+            tagged = tagged,
             overdub = overdub,
             locked = locked,
             selection = selection,
@@ -300,6 +303,7 @@ private fun CardHeader(
     recording: Recording,
     playback: PlaybackUi?,
     looping: Boolean,
+    tagged: Boolean,
     overdub: (() -> Long)?,
     locked: Boolean,
     selection: Boolean?,
@@ -335,6 +339,7 @@ private fun CardHeader(
         CardTitle(
             recording = recording,
             looping = looping,
+            tagged = tagged,
             marquee = current && !selecting,
             loopEnabled = !selecting && !locked,
             onLoopOff = { actions.toggleLoop(recording) },
@@ -363,6 +368,7 @@ private fun CardHeader(
 private fun CardTitle(
     recording: Recording,
     looping: Boolean,
+    tagged: Boolean,
     marquee: Boolean,
     loopEnabled: Boolean,
     onLoopOff: () -> Unit,
@@ -418,7 +424,7 @@ private fun CardTitle(
             )
             val baseline = Modifier.alignByBaseline()
             if (recording.wav) Mark(R.string.wav_mark, LoudOrange, baseline)
-            recording.heard?.let { Mark(it.mark, it.color, baseline) }
+            recording.heard?.takeIf { tagged }?.let { Mark(it.mark, it.color, baseline) }
         }
     }
 }
