@@ -245,12 +245,14 @@ class RecordingService : Service() {
     /**
      * Holds the take just started at Listening until a voice or music comes ([awaitSound]); from then on its time
      * runs from half a second before it, the part before is cut once saved ([save]). Nothing in [LISTEN_MS], and it
-     * is dropped, said. Ends with the take's other jobs, or at a Pause ([pause]).
+     * is dropped, said. Ends with the take's other jobs, or at a Pause ([pause]). Until then it is noted as discarded,
+     * so one the phone kills meanwhile goes silently on the next start, rather than coming back as a recording cut off.
      */
     private fun listen() {
         val active = state.value as? RecState.Active ?: return
         val take = jobs ?: return
         mutableState.value = active.copy(listening = true)
+        Takes.noteDiscard(this, active.uri)
         soundWait = scope.launch(take) {
             val at = withTimeoutOrNull(LISTEN_MS) { awaitSound(applicationContext, music = active.music) }
             val now = state.value as? RecState.Active ?: return@launch
@@ -259,6 +261,7 @@ class RecordingService : Service() {
                 return@launch finish(Finish.DISCARD)
             }
             val head = now.elapsedMs(at)
+            keepIfKilled(now.uri)
             mutableState.value = now.copy(accumulatedMs = now.accumulatedMs - head, headMs = head, listening = false)
             publish()
         }
@@ -450,6 +453,7 @@ class RecordingService : Service() {
         anchoring?.cancel()
         // Paused before a sound came: no longer waited for, so the take keeps all it has, as any other does.
         soundWait?.cancel()
+        if (active.listening) keepIfKilled(active.uri)
         pausedAt = SystemClock.elapsedRealtime()
         mutableState.value = active.copy(accumulatedMs = active.elapsedMs(), resumedAt = null, listening = false)
         // Nothing is being captured, so the phone may sleep until Resume.
@@ -539,6 +543,11 @@ class RecordingService : Service() {
         Recorder.notify(this, R.string.overdub_interrupted)
     }
 
+    /** The take [uri], no longer waiting for its sound ([listen]), is a recording: one the phone kills is kept. */
+    private fun keepIfKilled(uri: Uri) {
+        if (!Takes.rememberInProgress(this, uri)) Log.w(TAG, "Could not note $uri as recording again")
+    }
+
     /** The recorder gave up on its own; the user is told whether anything could be saved. */
     private fun stopUnexpectedly() = finish(Finish.UNEXPECTED)
 
@@ -581,6 +590,8 @@ class RecordingService : Service() {
         }
         val written = wavTake?.closed
         releaseRecorder()
+        // Kept while still listening: a recording again, so a save left for later is never taken for a discard.
+        if (keep && active.listening) keepIfKilled(active.uri)
         // Deleting can take a moment; nothing waits for it.
         if (keep) save(active, end, how, written) else Takes.discard(this, active.uri)
 

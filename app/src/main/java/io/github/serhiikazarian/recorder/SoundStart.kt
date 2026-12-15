@@ -51,7 +51,8 @@ private suspend fun firstSound(record: AudioRecord, from: Long, yamnet: Yamnet?)
     while (true) {
         currentCoroutineContext().ensureActive()
         val read = record.read(hop, 0, HOP, AudioRecord.READ_BLOCKING)
-        if (read <= 0) return SystemClock.elapsedRealtime()
+        // A listener that fails keeps the whole take, as one that throws does.
+        if (read <= 0) return from
         window.copyInto(window, 0, read)
         hop.copyInto(window, YAMNET_SLICE - read, 0, read)
         val judge = rules.hop(levelDb(hop, read), at = from + heard * 1000 / YAMNET_RATE)

@@ -5,6 +5,8 @@ import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -12,7 +14,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
@@ -33,6 +34,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -74,7 +76,7 @@ private const val NUMBER_FADE_OUT_MS = 140
 /** How fast the old number shrinks away. */
 private const val NUMBER_SHRINK_MS = 160
 
-/** How far the overlay hides the screen under it (1 = wholly). */
+/** How far the overlay hides the screen under the count (1 = wholly); waiting for a sound, it hides it wholly. */
 private const val OVERLAY_ALPHA = 0.94f
 
 /** How much larger a number starts as it drops in. */
@@ -164,6 +166,13 @@ fun rememberCountdown(recording: Boolean, onTick: () -> Unit, onFinish: () -> Un
 @Composable
 fun CountdownOverlay(countdown: Countdown, listening: Boolean, discard: () -> Unit) {
     val count = countdown.count.takeUnless { listening } ?: 0
+    // The take waiting for its sound has nothing yet to show under the veil: no clock, no level (Serj).
+    val veil by animateFloatAsState(
+        if (listening) 1f else OVERLAY_ALPHA,
+        if (reduceMotion()) snap() else tween(OVERLAY_FADE_MS, easing = EaseOutSoft),
+        label = "veil",
+    )
+    val shade = MaterialTheme.colorScheme.background
     AnimatedVisibility(
         visible = countdown.running || listening,
         enter = fadeIn(tween(OVERLAY_FADE_MS, easing = EaseOutSoft)),
@@ -172,7 +181,8 @@ fun CountdownOverlay(countdown: Countdown, listening: Boolean, discard: () -> Un
         Box(
             Modifier
                 .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background.copy(alpha = OVERLAY_ALPHA))
+                // Read while drawing: the fade redraws, it does not recompose.
+                .drawBehind { drawRect(shade.copy(alpha = veil)) }
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
@@ -181,42 +191,7 @@ fun CountdownOverlay(countdown: Countdown, listening: Boolean, discard: () -> Un
                 ),
             contentAlignment = Alignment.Center,
         ) {
-            AnimatedContent(
-                targetState = count,
-                transitionSpec = {
-                    // Each number drops in from slightly larger and shrinks away as the next arrives.
-                    (
-                        fadeIn(tween(NUMBER_IN_MS)) +
-                            scaleIn(spring(NUMBER_DAMPING, NUMBER_STIFFNESS), initialScale = NUMBER_IN_SCALE)
-                        )
-                        .togetherWith(
-                            fadeOut(tween(NUMBER_FADE_OUT_MS)) +
-                                scaleOut(tween(NUMBER_SHRINK_MS), targetScale = NUMBER_OUT_SCALE),
-                        )
-                        // Unclipped: a number landing larger than its box would lose its edges (Serj: "clipped").
-                        .using(SizeTransform(clip = false))
-                },
-                contentAlignment = Alignment.Center,
-                label = "count",
-            ) { shown ->
-                if (shown == 0) {
-                    Text(
-                        text = stringResource(R.string.countdown_listening),
-                        color = MaterialTheme.colorScheme.onSurface,
-                        style = HeadingType,
-                    )
-                } else {
-                    Text(
-                        text = shown.toString(),
-                        color = MaterialTheme.colorScheme.onSurface,
-                        // Sized in dp, like the timer, so a large system font cannot overflow it.
-                        fontSize = with(LocalDensity.current) { NumberSize.toSp() },
-                        fontWeight = FontWeight.SemiBold,
-                        style = Digits,
-                        maxLines = 1,
-                    )
-                }
-            }
+            CountNumber(count)
             Text(
                 text = stringResource(R.string.countdown_cancel),
                 modifier = Modifier
@@ -224,6 +199,47 @@ fun CountdownOverlay(countdown: Countdown, listening: Boolean, discard: () -> Un
                     .padding(bottom = 24.dp),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = NoteType,
+            )
+        }
+    }
+}
+
+/** The number on screen as it counts down, or that the take listens ([count] 0). */
+@Composable
+private fun CountNumber(count: Int) {
+    AnimatedContent(
+        targetState = count,
+        transitionSpec = {
+            // Each number drops in from slightly larger and shrinks away as the next arrives.
+            (
+                fadeIn(tween(NUMBER_IN_MS)) +
+                    scaleIn(spring(NUMBER_DAMPING, NUMBER_STIFFNESS), initialScale = NUMBER_IN_SCALE)
+                )
+                .togetherWith(
+                    fadeOut(tween(NUMBER_FADE_OUT_MS)) +
+                        scaleOut(tween(NUMBER_SHRINK_MS), targetScale = NUMBER_OUT_SCALE),
+                )
+                // Unclipped: a number landing larger than its box would lose its edges (Serj: "clipped").
+                .using(SizeTransform(clip = false))
+        },
+        contentAlignment = Alignment.Center,
+        label = "count",
+    ) { shown ->
+        if (shown == 0) {
+            Text(
+                text = stringResource(R.string.countdown_listening),
+                color = MaterialTheme.colorScheme.onSurface,
+                style = HeadingType,
+            )
+        } else {
+            Text(
+                text = shown.toString(),
+                color = MaterialTheme.colorScheme.onSurface,
+                // Sized in dp, like the timer, so a large system font cannot overflow it.
+                fontSize = with(LocalDensity.current) { NumberSize.toSp() },
+                fontWeight = FontWeight.SemiBold,
+                style = Digits,
+                maxLines = 1,
             )
         }
     }
