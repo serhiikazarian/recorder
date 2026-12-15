@@ -1,5 +1,6 @@
 package io.github.serhiikazarian.recorder.ui
 
+import android.graphics.Bitmap
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.animateFloatAsState
@@ -26,12 +27,18 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageShader
+import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
@@ -152,6 +159,7 @@ internal fun TrimBar(
     val zoom = remember(duration) { TrimZoom(duration) }
     val detail = remember(peaks, finePeaks) { peaks?.let { WaveDetail(it, finePeaks) } }
     val edgeFlash = rememberEdgeFlash(edges, still)
+    val edgeRed = remember { EdgeRed() }
     val touch = rememberTouch(duration, zoom, range, shownDot, drag, still, edges, onRangeChange, onSeek, onHold) {
         edgeFlash.land(it)
     }
@@ -164,7 +172,7 @@ internal fun TrimBar(
             .pointerInput(duration, block = touch),
     ) {
         val bar = barLayout(duration, zoom.view)
-        edges?.let { drawEdges(it, bar, edgeFlash) }
+        edges?.let { drawEdges(it, bar, edgeFlash, edgeRed) }
         detail?.let { drawWaveform(it.at(bar.zoom), bar, range, look, reveal.value, ripple, drag.rippleMs) }
         drawHandles(bar, range, look)
         if (presence > 0f) drawPlayhead(drag.shown(shownDot ?: { playhead.last }), bar, look, flag, presence)
@@ -393,8 +401,25 @@ private fun DrawScope.drawWaveform(
     clipRect(left = from, right = to, clipOp = ClipOp.Difference) { bars(kept = false) }
 }
 
+/**
+ * The dim red over each empty end, dithered ([ditheredAlphas]) so its fades have no steps. A tile is made only when an
+ * end's alpha moves on a step, and kept for the end until it does again.
+ */
+private class EdgeRed {
+    private val made = HashMap<Grip, Pair<Int, Brush>>()
+
+    fun at(grip: Grip, alpha: Float): Brush {
+        val step = ditherStep(alpha)
+        made[grip]?.let { (was, brush) -> if (was == step) return brush }
+        val red = RecordRed.toArgb() and 0xFFFFFF
+        val pixels = ditheredAlphas(step).map { it shl 24 or red }.toIntArray()
+        val tile = Bitmap.createBitmap(pixels, DITHER_SIDE, DITHER_SIDE, Bitmap.Config.ARGB_8888).asImageBitmap()
+        return ShaderBrush(ImageShader(tile, TileMode.Repeated, TileMode.Repeated)).also { made[grip] = step to it }
+    }
+}
+
 /** Each of the [edges], red as far as [flash] has it, behind the waveform. */
-private fun DrawScope.drawEdges(edges: EmptyEdges, bar: BarLayout, flash: EdgeFlash) {
+private fun DrawScope.drawEdges(edges: EmptyEdges, bar: BarLayout, flash: EdgeFlash, red: EdgeRed) {
     val top = bar.waveTop - EdgeOverhang.toPx()
     val height = bar.waveHeight + 2 * EdgeOverhang.toPx()
 
@@ -402,7 +427,7 @@ private fun DrawScope.drawEdges(edges: EmptyEdges, bar: BarLayout, flash: EdgeFl
         val alpha = flash.at(grip) * EDGE_ALPHA
         if (alpha <= 0f) return
         val area = Size(bar.x(to) - bar.x(from), height)
-        drawRoundRect(RecordRed.copy(alpha = alpha), Offset(bar.x(from), top), area, CornerRadius(EdgeCorner.toPx()))
+        drawRoundRect(red.at(grip, alpha), Offset(bar.x(from), top), area, CornerRadius(EdgeCorner.toPx()))
     }
 
     edges.edgeOf(Grip.Start, bar.duration)?.let { end(Grip.Start, 0f, it) }
