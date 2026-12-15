@@ -143,7 +143,13 @@ internal fun loudestPeak(chunkPeaks: FloatArray): Float {
  * Whether a Music mode take raised by [used], written ahead while it recorded ([SaveAhead]), is close enough to the
  * [asked] gain ([raise]) of its whole to keep: within [LEVEL_SLACK_DB].
  */
-internal fun levelsAgree(used: Float, asked: Float): Boolean = abs(20 * log10(used / asked)) <= LEVEL_SLACK_DB
+internal fun levelsAgree(used: Float, asked: Float): Boolean = abs(dbOf(used / asked)) <= LEVEL_SLACK_DB
+
+/** A level change of [db] decibels as a gain. */
+internal fun gainOf(db: Float): Float = 10f.pow(db / 20)
+
+/** A [gain] (one level over another) in decibels. */
+internal fun dbOf(gain: Float): Float = 20 * log10(gain)
 
 /** [x] as it is up to [KNEE], then bent smoothly towards full scale, never past it. */
 internal fun softClip(x: Float): Float {
@@ -155,7 +161,7 @@ internal fun softClip(x: Float): Float {
 
 /** A sample of the mix [x], as 16 bits: rounded off near full scale ([softClip]), never clipped. */
 internal fun mixSample(x: Float): Short =
-    (softClip(x) * 32768f).roundToInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
+    (softClip(x) * FULL_SCALE).roundToInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
 
 /**
  * The voice's frame [frame] was heard as the backing played [backingUs]; this holds from the voice's frame [from] on,
@@ -202,7 +208,7 @@ internal class BackingClock(
     }
 
     /** How loud the speaker played from each of [volumes] on, against how it started. */
-    private val loudness = FloatArray(this.volumes.size) { 10f.pow((this.volumes[it].db - this.volumes[0].db) / 20) }
+    private val loudness = FloatArray(this.volumes.size) { gainOf(this.volumes[it].db - this.volumes[0].db) }
 
     /** The take's start, and every volume after the first: a press. */
     private val hushes = longArrayOf(0L) + this.volumes.drop(1).map { it.from }
@@ -258,7 +264,7 @@ internal class Backing(
             else -> first
         }
         val b = samples.get((next * channels + c).toInt())
-        return (a + (b - a) * (place - first).toFloat()) / 32768f
+        return (a + (b - a) * (place - first).toFloat()) / FULL_SCALE
     }
 }
 
@@ -349,7 +355,8 @@ internal class Mixer(
         }
         return List(voiceChannels) { v ->
             FloatArray(frames) { f ->
-                samples.get(f * voiceChannels + v) / 32768f - (reference?.let { bleeds[v].at(it, f, copyFrom) } ?: 0f)
+                samples.get(f * voiceChannels + v) / FULL_SCALE -
+                    (reference?.let { bleeds[v].at(it, f, copyFrom) } ?: 0f)
             }
         }
     }
@@ -379,12 +386,12 @@ internal fun balance(chunks: List<Chunk>, mixer: Mixer, lead: Lead = Lead()): Pa
     val backingLevel = sqrt(sounding.map { song[it].power }.average()).toFloat()
     if (voice == 0f) return gains(0f, backingLevel)
     val over = standsOver(sounding.bands(part), sounding.bands(song))
-    val (voiceGain, backingGain) = gains(voice, voice / 10f.pow(over / 20))
-    val crest = 20 * log10(loudestPeak(FloatArray(sounding.size) { part[sounding[it]].peak }) / voice)
-    val db = lead.db(gaps = over - 20 * log10(voice / backingLevel), crest = crest)
+    val (voiceGain, backingGain) = gains(voice, voice / gainOf(over))
+    val crest = dbOf(loudestPeak(FloatArray(sounding.size) { part[sounding[it]].peak }) / voice)
+    val db = lead.db(gaps = over - dbOf(voice / backingLevel), crest = crest)
     // Under the song the part comes down, over it the song does: neither is raised for it.
-    val partGain = voiceGain * 10f.pow(minOf(db, 0f) / 20)
-    val songGain = backingGain * 10f.pow(-maxOf(db, 0f) / 20)
+    val partGain = voiceGain * gainOf(minOf(db, 0f))
+    val songGain = backingGain * gainOf(-maxOf(db, 0f))
     return partGain.pow(lead.presence) to songGain.pow(lead.presence)
 }
 

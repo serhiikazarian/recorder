@@ -1,7 +1,6 @@
 package io.github.serhiikazarian.recorder
 
 import kotlin.math.exp
-import kotlin.math.log10
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
@@ -85,7 +84,7 @@ enum class LevelScale(val floorDb: Float, val gainDb: Float, val heightCurve: Fl
 /** A 16-bit peak [amplitude] as a level, 0..1, in even decibel steps on [scale]. */
 fun levelOf(amplitude: Int, scale: LevelScale): Float {
     if (amplitude <= 0) return 0f
-    val db = 20f * log10(amplitude / 32767f) + scale.gainDb
+    val db = dbOf(amplitude / 32767f) + scale.gainDb
     return ((db - scale.floorDb) / -scale.floorDb).coerceIn(0f, 1f)
 }
 

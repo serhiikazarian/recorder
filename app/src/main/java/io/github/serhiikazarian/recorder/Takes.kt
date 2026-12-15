@@ -385,11 +385,10 @@ object Takes {
      * does. Throws when it could not; the raw take is untouched either way. Blocking.
      */
     private fun writeFromWav(context: Context, wav: File, target: Uri, end: TakeEnd, verify: Boolean = true) {
-        val fd = context.contentResolver.openFileDescriptor(target, "rwt") ?: error("Cannot open $target for writing")
+        val fd = Recordings.openForWriting(context, target)
         fd.use {
             val layout = FileInputStream(wav).channel.use { from ->
-                val found = checkNotNull(readWavLayout(from)) { "No sound in $wav" }.kept(end)
-                check(found.frames > 0) { "No sound in $wav" }
+                val found = readKeptLayout(from, end, wav)
                 WavCopy(from, it.fileDescriptor).finish(found)
                 found
             }
@@ -403,7 +402,7 @@ object Takes {
      * it could not; the raw take is untouched either way. Blocking.
      */
     private fun writeFromMix(context: Context, uri: Uri, voice: File, note: MixNote, target: Uri, end: TakeEnd) {
-        val fd = context.contentResolver.openFileDescriptor(target, "rwt") ?: error("Cannot open $target for writing")
+        val fd = Recordings.openForWriting(context, target)
         fd.use { checkLength(it.fileDescriptor, Mixdown.write(context, uri, voice, note, it.fileDescriptor, end)) }
     }
 
@@ -422,7 +421,7 @@ object Takes {
      * the raw take is untouched either way. Blocking.
      */
     private fun writeFromRaw(context: Context, raw: File, target: Uri, end: TakeEnd, verify: Boolean = true) {
-        val fd = context.contentResolver.openFileDescriptor(target, "rwt") ?: error("Cannot open $target for writing")
+        val fd = Recordings.openForWriting(context, target)
         fd.use {
             val (format, frames) = copyFrames(raw, it.fileDescriptor, end)
             if (verify) checkLength(it.fileDescriptor, format.timeUs(frames) / 1000)

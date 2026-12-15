@@ -162,7 +162,7 @@ internal fun mono(samples: ShortBuffer, channels: Int): FloatArray {
     return FloatArray(samples.remaining() / channels) { f ->
         var sum = 0
         for (c in 0 until channels) sum += samples.get(at + f * channels + c)
-        sum / (32_768f * channels)
+        sum / (FULL_SCALE * channels)
     }
 }
 

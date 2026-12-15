@@ -400,7 +400,7 @@ class RecordingService : Service() {
             writeTo(raw, uri)
             setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
             setAudioChannels(way.channels)
-            setAudioSamplingRate(SAMPLE_RATE)
+            setAudioSamplingRate(WavTake.RATE)
             setAudioEncodingBitRate(way.bitRatePerChannel * way.channels)
             AudioInput.chosenDevice(this@RecordingService)?.let { setPreferredDevice(it) }
             setOnErrorListener { _, what, extra ->
@@ -428,7 +428,7 @@ class RecordingService : Service() {
             setOutputFormat(MediaRecorder.OutputFormat.AAC_ADTS)
             setOutputFile(raw)
         } else {
-            val fd = contentResolver.openFileDescriptor(uri, "rwt") ?: error("Cannot open $uri for writing")
+            val fd = Recordings.openForWriting(this, uri)
             output = fd
             setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
             setOutputFile(fd.fileDescriptor)
@@ -889,7 +889,6 @@ class RecordingService : Service() {
         val levels: StateFlow<FloatArray> = mutableLevels.asStateFlow()
 
         private const val TAG = "RecordingService"
-        private const val SAMPLE_RATE = 48_000
         private const val LEVEL_INTERVAL_MS = 60L
         private const val MAX_LEVELS = 240
 

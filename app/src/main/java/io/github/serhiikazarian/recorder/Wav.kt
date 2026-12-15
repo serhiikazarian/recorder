@@ -43,6 +43,16 @@ internal data class WavLayout(val sampleRate: Int, val channels: Int, val dataSt
         if (end == TakeEnd.STOPPED) copy(dataBytes = keptOnStop(frames, sampleRate.toDouble()) * frameBytes) else this
 }
 
+/** A 16-bit sample's full scale: a sample over it is -1..1. */
+internal const val FULL_SCALE = 32768f
+
+/** The sound in the WAV [channel] that a take's recording keeps ([WavLayout.kept]); throws, naming [what], if none. */
+internal fun readKeptLayout(channel: FileChannel, end: TakeEnd, what: Any): WavLayout {
+    val layout = checkNotNull(readWavLayout(channel)) { "No sound in $what" }.kept(end)
+    check(layout.frames > 0) { "No sound in $what" }
+    return layout
+}
+
 /** The header of a 16-bit WAV holding [dataBytes] of sound. */
 internal fun wavHeader(sampleRate: Int, channels: Int, dataBytes: Long): ByteArray {
     val data = dataBytes.coerceIn(0, UNKNOWN_LENGTH - (WAV_HEADER_BYTES - 8))
@@ -147,7 +157,7 @@ internal fun wavPeaks(layout: WavLayout, count: Int, read: (at: Long, into: Byte
         val got = read(layout.dataStart + frame * layout.frameBytes, buffer)
         if (got <= 0) continue
         val slice = w / WINDOWS_PER_SLICE
-        peaks[slice] = max(peaks[slice], peakOf(buffer, got) / 32768f)
+        peaks[slice] = max(peaks[slice], peakOf(buffer, got) / FULL_SCALE)
     }
     val loudest = peaks.max()
     if (loudest > 0f) for (i in peaks.indices) peaks[i] /= loudest

@@ -14,9 +14,6 @@ import kotlin.math.max
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 
-/** AAC packs 1024 samples per channel into each frame. */
-private const val SAMPLES_PER_FRAME = 1024
-
 /** At most this many frames are decoded, about 20 seconds of audio, however long the recording. */
 private const val FRAME_BUDGET = 1_000
 
@@ -55,7 +52,7 @@ private suspend fun decodeAudioPeaks(context: Context, uri: Uri, count: Int): Fl
         val slice = (timeUs * count / durationUs).toInt().coerceIn(0, count - 1)
         // Every 8th sample is plenty for a picture this coarse.
         var peak = peaks[slice]
-        for (i in 0 until samples.remaining() step 8) peak = max(peak, abs(samples.get(i).toInt()) / 32768f)
+        for (i in 0 until samples.remaining() step 8) peak = max(peak, abs(samples.get(i).toInt()) / FULL_SCALE)
         peaks[slice] = peak
         true
     }
@@ -137,6 +134,6 @@ internal inline fun decodeAudio(
  * 1 decodes every frame, 3 every third. Spread evenly, so every slice still gets its share.
  */
 internal fun frameStride(durationUs: Long, sampleRate: Int, budget: Int): Int {
-    val frames = durationUs * sampleRate / 1_000_000 / SAMPLES_PER_FRAME
+    val frames = durationUs * sampleRate / 1_000_000 / SAMPLES_PER_AAC_FRAME
     return ((frames + budget - 1) / budget).toInt().coerceAtLeast(1)
 }

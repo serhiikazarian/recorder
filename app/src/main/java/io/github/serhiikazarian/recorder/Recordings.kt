@@ -200,7 +200,7 @@ object Recordings {
                     durationMs = duration,
                     addedAtMs = addedAtMs,
                     bookmarked = c.getInt(4) != 0,
-                    wav = fileName.endsWith(WAV_EXTENSION, ignoreCase = true),
+                    wav = isWav(fileName),
                     overdub = id.toString() in overdubs,
                     owned = owned,
                 )
@@ -279,10 +279,7 @@ object Recordings {
      * tell right now. Only a confirmed false counts as gone.
      */
     internal fun exists(context: Context, uri: Uri): Boolean? = try {
-        val args = Bundle().apply {
-            putInt(MediaStore.QUERY_ARG_MATCH_PENDING, MediaStore.MATCH_INCLUDE)
-            putInt(MediaStore.QUERY_ARG_MATCH_TRASHED, MediaStore.MATCH_INCLUDE)
-        }
+        val args = withPending().apply { putInt(MediaStore.QUERY_ARG_MATCH_TRASHED, MediaStore.MATCH_INCLUDE) }
         context.contentResolver.query(uri, arrayOf(MediaStore.Audio.Media._ID), args, null)?.use { it.count > 0 }
     } catch (e: RuntimeException) {
         Log.w(TAG, "Could not tell whether $uri is still there", e)
@@ -335,13 +332,13 @@ object Recordings {
 
     /** The card for the unfinished recording [uri], [lengthMs] long, as MediaStore names it; null if it cannot say. */
     private fun savingCard(context: Context, uri: Uri, lengthMs: Long): Recording? = try {
-        val args = Bundle().apply { putInt(MediaStore.QUERY_ARG_MATCH_PENDING, MediaStore.MATCH_INCLUDE) }
+        val args = withPending()
         val columns = arrayOf(MediaStore.Audio.Media.DISPLAY_NAME, MediaStore.Audio.Media.DATE_ADDED)
         context.contentResolver.query(uri, columns, args, null)?.use { c ->
             if (!c.moveToFirst()) return@use null
             val fileName = c.getString(0) ?: ""
             val id = ContentUris.parseId(uri)
-            val wav = fileName.endsWith(WAV_EXTENSION, ignoreCase = true)
+            val wav = isWav(fileName)
             val overdub = id.toString() in overdubs(context)
             Recording(id, uri, baseName(fileName), lengthMs, c.getLong(1) * 1000, wav = wav, overdub = overdub)
         }
@@ -361,7 +358,7 @@ object Recordings {
      * or cannot be told right now.
      */
     internal fun isPending(context: Context, uri: Uri): Boolean? = try {
-        val args = Bundle().apply { putInt(MediaStore.QUERY_ARG_MATCH_PENDING, MediaStore.MATCH_INCLUDE) }
+        val args = withPending()
         context.contentResolver.query(uri, arrayOf(MediaStore.Audio.Media.IS_PENDING), args, null)
             ?.use { if (it.moveToFirst()) it.getInt(0) != 0 else null }
     } catch (e: RuntimeException) {
@@ -423,11 +420,21 @@ object Recordings {
         .trimEnd(Char::isHighSurrogate)
         .trim()
 
+    /** Query arguments that take in files still pending (unfinished) too. */
+    private fun withPending() = Bundle().apply { putInt(MediaStore.QUERY_ARG_MATCH_PENDING, MediaStore.MATCH_INCLUDE) }
+
+    /** Whether [fileName] is a WAV recording's. */
+    private fun isWav(fileName: String) = fileName.endsWith(WAV_EXTENSION, ignoreCase = true)
+
+    /** Opens [uri] to be written afresh; throws when it cannot. */
+    internal fun openForWriting(context: Context, uri: Uri): ParcelFileDescriptor =
+        context.contentResolver.openFileDescriptor(uri, "rwt") ?: error("Cannot open $uri for writing")
+
     /** Reads the name of a file, pending or not. */
     private fun displayName(context: Context, uri: Uri): String? = context.contentResolver.query(
         uri,
         arrayOf(MediaStore.Audio.Media.DISPLAY_NAME),
-        Bundle().apply { putInt(MediaStore.QUERY_ARG_MATCH_PENDING, MediaStore.MATCH_INCLUDE) },
+        withPending(),
         null,
     )?.use { c ->
         if (c.moveToFirst()) c.getString(0)?.let(::baseName) else null

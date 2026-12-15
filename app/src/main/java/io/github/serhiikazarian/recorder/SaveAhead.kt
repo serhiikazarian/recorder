@@ -182,8 +182,7 @@ internal object SaveAhead {
         }
 
         override fun finish(end: TakeEnd): Long {
-            val layout = checkNotNull(readWavLayout(from)) { "No sound in the raw take" }.kept(end)
-            check(layout.frames > 0) { "No sound in the raw take" }
+            val layout = readKeptLayout(from, end, "the raw take")
             copy.finish(layout)
             return layout.durationMs
         }
@@ -205,8 +204,7 @@ internal object SaveAhead {
         }
 
         override fun finish(end: TakeEnd): Long {
-            val layout = checkNotNull(readWavLayout(from)) { "No sound in the raw take" }.kept(end)
-            check(layout.frames > 0) { "No sound in the raw take" }
+            val layout = readKeptLayout(from, end, "the raw take")
             return checkNotNull(raising.finish(layout)) { "Its level moved too far: written whole" }
         }
 

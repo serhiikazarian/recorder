@@ -66,6 +66,9 @@ private const val ENCODER_STALL_MS = 10_000L
 /** How much of the backing past the voice's length its save decodes, in µs: far more than the clocks ever drift. */
 private const val BACKING_SPARE_US = 10_000_000L
 
+/** How many [MIX_FRAMES] chunks the sound takes, the last maybe short. */
+private val WavLayout.chunkCount: Int get() = ((frames + MIX_FRAMES - 1) / MIX_FRAMES).toInt()
+
 /**
  * Writes an overdub out (see Mix.kt): its voice, a WAV raw take recorded on the clean path, and its backing, decoded
  * from the recording it played, mixed in step, each at its loudness, then the whole at its own. A Music mode take,
@@ -151,8 +154,7 @@ internal object Mixdown {
      */
     fun write(context: Context, uri: Uri, voice: File, note: MixNote, target: FileDescriptor, end: TakeEnd): Long =
         FileInputStream(voice).channel.use { from ->
-            val layout = checkNotNull(readWavLayout(from)) { "No sound in $voice" }.kept(end)
-            check(layout.frames > 0) { "No sound in $voice" }
+            val layout = readKeptLayout(from, end, voice)
             if (note.alone) {
                 pour(from, layout, note, target, layout.channels, raised(raise(chunkPeaks(from, layout))))
             } else {
@@ -203,7 +205,7 @@ internal object Mixdown {
      * every chunk mixed on its own, so on all cores.
      */
     private fun listen(from: FileChannel, layout: WavLayout, part: Mixer): List<FloatArray> {
-        val count = ((layout.frames + MIX_FRAMES - 1) / MIX_FRAMES).toInt()
+        val count = layout.chunkCount
         val firsts = (1..LISTEN_STRETCHES).map { it * count / (LISTEN_STRETCHES + 1) - LISTEN_CHUNKS / 2 }
         val channels = part.channels
         return firsts.map { it.coerceAtLeast(0) }.distinct().map { first ->
@@ -242,7 +244,7 @@ internal object Mixdown {
 
     /** A Music mode take's voice, raised by [gain]: what [pour] writes of it. */
     private fun raised(gain: Float): (Chunk, FloatArray) -> Unit = { chunk, out ->
-        for (i in out.indices) out[i] = chunk.samples.get(i) / 32768f * gain
+        for (i in out.indices) out[i] = chunk.samples.get(i) / FULL_SCALE * gain
     }
 
     /** Writes the voice into [target], a WAV or an .m4a as [note] says, in [channels], as [mix] makes it (-1..1). */
@@ -304,21 +306,20 @@ internal object Mixdown {
 
     /** Each chunk's loudest sample from the [first] on, 0..1: the voice read whole, so not one peak is missed. */
     private fun chunkPeaks(from: FileChannel, layout: WavLayout, first: Int = 0): FloatArray {
-        val peaks = FloatArray(((layout.frames + MIX_FRAMES - 1) / MIX_FRAMES).toInt() - first)
+        val peaks = FloatArray(layout.chunkCount - first)
         var at = 0
         chunks(from, layout, every = 1, first) { chunk ->
             var peak = 0
             while (chunk.samples.hasRemaining()) peak = maxOf(peak, abs(chunk.samples.get().toInt()))
-            peaks[at++] = peak / 32768f
+            peaks[at++] = peak / FULL_SCALE
         }
         return peaks
     }
 
     /** Up to [SAMPLED_CHUNKS] chunks of the voice, spread over it, kept: all the mix is worked out from. */
     private fun sample(voice: FileChannel, layout: WavLayout): List<Chunk> {
-        val count = (layout.frames + MIX_FRAMES - 1) / MIX_FRAMES
         val kept = mutableListOf<Chunk>()
-        chunks(voice, layout, every = ((count + SAMPLED_CHUNKS - 1) / SAMPLED_CHUNKS).toInt()) { kept += it }
+        chunks(voice, layout, every = (layout.chunkCount + SAMPLED_CHUNKS - 1) / SAMPLED_CHUNKS) { kept += it }
         return kept
     }
 
@@ -327,7 +328,7 @@ internal object Mixdown {
         val chunks = sampled.spread(FIT_STRETCHES)
         return (0 until channels).toList().onCores { c ->
             val stretches = chunks.map { chunk ->
-                val voice = FloatArray(chunk.frames) { chunk.samples.get(it * channels + c) / 32768f }
+                val voice = FloatArray(chunk.frames) { chunk.samples.get(it * channels + c) / FULL_SCALE }
                 Stretch(voice, backing.around(chunk, clock))
             }
             fitBleed(stretches, lag = 0)
@@ -342,7 +343,7 @@ internal object Mixdown {
     private fun Chunk.mono(channels: Int) = FloatArray(frames) { f ->
         var sum = 0
         for (c in 0 until channels) sum += samples.get(f * channels + c)
-        sum / 32768f / channels
+        sum / FULL_SCALE / channels
     }
 
     /**
@@ -470,7 +471,7 @@ internal object Mixdown {
         private fun pourTo(layout: WavLayout) {
             val sink = sink ?: return
             sink.pourChunks(from, layout, layout.channels, first = poured, raised(gain))
-            poured = ((layout.frames + MIX_FRAMES - 1) / MIX_FRAMES).toInt()
+            poured = layout.chunkCount
             consumed = poured.toLong() * MIX_FRAMES * layout.frameBytes
         }
 

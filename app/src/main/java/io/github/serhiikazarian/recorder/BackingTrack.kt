@@ -5,7 +5,6 @@ import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.media.MediaPlayer
 import android.net.Uri
-import kotlin.math.pow
 
 /**
  * The recording an overdub plays underneath the new one. Owned by [RecordingService], so
@@ -76,7 +75,7 @@ class BackingTrack(context: Context, uri: Uri, loop: Boolean, private val onInte
     /** Sets the player's gain for [phoneDb] where it plays now; how loud, in dB, the speaker plays it. */
     private fun level(): Float {
         val over = if (onSpeaker()) (phoneDb - CEILING_DB).coerceAtLeast(0f) else 0f
-        val gain = VOLUME * 10f.pow(-over / 20)
+        val gain = VOLUME * gainOf(-over)
         media?.setVolume(gain, gain)
         return phoneDb - over
     }

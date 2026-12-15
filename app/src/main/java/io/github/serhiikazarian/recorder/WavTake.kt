@@ -190,7 +190,7 @@ class WavTake private constructor(private val record: AudioRecord, private val c
     companion object {
         private const val TAG = "WavTake"
 
-        /** Samples a second, as for the .m4a takes; an overdub may ask for its backing's ([Mixdown.voiceRate]). */
+        /** Samples a second, for the .m4a takes too; an overdub may ask for its backing's ([Mixdown.voiceRate]). */
         const val RATE = 48_000
 
         /** Whether this phone can record WAV at all, in stereo or mono; asks without opening the microphone. */
