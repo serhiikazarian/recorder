@@ -133,6 +133,8 @@ internal fun rememberArrival(active: RecState.Active?, saving: (Long) -> Boolean
     val arrival = remember { Arrival({ currentSaving(it) }, { currentAhead() }) }
     val writing = active?.uri?.let { runCatching { ContentUris.parseId(it) }.getOrNull() }
     var last by remember { mutableStateOf<Long?>(null) }
+    // Not only by [ahead]: a take stopped while the app is hidden can be saved and no longer listed ahead before the
+    // screen is back, and it still drops in then.
     LaunchedEffect(writing) {
         if (writing == null) arrival.id = last else last = writing
     }
