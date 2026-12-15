@@ -35,7 +35,40 @@ import kotlinx.coroutines.launch
 /** How long the playback dot takes to glide back onto a handle that was moved past it. */
 private const val RETURN_MS = 280
 
+/**
+ * How far ahead of the finger a dragged grip is drawn, in ms of its movement: about the time the phone takes to show a
+ * touch, so a fast handle stays under the finger instead of trailing it (Serj).
+ */
+private const val LEAD_MS = 24f
+
+/** A finger that sends no move for this long has stopped: the grip is drawn right at it again. */
+private const val STILL_MS = 40L
+
+/** How much each new touch counts in the finger's speed; the rest is the speed so far, so one uneven touch can't jolt. */
+private const val LEAD_SMOOTHING = 0.5f
+
 internal enum class Grip { Start, End, Dot }
+
+/** Where a dragged finger will be by the time the screen shows it: ahead of its last touch by its speed ([LEAD_MS]). */
+internal class TouchLead {
+    private var lastX = 0f
+    private var lastMs: Long? = null
+    private var speed = 0f // px per ms
+
+    /** Where to draw a grip whose finger is at [x] at [ms]. */
+    fun ahead(x: Float, ms: Long): Float {
+        val since = lastMs?.let { ms - it }
+        if (since == null || since > 0) {
+            if (since != null) speed += LEAD_SMOOTHING * ((x - lastX) / since - speed)
+            lastX = x
+            lastMs = ms
+        }
+        return x + speed * LEAD_MS
+    }
+
+    /** The finger has stopped: no lead until it moves again. Whether there was one. */
+    fun still(): Boolean = (speed != 0f).also { speed = 0f }
+}
 
 /**
  * When something dragged ticks: once on each arrival at an end of its range, not again while it stays there. The
@@ -199,6 +232,38 @@ private fun rememberTick(): () -> Unit {
 }
 
 /**
+ * One drag of [grip]'s handle over a recording [duration] long, the handles at [from] when it starts: it snaps onto its
+ * empty end at [edge] ([EdgeSnap]) and ticks on reaching the recording's start or end ([EndTicks]).
+ */
+internal class HandleDrag(
+    private val grip: Grip,
+    from: ClosedFloatingPointRange<Float>,
+    private val edge: Float?,
+    private val duration: Float,
+) {
+    /** Where the handles are; kept here, as the window may not have caught up with the last move yet. */
+    var range = from
+        private set
+    private val snap = EdgeSnap(on = edge == heldBy(grip, from))
+    private val ticks = EndTicks()
+
+    /** Whether the last move snapped the handle onto its empty end: the moment to tick and glow. */
+    val landed get() = snap.landed
+
+    /**
+     * Moves the handle for a finger at [ms]: drawn at [aheadMs], where the finger will be once the screen shows it,
+     * unless it snaps onto its end within [reachMs]. Where the finger itself is decides the snap and the ticks, so they
+     * never come early. Whether it reached the recording's start or end.
+     */
+    fun moveTo(ms: Float, aheadMs: Float, reachMs: Float): Boolean {
+        val pulled = snap.pull(ms, edge, reachMs)
+        val reached = heldBy(grip, moveHandle(grip, pulled, range, duration))
+        range = moveHandle(grip, if (pulled == ms) aheadMs else pulled, range, duration)
+        return ticks.movedTo(reached, 0f..duration)
+    }
+}
+
+/**
  * Lets a touch take whichever grip is nearest (see [gripAt]) and drag it. A handle reports each
  * move to [onRangeChange], snapping onto its empty end ([edgeOf], [EdgeSnap]) within [SnapReach] of it, and the dot
  * each place it is dragged to, inside the handles, to [onDotMove].
@@ -237,23 +302,23 @@ private suspend fun PointerInputScope.dragGrips(
         val before = range()
         val dotBefore = dotMs()
         val grip = takeGrip(down, touched, before, dotBefore, msAcross(HandleRadius.toPx())) ?: return@awaitEachGesture
-        // Kept here too, as the window may not have caught up with the last move yet.
-        var latest = before
+        val handle = HandleDrag(grip, before, edgeOf(grip), duration)
         val ticks = EndTicks()
-        val edge = edgeOf(grip)
-        val snap = EdgeSnap(on = edge == heldBy(grip, before))
         if (grip == Grip.Dot) onSnap()
-        fun moveTo(ms: Float) {
+        // The finger at [x] across, to be shown at [aheadX] (see [TouchLead]).
+        fun moveTo(x: Float, aheadX: Float = x) {
+            val ms = msAt(x)
+            val latest = handle.range
             if (grip == Grip.Dot) {
                 val at = ms.coerceIn(latest.start, latest.endInclusive)
                 onDotMove(at)
                 if (ticks.movedTo(at, latest)) onSnap()
             } else {
-                latest = moveHandle(grip, snap.pull(ms, edge, msAcross(SnapReach.toPx())), latest, duration)
-                onRangeChange(latest)
+                val ticked = handle.moveTo(ms, msAt(aheadX), msAcross(SnapReach.toPx()))
+                onRangeChange(handle.range)
                 when {
-                    snap.landed -> onLand(grip)
-                    ticks.movedTo(heldBy(grip, latest), 0f..duration) -> onSnap()
+                    handle.landed -> onLand(grip)
+                    ticked -> onSnap()
                 }
             }
         }
@@ -263,10 +328,10 @@ private suspend fun PointerInputScope.dragGrips(
 
         // Picked by its first move, the handle starts where the finger is now; a second finger meanwhile: a pinch.
         val pinching = currentEvent.changes.count { it.pressed } > 1
-        if (!pinching) moveTo(msAt((currentEvent.changes.firstOrNull { it.id == down.id } ?: down).position.x))
-        val moved = !pinching && followHeld(down.id, ::pushes, { onPush(grip, it) }) { moveTo(msAt(it)) }
+        if (!pinching) moveTo((currentEvent.changes.firstOrNull { it.id == down.id } ?: down).position.x)
+        val moved = !pinching && followHeld(down.id, ::pushes, { onPush(grip, it) }, ::moveTo)
         if (moved) {
-            onLetGo(grip, latest)
+            onLetGo(grip, handle.range)
         } else {
             onUndo(grip, before, dotBefore)
             pinch(size.width - 2 * inset, view, ::msAt, onPinch)
@@ -300,33 +365,47 @@ private suspend fun AwaitPointerEventScope.takeGrip(
 }
 
 /**
- * Follows the finger [id] with [moveTo] (where it is across) as [followOne] does. Pushed against the bar's side
- * ([pushes]), [onPush] gets a follow-up that keeps the grip under the finger while the view glides beneath it, not
- * at the time it last touched, until the finger lifts.
+ * Follows the finger [id] with [moveTo] (where it is across) as [followOne] does, a little ahead of it while it moves
+ * ([TouchLead]) and right where it lifts. Pushed against the bar's side ([pushes]), [onPush] gets a follow-up that
+ * keeps the grip under the finger while the view glides beneath it, not at the time it last touched, until it lifts.
  */
 private suspend fun AwaitPointerEventScope.followHeld(
     id: PointerId,
     pushes: (Float) -> Boolean,
     onPush: (follow: () -> Unit) -> Unit,
-    moveTo: (Float) -> Unit,
+    moveTo: (x: Float, aheadX: Float) -> Unit,
 ): Boolean {
     var x: Float? = null
+    val lead = TouchLead()
+    // Right at the finger: as the view glides, once it stops, and where it lifts.
+    val atFinger: () -> Unit = { x?.let { moveTo(it, it) } }
     try {
-        return followOne(id) {
+        return followOne(id, { if (lead.still()) atFinger() }) {
             val at = it.position.x
             x = at
-            moveTo(at)
-            if (pushes(at)) onPush { x?.let(moveTo) }
-        }
+            moveTo(at, lead.ahead(at, it.uptimeMillis))
+            if (pushes(at)) onPush(atFinger)
+        }.also { lifted -> if (lifted) atFinger() }
     } finally {
         x = null // Lifted, or the touch cut short: the glide moves the grip no more.
     }
 }
 
-/** Follows the finger [id] with [onMove] until it lifts (true), or until a second finger comes down (false). */
-private suspend fun AwaitPointerEventScope.followOne(id: PointerId, onMove: (PointerInputChange) -> Unit): Boolean {
+/**
+ * Follows the finger [id] with [onMove], and [onStill] each time it sends nothing for [STILL_MS], until it lifts
+ * (true), or until a second finger comes down (false).
+ */
+private suspend fun AwaitPointerEventScope.followOne(
+    id: PointerId,
+    onStill: () -> Unit,
+    onMove: (PointerInputChange) -> Unit,
+): Boolean {
     while (true) {
-        val event = awaitPointerEvent()
+        val event = withTimeoutOrNull(STILL_MS) { awaitPointerEvent() }
+        if (event == null) {
+            onStill()
+            continue
+        }
         if (event.changes.count { it.pressed } > 1) return false
         val change = event.changes.firstOrNull { it.id == id } ?: return true
         if (!change.pressed) return true

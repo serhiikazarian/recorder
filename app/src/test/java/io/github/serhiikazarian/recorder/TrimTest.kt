@@ -4,7 +4,9 @@ import io.github.serhiikazarian.recorder.ui.EdgeHelp
 import io.github.serhiikazarian.recorder.ui.EdgeSnap
 import io.github.serhiikazarian.recorder.ui.EndTicks
 import io.github.serhiikazarian.recorder.ui.Grip
+import io.github.serhiikazarian.recorder.ui.HandleDrag
 import io.github.serhiikazarian.recorder.ui.MIN_LENGTH_MS
+import io.github.serhiikazarian.recorder.ui.TouchLead
 import io.github.serhiikazarian.recorder.ui.edgeOf
 import io.github.serhiikazarian.recorder.ui.framed
 import io.github.serhiikazarian.recorder.ui.gripAt
@@ -69,6 +71,36 @@ class TrimTest {
         assertTrue(onBothHandles(10_500f, short, reachMs = 600f))
         assertFalse(onBothHandles(9_500f, short, reachMs = 600f))
         assertFalse(onBothHandles(30_000f, 10_000f..50_000f, reachMs = 600f))
+    }
+
+    /** Serj, 5.13: a fast handle is drawn ahead of the finger by its speed, and right at it once the finger stops. */
+    @Test
+    fun aDraggedGripLeadsTheFingerByItsSpeed() {
+        val lead = TouchLead()
+        assertEquals(100f, lead.ahead(100f, ms = 0), 0.01f)
+        var ahead = 0f
+        for (ms in 8L..400L step 8) ahead = lead.ahead(100f - ms, ms) // 1 px per ms to the left.
+        assertEquals(-300f - 24f, ahead, 0.5f)
+        // The same moment twice changes nothing; once the finger stops, the grip is right at it.
+        assertEquals(ahead, lead.ahead(-300f, ms = 400), 0.01f)
+        assertTrue(lead.still())
+        assertEquals(-300f, lead.ahead(-300f, ms = 900), 0.01f)
+        assertFalse(lead.still())
+    }
+
+    /** Drawn ahead of the finger, a handle still snaps and ticks only where the finger itself gets to. */
+    @Test
+    fun aLeadingHandleSnapsAndTicksOnlyWhereTheFingerIs() {
+        val drag = HandleDrag(Grip.Start, 5_000f..10_000f, edge = 1_000f, duration = 10_000f)
+        assertFalse(drag.moveTo(1_500f, aheadMs = 1_050f, reachMs = 100f))
+        assertFalse(drag.landed)
+        assertEquals(1_050f, drag.range.start)
+        drag.moveTo(1_080f, aheadMs = 600f, reachMs = 100f)
+        assertTrue(drag.landed)
+        assertEquals(1_000f, drag.range.start)
+        assertFalse(drag.moveTo(300f, aheadMs = 0f, reachMs = 100f))
+        assertEquals(0f, drag.range.start)
+        assertTrue(drag.moveTo(0f, aheadMs = 0f, reachMs = 100f))
     }
 
     @Test
