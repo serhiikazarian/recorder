@@ -41,6 +41,13 @@ val EaseBreath = CubicBezierEasing(0.37f, 0f, 0.63f, 1f)
  */
 val EaseWhip = Easing { t -> 1 - exp(-WHIP_DAMPING * t) * cos(WHIP_SWINGS * PI.toFloat() * t) * (1 - t) }
 
+/**
+ * How far one of a row of things has whipped in ([EaseWhip]) as [shown] runs 0 to 1: each starts in turn by [at], its
+ * place in the row from 0 to 1, the last starting [sweep] of the way through.
+ */
+fun whipIn(shown: Float, at: Float, sweep: Float): Float =
+    EaseWhip.transform(((shown - sweep * at) / (1 - sweep)).coerceIn(0f, 1f))
+
 /** How quickly [EaseWhip]'s swing dies down... */
 private const val WHIP_DAMPING = 4f
 

@@ -47,6 +47,9 @@ private const val NANOS_PER_MS = 1_000_000L
 /** The newest levels shaped: enough to fill the strip sideways (about 125 bars) with room for its smoothing. */
 private const val SHAPED_LEVELS = 160
 
+/** The share of a [Waveform]'s reveal the sweep takes from the newest bar to the oldest; each whips in in the rest. */
+private const val REVEAL_SWEEP = 0.5f
+
 /** A bar's width. */
 private val BarWidth = 4.dp
 
@@ -94,9 +97,18 @@ private const val MASK_STOPS = 129
  * so new levels redraw this strip without recomposing the screen. The bars are drawn once per level and glide as one
  * layer under the ends' dimming, which stays put as a mask: no frame of the glide redraws a bar (Serj: cheaper to
  * draw, never a stutter on weaker phones).
+ *
+ * [reveal], 0 to 1, read only while drawing, grows the bars in: each whips out of the centre line in turn, from the
+ * newest to the oldest (Serj: the waveform's start should settle in gracefully).
  */
 @Composable
-fun Waveform(levels: () -> FloatArray, scale: LevelScale, color: Color, modifier: Modifier = Modifier) {
+fun Waveform(
+    levels: () -> FloatArray,
+    scale: LevelScale,
+    color: Color,
+    modifier: Modifier = Modifier,
+    reveal: () -> Float = { 1f },
+) {
     // How many bars the strip still sits to the right of where it rests (LiveGlide), 0 = arrived.
     var behind by remember { mutableFloatStateOf(0f) }
     // Shaped at once, so the first frame already shows the strip; read unobserved, to keep composition out of it.
@@ -136,17 +148,17 @@ fun Waveform(levels: () -> FloatArray, scale: LevelScale, color: Color, modifier
             }
             // Whole pixels only, like the bars: a bar's edges never land between pixels, so they never flicker.
             .graphicsLayer { translationX = (behind * (BarWidth + BarGap).roundToPx()).roundToInt().toFloat() },
-    ) { drawBars(shape, newest, color) }
+    ) { drawBars(shape, newest, color, reveal()) }
 }
 
 /** The newest [SHAPED_LEVELS] levels: older ones never reach the screen. */
 private fun FloatArray.recent() = if (size <= SHAPED_LEVELS) this else copyOfRange(size - SHAPED_LEVELS, size)
 
 /**
- * The strip's bars and dots where they come to rest, [newest] the count of the newest level; the glide moves them as
- * one, and [endsMask] dims them.
+ * The strip's bars and dots where they come to rest, [newest] the count of the newest level, grown in as far as
+ * [reveal] says; the glide moves them as one, and [endsMask] dims them.
  */
-private fun DrawScope.drawBars(shape: WaveShape, newest: Long, color: Color) {
+private fun DrawScope.drawBars(shape: WaveShape, newest: Long, color: Color, reveal: Float) {
     // Bars, gaps and edges on whole pixels (Serj: the strip shimmered as it glided).
     val bar = BarWidth.roundToPx().toFloat()
     val step = (BarWidth + BarGap).roundToPx().toFloat()
@@ -161,7 +173,9 @@ private fun DrawScope.drawBars(shape: WaveShape, newest: Long, color: Color) {
         val x = right - slot * step
         val index = last - slot
         val known = index >= 0
-        val height = if (known) shape.heights[index].let { it * ripple(it, newest - slot) } else 0f
+        val grow = if (reveal < 1f) whipIn(reveal, slot.toFloat() / reach, REVEAL_SWEEP) else 1f
+        // Whipping past full height, a bar stops at the strip's edge rather than lose its tip.
+        val height = if (known) shape.heights[index].let { min(it * ripple(it, newest - slot) * grow, 1f) } else 0f
         val heat = if (known) shape.heats[index] else 0f
         val half = max(0.001f, height * (size.height - bar)) / 2
         // The colour runs over the round ends too, so the tips carry the hottest one.

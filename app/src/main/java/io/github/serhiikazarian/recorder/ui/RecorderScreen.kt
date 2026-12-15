@@ -3,6 +3,7 @@ package io.github.serhiikazarian.recorder.ui
 import android.content.res.Configuration
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -41,6 +42,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -82,6 +84,12 @@ private const val PANE_OUT_SCALE = 0.98f
 
 /** How fast the outgoing pane fades and shrinks away. */
 private const val PANE_OUT_MS = 110
+
+/**
+ * How long the recording screen takes to come in once the sound it waited for is heard: it fades in and grows as a
+ * pane does, then its waveform whips in (Serj: "fluid and beautiful", no pop).
+ */
+private const val HEARD_IN_MS = 900
 
 /** How fast the recording waveform dims on pause and brightens on resume. */
 private const val WAVE_DIM_MS = 400
@@ -320,12 +328,25 @@ private fun RecordingPane(active: RecState.Active, levels: () -> FloatArray, onB
     val back = remember { BackPreview(leaves = false) }
     back.Follow(onBack = onBack)
     // No side margins: the waveform runs to the edges of the screen and fades into them. Nothing shows while it
-    // waits for a sound, so a tap that cancels the wait fades the screen out without the clock showing through.
+    // waits for a sound, so a tap that cancels the wait fades the screen out without the clock showing through; once
+    // heard, the screen comes in on one clock ([HEARD_IN_MS]), read only while drawing.
+    val heard = remember { Animatable(if (active.listening) 0f else 1f) }
+    val still = reduceMotion()
+    LaunchedEffect(active.listening) {
+        if (active.listening || heard.value == 1f) return@LaunchedEffect
+        if (still) heard.snapTo(1f) else heard.animateTo(1f, tween(HEARD_IN_MS, easing = EaseSteady))
+    }
     Column(
         Modifier
             .fillMaxSize()
             .then(back.modifier)
-            .graphicsLayer { alpha = if (active.listening) 0f else 1f },
+            .graphicsLayer {
+                val ms = heard.value * HEARD_IN_MS
+                val shown = EaseOutSoft.transform(((ms - PANE_IN_DELAY_MS) / PANE_IN_MS).coerceIn(0f, 1f))
+                alpha = shown
+                scaleX = PANE_IN_SCALE + (1 - PANE_IN_SCALE) * shown
+                scaleY = scaleX
+            },
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Spacer(Modifier.weight(1f))
@@ -352,6 +373,7 @@ private fun RecordingPane(active: RecState.Active, levels: () -> FloatArray, onB
             modifier = Modifier
                 .fillMaxWidth()
                 .height(168.dp),
+            reveal = { heard.value },
         )
         Spacer(Modifier.weight(1f))
     }
