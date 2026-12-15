@@ -428,7 +428,7 @@ class RecordingService : Service() {
             setOutputFormat(MediaRecorder.OutputFormat.AAC_ADTS)
             setOutputFile(raw)
         } else {
-            val fd = Recordings.openForWriting(this, uri)
+            val fd = Recordings.openForWriting(this@RecordingService, uri)
             output = fd
             setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
             setOutputFile(fd.fileDescriptor)
