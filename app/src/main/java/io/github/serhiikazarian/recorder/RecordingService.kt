@@ -9,7 +9,6 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
-import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.media.AudioRecordingConfiguration
 import android.media.AudioRecordingMonitor
@@ -35,9 +34,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -64,15 +60,8 @@ class RecordingService : Service() {
     /** Waits for the first voice or music of a take started on sound ([listen]); a Pause ends it. */
     private var soundWait: Job? = null
 
-    /** The overdub whose speaker volume is noted ([noteVolume]), and the volume last noted; null while none is. */
-    private var volumeFor: Uri? = null
-    private var volumeDb = Float.NaN
-
-    private val volumeReceiver = object : BroadcastReceiver() {
-        override fun onReceive(context: Context, intent: Intent) {
-            volumeFor?.let(::noteVolume)
-        }
-    }
+    /** The speaker's volume under an overdub, noted for its mix. */
+    private val volume = SpeakerVolume(this, scope)
 
     private var wakeLock: PowerManager.WakeLock? = null
     private var jobs: Job? = null
@@ -178,7 +167,7 @@ class RecordingService : Service() {
             // Should the phone refuse, it records as any take does. Opened before the file, named for what it holds.
             val rate = overdub?.let { Mixdown.voiceRate(this, it.uri) } ?: WavTake.RATE
             val mixed = music || overdub != null
-            val wav = if (wavFile || mixed) openWav(music = mixed, rate = rate) else null
+            val wav = if (wavFile || mixed) WavTake.openBest(this, music = mixed, rate = rate) else null
             check(overdub == null || wav != null) { "No clean path for the overdub's voice: it would lose its backing" }
             // Asked for a WAV and refused one: the take is an .m4a, and the user is told so.
             if (wavFile && wav == null) Recorder.notify(this, R.string.wav_refused)
@@ -200,7 +189,7 @@ class RecordingService : Service() {
             // Opened before the recorder, so the two start together.
             backing = overdub?.let { BackingTrack(this, it.uri, it.loop, ::backingInterrupted) }
             mix?.takeUnless { it.alone }?.let { note ->
-                watchVolume(uri)
+                volume.watch(uri, wav, backing)
                 // The backing is decoded while the take records, so Stop finds it ready.
                 appScope.launch { Mixdown.prepare(applicationContext, uri, note) }
             }
@@ -214,7 +203,7 @@ class RecordingService : Service() {
             watched = (recorder ?: wav?.monitor)?.also { it.registerAudioRecordingCallback(mainExecutor, silenceWatch) }
             check(backing?.play() != false) { "Android would not give the backing track the sound" }
             anchorBacking(uri)
-            mutableLevels.value = FloatArray(0)
+            LiveLevels.clear()
             mutableState.value = RecState.Active(
                 uri = uri,
                 name = name,
@@ -341,7 +330,7 @@ class RecordingService : Service() {
         audio().addOnModeChangedListener(mainExecutor, callWatch)
         watching = true
         jobs = scope.launch {
-            launch { sampleLevels() }
+            launch { LiveLevels.feed(::readAmplitude) }
             launch { watchStorage() }
             launch { watchLimit() }
         }
@@ -381,27 +370,6 @@ class RecordingService : Service() {
             onError = { if (wavTake === wav) stopUnexpectedly() },
             onRerouted = { if (wavTake === wav) Recorder.notify(this, R.string.mic_switched) },
         )
-    }
-
-    /**
-     * The WAV recorder, if the phone gives one: from the best microphone path it allows ([AudioInput.sources]),
-     * stereo first, then mono. Null when it refuses them all.
-     */
-    private fun openWav(music: Boolean, rate: Int): WavTake? {
-        val device = AudioInput.chosenDevice(this)
-        // An overdub's 44.1 kHz the phone refuses is asked again at its own 48 kHz: the mix converts the backing.
-        for (tried in listOf(rate, WavTake.RATE).distinct()) {
-            for (source in AudioInput.sources(this, music)) {
-                for (channels in intArrayOf(2, 1)) {
-                    try {
-                        return WavTake.open(source, channels, device, tried)
-                    } catch (e: Exception) {
-                        Log.w(TAG, "WAV refused from source $source with $channels channel(s) at $tried Hz", e)
-                    }
-                }
-            }
-        }
-        return null
     }
 
     /** Prepares a recorder for the recording [uri] set up [way], writing into [raw] or, without one, into the file. */
@@ -606,7 +574,7 @@ class RecordingService : Service() {
         // Deleting can take a moment; nothing waits for it.
         if (keep) save(active, end, how, written) else Takes.discard(this, active.uri)
 
-        mutableLevels.value = FloatArray(0)
+        LiveLevels.clear()
         if (watching) {
             unregisterReceiver(shutdownReceiver)
             unregisterReceiver(unlockReceiver)
@@ -708,40 +676,7 @@ class RecordingService : Service() {
     private fun releaseBacking() {
         backing?.release()
         backing = null
-        volumeFor?.let {
-            unregisterReceiver(volumeReceiver)
-            volumeFor = null
-        }
-    }
-
-    /** Notes the speaker's volume for the overdub [uri] now and at every change, until [releaseBacking]. */
-    private fun watchVolume(uri: Uri) {
-        volumeFor = uri
-        volumeDb = Float.NaN
-        ContextCompat.registerReceiver(
-            this,
-            volumeReceiver,
-            IntentFilter(VOLUME_CHANGED_ACTION),
-            ContextCompat.RECEIVER_NOT_EXPORTED,
-        )
-        noteVolume(uri)
-    }
-
-    /**
-     * Plays the backing at the phone's volume, held under its ceiling on the speaker ([BackingTrack.playAt]), and
-     * notes, for the mix, how loud the speaker plays it from the voice's frame now on ([Volume]), so its copy in the
-     * voice is taken out at the loudness it had. Every press is noted, over the ceiling too: the voice hushes there.
-     */
-    private fun noteVolume(uri: Uri) {
-        val take = wavTake ?: return
-        val audio = audio()
-        val index = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
-        val db = audio.getStreamVolumeDb(AudioManager.STREAM_MUSIC, index, AudioDeviceInfo.TYPE_BUILTIN_SPEAKER)
-            .coerceAtLeast(QUIETEST_DB)
-        if (db == volumeDb) return
-        volumeDb = db
-        val line = MixNote.volumeLine(Volume(take.written, backing?.playAt(db) ?: db))
-        scope.launch(Dispatchers.IO) { Mixdown.note(applicationContext, uri, line) }
+        volume.release()
     }
 
     private fun releaseRecorder() {
@@ -775,34 +710,7 @@ class RecordingService : Service() {
         RecorderWidget.updateAll(this)
     }
 
-    /**
-     * Feeds the on-screen waveform. While no screen shows it, levels are read [AWAY_STEPS] times slower and kept as a
-     * legato line rising into the present ([crescendo]), so a screen opened mid-take finds it ready (Serj: "not at
-     * the moment of the switch"); the live levels then run on from it.
-     */
-    private suspend fun sampleLevels() {
-        var heard = levels.value
-        mutableLevels.subscriptionCount
-            .map { it > 0 }
-            .distinctUntilChanged()
-            .collectLatest { watched ->
-                val steps = if (watched) 1 else AWAY_STEPS
-                readAmplitude() // resets the peak accumulated before
-                while (true) {
-                    delay(LEVEL_INTERVAL_MS * steps)
-                    val active = state.value as? RecState.Active ?: break
-                    if (active.paused) continue
-                    val level = levelOf(readAmplitude(), active.scale)
-                    heard = appendLegato(heard, level, steps, MAX_LEVELS)
-                    mutableLevels.value = if (watched) {
-                        appendLevel(levels.value, level, MAX_LEVELS)
-                    } else {
-                        crescendo(heard, CRESCENDO_BARS, CRESCENDO_FLOOR)
-                    }
-                }
-            }
-    }
-
+    /** The loudest the take heard since last asked, for the waveform ([LiveLevels.feed]). */
     private fun readAmplitude(): Int = try {
         recorder?.maxAmplitude ?: wavTake?.maxAmplitude() ?: 0
     } catch (e: RuntimeException) {
@@ -907,27 +815,10 @@ class RecordingService : Service() {
 
         // Only this service changes the recording state; everyone else reads it through Recorder.
         private val mutableState = MutableStateFlow<RecState>(RecState.Idle)
-        private val mutableLevels = MutableStateFlow(FloatArray(0))
         val state: StateFlow<RecState> = mutableState.asStateFlow()
-        val levels: StateFlow<FloatArray> = mutableLevels.asStateFlow()
 
         private const val TAG = "RecordingService"
-        private const val LEVEL_INTERVAL_MS = 60L
-        private const val MAX_LEVELS = 240
-
-        /** While no screen shows the waveform: how many times slower levels are read, each drawn as that many. */
-        private const val AWAY_STEPS = 4
-
-        /** The crescendo a screen opens on mid-take: over how many of the newest bars it rises, from what height. */
-        private const val CRESCENDO_BARS = 40
-        private const val CRESCENDO_FLOOR = 0.15f
         private const val STORAGE_CHECK_MS = 15_000L
-
-        /** Android's word that a volume changed: hidden, yet sent at once (the settings it keeps follow 0.5 s late). */
-        private const val VOLUME_CHANGED_ACTION = "android.media.VOLUME_CHANGED_ACTION"
-
-        /** A muted speaker counts as this quiet, so the mix's sums stay finite. */
-        private const val QUIETEST_DB = -60f
 
         /** How long a take started on sound waits for it ([listen]) before it is dropped. */
         private const val LISTEN_MS = 10 * 60 * 1000L

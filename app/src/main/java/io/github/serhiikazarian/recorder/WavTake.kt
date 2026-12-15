@@ -1,6 +1,7 @@
 package io.github.serhiikazarian.recorder
 
 import android.annotation.SuppressLint
+import android.content.Context
 import android.media.AudioDeviceInfo
 import android.media.AudioFormat
 import android.media.AudioRecord
@@ -251,6 +252,27 @@ class WavTake private constructor(private val record: AudioRecord, private val c
                 throw e
             }
             return WavTake(record, channels, rate)
+        }
+
+        /**
+         * A recorder, if the phone gives one: from the best microphone path it allows ([AudioInput.sources]), stereo
+         * first, then mono, at [rate] or else at [RATE]. Null when it refuses them all.
+         */
+        fun openBest(context: Context, music: Boolean, rate: Int): WavTake? {
+            val device = AudioInput.chosenDevice(context)
+            // An overdub's 44.1 kHz the phone refuses is asked again at its own 48 kHz: the mix converts the backing.
+            for (tried in listOf(rate, RATE).distinct()) {
+                for (source in AudioInput.sources(context, music)) {
+                    for (channels in intArrayOf(2, 1)) {
+                        try {
+                            return open(source, channels, device, tried)
+                        } catch (e: Exception) {
+                            Log.w(TAG, "WAV refused from source $source with $channels channel(s) at $tried Hz", e)
+                        }
+                    }
+                }
+            }
+            return null
         }
     }
 }

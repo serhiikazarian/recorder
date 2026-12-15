@@ -94,7 +94,7 @@ object Recorder {
     val state: StateFlow<RecState> = RecordingService.state
 
     /** Recent input levels, oldest first, each 0..1. Only filled while someone is collecting. */
-    val levels: StateFlow<FloatArray> = RecordingService.levels
+    val levels: StateFlow<FloatArray> = LiveLevels.levels
 
     private val mutableMessages = MutableSharedFlow<Int>(
         extraBufferCapacity = 4,
