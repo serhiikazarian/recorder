@@ -36,5 +36,5 @@ CLAUDE.md "Check and release" in order; skip no step. Releases are yours to run:
    updates, once released) and what is untried.
 9. **Memory**: save anything Serj newly picked or decided in the project memory note for that subject.
 
-Note: `.claude/settings.json` hooks (style after edits, push guard) and the EGM plugin run only in local or Remote
-Control sessions; cloud threads skip them.
+Note: `.claude/settings.json` hooks (style after edits, push guard) run only in local or Remote Control sessions;
+cloud threads skip them, so steps 1, 4 and 6 are yours there.

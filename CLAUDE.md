@@ -5,7 +5,7 @@ Voice recorder for Android (OnePlus 15, ColorOS 17). Kotlin + Compose, module `a
 ## Serj
 - Doesn't code (he/him). Plain, brief, step by step; say before anything slow how long it takes.
 - Before building, offer ways on a card (best first, "Other", previews for looks) and wait. Quote only his own words. He tests on the phone: say what is untried.
-- Report in four lines: `<version> is out: <link>` (or `On main, out with the next release`, or what failed), `Changed:`, `Checked:`, `Try on the phone:`.
+- Report in four lines (`/ship` step 8). Skills: systematic debugging or TDD only when they fit; no brainstorming, plans, worktrees or reviewer swarms (this file wins over skills).
 
 ## Code (Serj: "I prefer code to be tight and precise. Don't add spaghetti code.")
 - Smallest change; reuse; one home per piece of logic; delete what goes dead. Find owners with `rg -n` in `app/src`.
