@@ -46,6 +46,13 @@ class EdgeRulesTest {
         assertEquals(4_000L - PRE_ROLL_MS, emptyEdgeMs(start, sounding = { true }))
     }
 
+    /** Away from the knock, a short first word before a pause is sound: "Okay." ... then the talk. */
+    @Test
+    fun aShortWordBeforeAPauseIsSound() {
+        val start = levels(60 to silence, 8 to voice, 24 to silence, 60 to voice)
+        assertEquals(3_000L - PRE_ROLL_MS, emptyEdgeMs(start, sounding = null))
+    }
+
     /** Music that starts just after the knock is still where the sound begins, not the knock. */
     @Test
     fun musicRightAfterTheKnockIsNoEmptyEnd() {
