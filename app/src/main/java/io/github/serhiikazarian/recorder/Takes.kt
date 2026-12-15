@@ -10,6 +10,7 @@ import java.io.IOException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** How a stopped recording ended up ([Takes.finishRecording]). */
 enum class Saved {
@@ -46,6 +47,9 @@ object Takes {
 
     /** How long between those tries. */
     private const val FINISH_RETRY_MS = 2_000L
+
+    /** How long a save waits for a WAV take's writer to close its raw take; past that, the next start saves it. */
+    private const val WRITE_WAIT_MS = 10_000L
 
     /** After this many starts that could not build a take's file, it is written the plain way ([fileOps]). */
     private const val PLAIN_AFTER_STARTS = 3
@@ -95,13 +99,15 @@ object Takes {
      * and what it does is done before the take's card lands, so nothing can open it meanwhile. Should it not
      * work out, it is tried again a few times, and failing that on the next start: the sound stays in the raw
      * take until its file is published. How the take [end]ed says how much of it is kept ([TakeEnd.kept]), and
-     * whether one without a raw take is kept whatever it looks like ([settle]).
+     * whether one without a raw take is kept whatever it looks like ([settle]). Nothing is read before [written]: the
+     * WAV take's writer has closed its raw take; one stuck for good leaves the take, noted, to the next start.
      */
     internal fun finishRecording(
         context: Context,
         uri: Uri,
         lengthMs: Long,
         end: TakeEnd,
+        written: Job?,
         onDone: suspend (Saved, Uri) -> Unit,
     ): Job {
         val app = context.applicationContext
@@ -110,11 +116,13 @@ object Takes {
         // Should this not stick, the RECORDING entry still gets the file finished on the next start.
         if (step == Step.PUBLISH && !journal.set(uri.toString(), step)) Log.w(TAG, "Could not note $uri as stopped")
         return appScope.launch {
+            val closed = written == null || withTimeoutOrNull(WRITE_WAIT_MS) { written.join() } != null
+            if (!closed) Log.w(TAG, "The writer of $uri is stuck: left to the next start")
             val file = fileOps(app, uri, end)
             Recordings.listAsSaving(app, uri, lengthMs)
-            var settled = settle(step, file)
+            var settled = closed && settle(step, file)
             repeat(FINISH_RETRIES) {
-                if (!settled) {
+                if (closed && !settled) {
                     delay(FINISH_RETRY_MS)
                     settled = settle(step, file)
                 }

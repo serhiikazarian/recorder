@@ -5,10 +5,13 @@ import android.content.Context
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.os.SystemClock
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+
+private const val TAG = "SoundStart"
 
 /** How much sound each look at the microphone takes, in samples at [YAMNET_RATE]: a quarter of a second. */
 private const val HOP = YAMNET_RATE / 4
@@ -20,13 +23,19 @@ private const val BUFFER_S = 4
  * Waits for a voice or music on the microphone ([StartRules]), beside the take already recording, and gives the
  * [SystemClock.elapsedRealtime] the take starts from. Listens on the take's own path ([music] as it was started), so
  * the phone never switches the take's sound for it. A listener the phone refuses starts it now, and without YAMNet
- * the level alone decides: a refused part never stops a take. The caller has checked the microphone permission.
+ * the level alone decides: a refused part never stops a take. A listener that fails later keeps the whole take, so
+ * nothing heard is cut and the take's other watches (room, time limit) never end with it. The caller has checked the microphone permission.
  */
 internal suspend fun awaitSound(context: Context, music: Boolean): Long = withContext(Dispatchers.IO) {
     val record = listener(context, music) ?: return@withContext SystemClock.elapsedRealtime()
     val from = SystemClock.elapsedRealtime()
     try {
         Yamnet.open(context).use { firstSound(record, from, it) }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Log.w(TAG, "Listening failed: the whole take is kept", e)
+        from
     } finally {
         record.release()
     }
@@ -48,8 +57,16 @@ private suspend fun firstSound(record: AudioRecord, from: Long, yamnet: Yamnet?)
         val judge = rules.hop(levelDb(hop, read), at = from + heard * 1000 / YAMNET_RATE)
         heard += read
         // Started by a loud stretch YAMNet hears as a voice or music, or by any without it.
-        if (judge && yamnet?.hearsSound(window) != false) return checkNotNull(rules.startAt)
+        if (judge && yamnet?.hears(window) != false) return checkNotNull(rules.startAt)
     }
+}
+
+/** [Yamnet.hearsSound], or yes when it fails: then the level alone decides, as without it. */
+private fun Yamnet.hears(window: FloatArray): Boolean = try {
+    hearsSound(window)
+} catch (e: Exception) {
+    Log.w(TAG, "YAMNet failed: the level alone decides", e)
+    true
 }
 
 /**
@@ -80,6 +97,6 @@ private fun listener(context: Context, source: Int): AudioRecord? = try {
     record.startRecording()
     record
 } catch (e: Exception) {
-    Log.w("SoundStart", "Cannot listen for the take's sound from source $source", e)
+    Log.w(TAG, "Cannot listen for the take's sound from source $source", e)
     null
 }

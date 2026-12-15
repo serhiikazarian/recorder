@@ -579,9 +579,10 @@ class RecordingService : Service() {
             // Thrown when stop() comes before any audio reached the file, or after a recorder error.
             TakeEnd.CUT_OFF
         }
+        val written = wavTake?.closed
         releaseRecorder()
         // Deleting can take a moment; nothing waits for it.
-        if (keep) save(active, end, how) else Takes.discard(this, active.uri)
+        if (keep) save(active, end, how, written) else Takes.discard(this, active.uri)
 
         mutableLevels.value = FloatArray(0)
         if (watching) {
@@ -602,16 +603,16 @@ class RecordingService : Service() {
      * background the app may be put to sleep halfway, and the take would wait for the next start. Meanwhile the
      * notification says that it is being saved, from Stop on, so the pill goes at once; in the app, its card comes
      * down slowly ([Recordings.saving]). Nothing kept is silent only for a take stopped as soon as it began: a longer
-     * one with no sound in it is a loss, and is said.
+     * one with no sound in it is a loss, and is said. A WAV take is read only once [written], its last sound in it.
      */
-    private fun save(active: RecState.Active, end: TakeEnd, how: Finish) {
+    private fun save(active: RecState.Active, end: TakeEnd, how: Finish, written: Job?) {
         val app = applicationContext
         val lasted = active.elapsedMs() >= HARDLY_BEGUN_MS
         val tell = how == Finish.UNEXPECTED
         val head = active.headMs
         saving++
         holdCpu()
-        val done = Takes.finishRecording(this, active.uri, active.elapsedMs(), end) { saved, file ->
+        val done = Takes.finishRecording(this, active.uri, active.elapsedMs(), end, written) { saved, file ->
             when (saved) {
                 Saved.LATER -> Recorder.warn(app, R.string.error_saving)
                 Saved.YES -> if (tell) Recorder.warn(app, R.string.error_interrupted)

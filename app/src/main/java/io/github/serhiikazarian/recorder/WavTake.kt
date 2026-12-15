@@ -15,6 +15,7 @@ import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.thread
 import kotlin.concurrent.withLock
+import kotlinx.coroutines.Job
 
 /** How much sound is read and written at a time, in milliseconds: at most this much is lost to a kill. */
 private const val CHUNK_MS = 50
@@ -41,6 +42,10 @@ class WavTake private constructor(private val record: AudioRecord, private val c
 
     @Volatile private var paused = false
     private var pump: Thread? = null
+
+    /** Done once the pump has closed the file, the last of its sound in it; null before [start]. */
+    @Volatile var closed: Job? = null
+        private set
 
     /** Frames written into the file so far. */
     @Volatile var written = 0L
@@ -74,7 +79,14 @@ class WavTake private constructor(private val record: AudioRecord, private val c
             runStart -= read / (channels * 2)
         }
         running = true
-        pump = thread(name = "wav-take") { pump(out, onError, onRerouted) }
+        val done = Job().also { closed = it }
+        pump = thread(name = "wav-take") {
+            try {
+                pump(out, onError, onRerouted)
+            } finally {
+                done.complete()
+            }
+        }
     }
 
     fun pause() {
@@ -116,7 +128,10 @@ class WavTake private constructor(private val record: AudioRecord, private val c
     /** The loudest sample since the last call, 0 to 32767, as MediaRecorder.getMaxAmplitude gives. */
     fun maxAmplitude(): Int = peak.getAndSet(0)
 
-    /** Stops, waits for the last sound to reach the file, and lets the microphone go. Safe to call more than once. */
+    /**
+     * Stops, waits a moment for the last sound to reach the file, and lets the microphone go. Safe to call more than
+     * once. A storage slower than that still writes on: whoever reads the raw take waits for [closed].
+     */
     fun release() {
         lock.withLock {
             running = false
