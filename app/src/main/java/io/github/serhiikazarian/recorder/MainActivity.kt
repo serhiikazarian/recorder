@@ -216,7 +216,7 @@ class MainActivity : ComponentActivity() {
             share = ::share,
             openBackgroundSetup = { showBackgroundSetup = true },
             openMicrophone = { showMicrophone = true },
-            checkForUpdates = viewModel::checkForUpdates,
+            checkForUpdates = viewModel.updates::check,
             countdownTick = viewModel::countdownTick,
         )
     }
@@ -255,17 +255,17 @@ class MainActivity : ComponentActivity() {
         if (showMicrophone) MicrophoneSettings(onDismiss = { showMicrophone = false })
 
         // A downloaded update goes to the installer as soon as it is ready.
-        val readyApk = viewModel.readyApk
+        val readyApk = viewModel.updates.readyApk
         LaunchedEffect(readyApk) { if (readyApk != null) installReadyUpdate() }
 
-        viewModel.update?.let { shown ->
+        viewModel.updates.update?.let { shown ->
             UpdateDialog(
                 state = shown,
                 actions = remember {
                     UpdateActions(
-                        update = viewModel::downloadUpdate,
+                        update = viewModel.updates::download,
                         allowInstall = { Updater.openInstallPermission(this) },
-                        cancel = viewModel::closeUpdate,
+                        cancel = viewModel.updates::close,
                     )
                 },
             )
@@ -319,9 +319,9 @@ class MainActivity : ComponentActivity() {
 
     /** Opens Android's installer on a downloaded update, once Recorder may install apps. */
     private fun installReadyUpdate() {
-        val apk = viewModel.readyApk ?: return
+        val apk = viewModel.updates.readyApk ?: return
         if (!Updater.canInstall(this)) return // the dialog is asking for that
-        viewModel.installStarted(Updater.install(this, apk))
+        viewModel.updates.installStarted(Updater.install(this, apk))
     }
 
     /**
