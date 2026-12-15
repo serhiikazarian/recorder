@@ -26,12 +26,6 @@ import io.github.serhiikazarian.recorder.AudioInput
 import io.github.serhiikazarian.recorder.R
 import io.github.serhiikazarian.recorder.Updater
 
-/**
- * How far the title's ⋮ and the categories' × stand from the edge: the card's 16 dp inset + its row's 4 dp,
- * so they line up with the cards' ⋮.
- */
-internal val EndColumn = 20.dp
-
 /** How fast the title fades out under the selection bar and back in. */
 private const val HEADER_FADE_MS = 180
 

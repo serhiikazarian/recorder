@@ -45,7 +45,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -56,6 +55,12 @@ import io.github.serhiikazarian.recorder.formatClock
 
 /** The space on each side of a card, and of the search field above them. */
 internal val CardInset = 16.dp
+
+/**
+ * How far the title's ⋮ and the categories' × stand from the edge: the card's 16 dp inset + its row's 4 dp,
+ * so they line up with the cards' ⋮.
+ */
+internal val EndColumn = CardInset + 4.dp
 
 /** How fast a card changes shade as it is selected. */
 private const val CARD_SHADE_MS = 200

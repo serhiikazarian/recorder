@@ -16,7 +16,7 @@ internal sealed interface ListDialog {
     data class Delete(val ids: Set<Long>) : ListDialog
 }
 
-internal val DialogSaver = Saver<ListDialog?, LongArray>(
+internal val ListDialogSaver = Saver<ListDialog?, LongArray>(
     save = { dialog ->
         when (dialog) {
             null -> null

@@ -16,7 +16,7 @@ Voice recorder for Android (OnePlus 15, ColorOS 17). Kotlin + Compose, module `a
 ## Map
 - Saving: `RecordingService`, `Takes` (raw take, journal), `SaveAhead`, `TakeCopy`, `Recovery.kt` (`settle`, `trimInSteps`, `lengthAgrees`), `Trims`, `Recordings` (MediaStore), `RecordingNotification`. Decoder: `Peaks.decodeAudio`. Mic: `AudioInput`, `TakeWays`, `WavTake` (clean path).
 - YAMNet (fetched, hash-checked at build): `Yamnet.hearsSound`, `SoundTag`, `Hearing`, `SoundTags`.
-- Overdub: `Mixdown`, `Mix` (`MixNote`), `Lead`, `Sung`, `Heard`, `Bleed`, `Echo`, `BackingTrack`.
+- Overdub: `Mixdown`, `Mix` (`MixNote`), `Lead`, `Sung`, `Heard`, `Bleed`, `Echo`, `BackingTrack`, `SpeakerVolume`.
 - Start on sound: `SoundStart`, `StartRules`. Trim ends: `EdgeRules`, `EmptyEdges`, `ui/TrimEdges`, `ui/TrimZoom`.
 - `Player`, `PlayRules`, `PlaySession`, `RecorderApp`, `MainViewModel`, `ui/Controls`. Play build type `play` (no updater), `store/`, `PRIVACY.md`, `SIGNING.md`.
 

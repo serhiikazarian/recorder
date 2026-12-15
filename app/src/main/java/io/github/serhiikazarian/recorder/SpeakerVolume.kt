@@ -19,7 +19,7 @@ private const val VOLUME_CHANGED_ACTION = "android.media.VOLUME_CHANGED_ACTION"
 private const val QUIETEST_DB = -60f
 
 /**
- * Plays an overdub's backing at the phone's volume, held under its ceiling on the speaker ([BackingTrack.playAt]), and
+ * Keeps an overdub's backing at the phone's volume, held under its ceiling on the speaker ([BackingTrack.playAt]), and
  * notes, for the mix, how loud the speaker plays it from the voice's frame now on ([Volume]), so its copy in the voice
  * is taken out at the loudness it had. Every press is noted, over the ceiling too: the voice hushes there. From [watch]
  * until [release], on the main thread; [service] and [scope] are the recording's.

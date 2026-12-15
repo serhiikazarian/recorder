@@ -95,6 +95,16 @@ internal fun Mark(text: Int, color: Color, modifier: Modifier) {
 internal val SoundTag.color: Color
     @Composable get() = if (this == SoundTag.OVERDUB) MaterialTheme.colorScheme.tertiary else HeardPink
 
+/** A category's name on its chip: a whole word (Serj: "full words ... з маленьких літер"), an overdub's овердаб. */
+internal val SoundTag.word: Int
+    get() = when (this) {
+        SoundTag.VOICE -> R.string.category_voice
+        SoundTag.MUSIC -> R.string.category_music
+        SoundTag.NOISE -> R.string.category_noise
+        SoundTag.SILENCE -> R.string.category_silence
+        SoundTag.OVERDUB -> R.string.category_overdub
+    }
+
 /** The three letters for what a recording sounds like. */
 internal val SoundTag.mark: Int
     get() = when (this) {

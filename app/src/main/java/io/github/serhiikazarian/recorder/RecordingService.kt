@@ -330,7 +330,7 @@ class RecordingService : Service() {
         audio().addOnModeChangedListener(mainExecutor, callWatch)
         watching = true
         jobs = scope.launch {
-            launch { LiveLevels.feed(::readAmplitude) }
+            launch { LiveLevels.feed(::readAmplitude) { state.value as? RecState.Active } }
             launch { watchStorage() }
             launch { watchLimit() }
         }

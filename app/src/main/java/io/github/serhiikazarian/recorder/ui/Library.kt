@@ -81,7 +81,7 @@ internal fun LibraryPane(
     initialSearch: String? = null,
     initialCategory: SoundTag? = null,
 ) {
-    var dialog by rememberSaveable(stateSaver = DialogSaver) { mutableStateOf<ListDialog?>(null) }
+    var dialog by rememberSaveable(stateSaver = ListDialogSaver) { mutableStateOf<ListDialog?>(null) }
     // Long-pressing a recording starts selection mode; it ends when nothing is selected.
     var selected by rememberSaveable(stateSaver = IdsSaver) { mutableStateOf(initialSelection) }
     // A deleted playing recording keeps its open row, so it leaves in one move instead of folding up

@@ -33,12 +33,13 @@ internal object LiveLevels {
     }
 
     /**
-     * Feeds the on-screen waveform from [readAmplitude] (the loudest since last asked) until the take ends. While no
+     * Feeds the on-screen waveform from [readAmplitude] (the loudest since last asked) while [active] gives the take,
+     * till it gives none. While no
      * screen shows it, levels are read [AWAY_STEPS] times slower and kept as a legato line rising into the present
      * ([crescendo]), so a screen opened mid-take finds it ready (Serj: "not at the moment of the switch"); the live
      * levels then run on from it.
      */
-    suspend fun feed(readAmplitude: () -> Int) {
+    suspend fun feed(readAmplitude: () -> Int, active: () -> RecState.Active?) {
         var heard = levels.value
         mutableLevels.subscriptionCount
             .map { it > 0 }
@@ -48,7 +49,7 @@ internal object LiveLevels {
                 readAmplitude() // resets the peak accumulated before
                 while (true) {
                     delay(LEVEL_INTERVAL_MS * steps)
-                    val active = RecordingService.state.value as? RecState.Active ?: break
+                    val active = active() ?: break
                     if (active.paused) continue
                     val level = levelOf(readAmplitude(), active.scale)
                     heard = appendLegato(heard, level, steps, MAX_LEVELS)

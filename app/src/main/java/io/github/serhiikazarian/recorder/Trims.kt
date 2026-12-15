@@ -146,7 +146,10 @@ object Trims {
             // so the note that lets it finish later is never overwritten, and it is put to the user again: refused at
             // start, or its recording not listed then, it would hold up every trim till the next start.
             if (!finishInterruptedTrim(context)) {
-                stuck.value = interruptedId(context)
+                // Shut again before it is asked about: a no at start let it go, and a yes rewrites it.
+                val id = interruptedId(context)
+                if (held == null && id != null) held = id to holdForTrim(id)
+                stuck.value = id
                 return false
             }
             val prefs = Recordings.prefs(context)
