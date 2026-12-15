@@ -78,7 +78,7 @@ internal fun ConfirmDialog(
         title = title,
         text = { Text(text, style = BodyType) },
         confirmButton = {
-            TextButton(onClick = onConfirm) { Text(confirm, style = BodyType, fontWeight = FontWeight.SemiBold) }
+            MainButton(confirm, onConfirm)
         },
         dismissButton = { NeutralButton(stringResource(R.string.action_cancel), onDismiss) },
     )
@@ -120,9 +120,7 @@ internal fun RenameDialog(initial: String, onConfirm: (String) -> Unit, onDismis
             )
         },
         confirmButton = {
-            TextButton(onClick = { onConfirm(clean) }, enabled = clean.isNotEmpty()) {
-                Text(stringResource(R.string.action_save), style = BodyType, fontWeight = FontWeight.SemiBold)
-            }
+            MainButton(stringResource(R.string.action_save), { onConfirm(clean) }, enabled = clean.isNotEmpty())
         },
         dismissButton = { NeutralButton(stringResource(R.string.action_cancel), onDismiss) },
     )
@@ -137,6 +135,14 @@ fun MicPermissionDialog(onDismiss: () -> Unit, onOpenSettings: () -> Unit) {
         onConfirm = onOpenSettings,
         onDismiss = onDismiss,
     )
+}
+
+/** A dialog's main button: the step it's for, in bold. */
+@Composable
+internal fun MainButton(label: String, onClick: () -> Unit, enabled: Boolean = true) {
+    TextButton(onClick = onClick, enabled = enabled) {
+        Text(label, style = BodyType, fontWeight = FontWeight.SemiBold)
+    }
 }
 
 @Composable

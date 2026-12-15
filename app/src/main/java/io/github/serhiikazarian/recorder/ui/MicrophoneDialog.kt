@@ -21,7 +21,6 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -36,7 +35,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.offset
@@ -147,9 +145,7 @@ fun MicrophoneDialog(ui: MicrophoneUi, actions: MicrophoneActions) {
             }
         },
         confirmButton = {
-            TextButton(onClick = actions.dismiss) {
-                Text(stringResource(R.string.background_done), style = BodyType, fontWeight = FontWeight.SemiBold)
-            }
+            MainButton(stringResource(R.string.background_done), actions.dismiss)
         },
     )
 }

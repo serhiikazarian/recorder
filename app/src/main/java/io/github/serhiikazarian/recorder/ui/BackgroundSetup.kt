@@ -25,7 +25,6 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -134,18 +133,9 @@ fun BackgroundSetupDialog(status: BackgroundStatus, actions: BackgroundActions) 
             }
         },
         confirmButton = {
-            TextButton(onClick = actions.done) {
-                Text(stringResource(R.string.background_done), style = BodyType, fontWeight = FontWeight.SemiBold)
-            }
+            MainButton(stringResource(R.string.background_done), actions.done)
         },
-        dismissButton = {
-            TextButton(
-                onClick = actions.dismiss,
-                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
-            ) {
-                Text(stringResource(R.string.background_back), style = BodyType)
-            }
-        },
+        dismissButton = { NeutralButton(stringResource(R.string.background_back), actions.dismiss) },
     )
 }
 

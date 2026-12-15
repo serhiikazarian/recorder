@@ -17,7 +17,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -36,7 +35,6 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.serhiikazarian.recorder.EmptyEdges
@@ -132,15 +130,10 @@ internal fun TrimDialog(recording: Recording, playback: PlaybackUi, actions: Rec
             }
         },
         confirmButton = {
-            TextButton(
-                onClick = {
-                    actions.trim(recording, startMs, endMs)
-                    close()
-                },
-                enabled = changed,
-            ) {
-                Text(stringResource(R.string.action_save), style = BodyType, fontWeight = FontWeight.SemiBold)
-            }
+            MainButton(stringResource(R.string.action_save), {
+                actions.trim(recording, startMs, endMs)
+                close()
+            }, enabled = changed)
         },
         dismissButton = { NeutralButton(stringResource(R.string.action_cancel), close) },
     )

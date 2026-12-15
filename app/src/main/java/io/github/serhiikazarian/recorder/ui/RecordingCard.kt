@@ -54,6 +54,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -132,8 +133,8 @@ private val MarkGlow = 6.dp
 /** How strong a mark's glow is (1 = its full colour). */
 private const val MARK_GLOW_ALPHA = 0.55f
 
-/** How wide the soft fade is at the end of a sliding name too long to fit. */
-private val TitleFade = 32.dp
+/** How wide the soft fade is at the end of a sliding name too long to fit, and of the category chips (Serj: "a little softer"). */
+private val EndFade = 32.dp
 
 /** How fast the play disc turns red and back. */
 private const val DISC_LIGHT_MS = 280
@@ -381,7 +382,7 @@ private fun CardTitle(
                 // A name too long to fit slides past once when its recording starts playing.
                 modifier = Modifier
                     .weight(1f, fill = false)
-                    .then(if (marquee) Modifier.fadeWhenCut { fullWidth }.basicMarquee(iterations = 1) else Modifier),
+                    .then(if (marquee) Modifier.fadeEnd { fullWidth > size.width }.basicMarquee(1) else Modifier),
             )
             BookmarkMark(recording.bookmarked)
             // Stays beside the name while the recording repeats; tapping it turns that off.
@@ -490,18 +491,18 @@ private fun ghostThenGone() = keyframes {
 }
 
 /**
- * Fades the end of a sliding name softly into the card when it is wider ([fullWidth]) than its room,
- * instead of cutting it off.
+ * Fades the end of what is cut off (a sliding name, chips with more to scroll to) softly over [EndFade]
+ * while [cut], instead of a hard edge.
  */
-private fun Modifier.fadeWhenCut(fullWidth: () -> Int): Modifier = this
+internal fun Modifier.fadeEnd(cut: DrawScope.() -> Boolean): Modifier = this
     .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
     .drawWithContent {
         drawContent()
-        if (fullWidth() <= size.width) return@drawWithContent
-        // A mask, not a colour on screen: it keeps the name as it is, then thins it out to nothing.
+        if (!cut()) return@drawWithContent
+        // A mask, not a colour on screen: it keeps the content as it is, then thins it out to nothing.
         val fade = Brush.horizontalGradient(
             listOf(Color.Black, Color.Transparent),
-            startX = size.width - TitleFade.toPx(),
+            startX = size.width - EndFade.toPx(),
             endX = size.width,
         )
         drawRect(fade, blendMode = BlendMode.DstIn)

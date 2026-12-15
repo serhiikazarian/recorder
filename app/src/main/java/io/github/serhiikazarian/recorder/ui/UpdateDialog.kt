@@ -8,13 +8,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.github.serhiikazarian.recorder.R
 import io.github.serhiikazarian.recorder.Release
@@ -62,11 +60,7 @@ fun UpdateDialog(state: UpdateUi, actions: UpdateActions) {
             { UpdateText(text, progress) }
         },
         confirmButton = {
-            if (confirm != null) {
-                TextButton(onClick = confirm.second) {
-                    Text(confirm.first, style = BodyType, fontWeight = FontWeight.SemiBold)
-                }
-            }
+            if (confirm != null) MainButton(confirm.first, confirm.second)
         },
         dismissButton = if (dismiss == null) {
             null

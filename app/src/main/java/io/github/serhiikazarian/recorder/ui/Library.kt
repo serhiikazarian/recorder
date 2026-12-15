@@ -51,14 +51,11 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
@@ -97,9 +94,6 @@ import kotlinx.coroutines.delay
 
 /** Space between the category chips. */
 private val ChipGap = 8.dp
-
-/** How wide the soft edge is where the category chips scroll out before the × (Serj: "a little softer"). */
-private val ChipFade = 32.dp
 
 /**
  * How far the title's ⋮ and the categories' × stand from the edge: the card's 16 dp inset + its row's 4 dp,
@@ -492,7 +486,7 @@ private fun CategoryRow(filter: ListFilter, all: List<Recording>, modifier: Modi
     Row(modifier.padding(start = CardInset).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         val scroll = rememberScrollState()
         Row(
-            Modifier.weight(1f).fadeEnd(scroll.canScrollForward).horizontalScroll(scroll),
+            Modifier.weight(1f).fadeEnd { scroll.canScrollForward }.horizontalScroll(scroll),
             horizontalArrangement = Arrangement.spacedBy(ChipGap),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -512,18 +506,6 @@ private fun CategoryRow(filter: ListFilter, all: List<Recording>, modifier: Modi
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-    }
-}
-
-/** Chips cut off at the end dissolve over [ChipFade] instead of a hard edge, while there are more to scroll to. */
-private fun Modifier.fadeEnd(more: Boolean) = if (!more) {
-    this
-} else {
-    graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen).drawWithContent {
-        drawContent()
-        val start = size.width - ChipFade.toPx()
-        val fade = Brush.horizontalGradient(listOf(Color.Black, Color.Transparent), start, size.width)
-        drawRect(fade, blendMode = BlendMode.DstIn)
     }
 }
 
