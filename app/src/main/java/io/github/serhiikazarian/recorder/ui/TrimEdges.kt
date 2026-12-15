@@ -66,6 +66,28 @@ internal fun EmptyEdges.framed(range: ClosedFloatingPointRange<Float>, duration:
 )
 
 /**
+ * The help with the empty ends (snap, tick, glow, zoom in) until a handle has been let go on each of them; then it
+ * stays out of the way until Trim opens again (Serj: "not to intervene anymore until next opening").
+ */
+internal class EdgeHelp(private val duration: Float) {
+    private val settled = mutableSetOf<Grip>()
+
+    /** [edges] while one of them is still to be dealt with; null once each has been. */
+    fun helping(edges: EmptyEdges?): EmptyEdges? =
+        edges?.takeIf { e -> listOf(Grip.Start, Grip.End).any { e.edgeOf(it, duration) != null && it !in settled } }
+
+    /**
+     * Where the bar zooms in to ([framed]) if [grip]'s handle was let go on its empty end of [edges] in [range], which
+     * then counts as dealt with; null if not, or once each end has been.
+     */
+    fun letGo(edges: EmptyEdges?, grip: Grip, range: ClosedFloatingPointRange<Float>): TrimView? =
+        helping(edges)?.takeIf { it.holds(grip, range, duration) }?.let {
+            settled += grip
+            it.framed(range, duration)
+        }
+}
+
+/**
  * Pulls a dragged handle onto its empty end, like a detent: within reach it sits right on it. [on] says whether the
  * handle was already there when grabbed, so touching it there does not count as landing.
  */

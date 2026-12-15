@@ -1,5 +1,6 @@
 package io.github.serhiikazarian.recorder
 
+import io.github.serhiikazarian.recorder.ui.EdgeHelp
 import io.github.serhiikazarian.recorder.ui.EdgeSnap
 import io.github.serhiikazarian.recorder.ui.EndTicks
 import io.github.serhiikazarian.recorder.ui.Grip
@@ -8,9 +9,11 @@ import io.github.serhiikazarian.recorder.ui.edgeOf
 import io.github.serhiikazarian.recorder.ui.framed
 import io.github.serhiikazarian.recorder.ui.gripAt
 import io.github.serhiikazarian.recorder.ui.moveHandle
+import io.github.serhiikazarian.recorder.ui.onBothHandles
 import io.github.serhiikazarian.recorder.ui.tagShownAt
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -57,6 +60,15 @@ class TrimTest {
         val range = 10_000f..50_000f
         assertEquals(Grip.Start, gripAt(10_000f, range, dotMs = 10_000f))
         assertEquals(Grip.End, gripAt(50_000f, range, dotMs = 50_000f))
+    }
+
+    /** Serj, 5.11: on a very short part both handles are under the finger, and the way it moves picks one. */
+    @Test
+    fun aTouchOnOverlappingHandlesIsOnBoth() {
+        val short = 10_000f..11_000f
+        assertTrue(onBothHandles(10_500f, short, reachMs = 600f))
+        assertFalse(onBothHandles(9_500f, short, reachMs = 600f))
+        assertFalse(onBothHandles(30_000f, 10_000f..50_000f, reachMs = 600f))
     }
 
     @Test
@@ -129,6 +141,24 @@ class TrimTest {
         assertEquals(1_400f, snap.pull(1_400f, edge = 1_200f, reachMs = 100f))
         assertEquals(1_200f, snap.pull(1_250f, edge = 1_200f, reachMs = 100f))
         assertTrue(snap.landed)
+    }
+
+    /** Serj, 5.11: once a handle has been let go on each empty end there is, the help stops until Trim reopens. */
+    @Test
+    fun theHelpStopsOnceEachEmptyEndIsDealtWith() {
+        val both = EmptyEdges(leadMs = 1_000, tailMs = 2_000)
+        val help = EdgeHelp(duration = 10_000f)
+        assertNull(help.letGo(both, Grip.Start, 500f..10_000f))
+        assertNotNull(help.letGo(both, Grip.Start, 1_000f..10_000f))
+        assertEquals(both, help.helping(both))
+        assertNotNull(help.letGo(both, Grip.End, 1_000f..8_000f))
+        assertNull(help.helping(both))
+        assertNull(help.letGo(both, Grip.End, 1_000f..8_000f))
+
+        val leadOnly = EmptyEdges(leadMs = 1_000, tailMs = 0)
+        val once = EdgeHelp(duration = 10_000f)
+        assertNotNull(once.letGo(leadOnly, Grip.Start, 1_000f..10_000f))
+        assertNull(once.helping(leadOnly))
     }
 
     /** Grabbed where it already sits on its end: no second tick there. */

@@ -69,6 +69,13 @@ internal fun gripAt(touchedMs: Float, range: ClosedFloatingPointRange<Float>, do
     }
 }
 
+/**
+ * Whether a touch at [touchedMs] lands on both handles at once, each within [reachMs] of it: on a very short part they
+ * overlap, and which one moves is then up to the way the finger first goes (Serj: it grabbed the one that was stuck).
+ */
+internal fun onBothHandles(touchedMs: Float, range: ClosedFloatingPointRange<Float>, reachMs: Float) =
+    abs(touchedMs - range.start) <= reachMs && abs(touchedMs - range.endInclusive) <= reachMs
+
 /** [range] with the [grip]ped handle moved to [ms], keeping at least [MIN_LENGTH_MS] between the two. */
 internal fun moveHandle(
     grip: Grip,
@@ -83,7 +90,8 @@ internal fun moveHandle(
 
 /**
  * What a touch on the trim bar does (see [dragGrips]): it moves the nearest handle or the dot, or, with two fingers,
- * zooms. A handle snaps onto its empty end in [edges], with a tick, and tells [onLand]. The gesture outlives
+ * zooms. A handle snaps onto its empty end in [edges], with a tick, and tells [onLand], until each end has been let go on
+ * ([EdgeHelp]). The gesture outlives
  * recompositions, so it reads the latest of everything given.
  */
 @Composable
@@ -102,6 +110,7 @@ internal fun rememberTouch(
 ): suspend PointerInputScope.() -> Unit {
     val currentRange by rememberUpdatedState(range)
     val currentEdges by rememberUpdatedState(edges)
+    val help = remember(duration) { EdgeHelp(duration) }
     val currentOnLand by rememberUpdatedState(onLand)
     val currentDot by rememberUpdatedState(dot)
     val currentOnRangeChange by rememberUpdatedState(onRangeChange)
@@ -121,9 +130,7 @@ internal fun rememberTouch(
                 onDotMove = { if (drag.moveTo(it)) currentOnHold() }, // Grabbed: silent until let go.
                 onLetGo = { grip, kept ->
                     // Let go on its empty end, the bar zooms in onto what is left to trim (Serj).
-                    currentEdges?.takeIf { it.holds(grip, kept, duration) }?.let {
-                        zoom.frame(scope, it.framed(kept, duration), currentStill)
-                    }
+                    help.letGo(currentEdges, grip, kept)?.let { zoom.frame(scope, it, currentStill) }
                     drag.letGo()?.let { currentOnSeek(it.toLong()) }
                     if (grip != Grip.Dot) {
                         val at = currentDot?.invoke()
@@ -145,7 +152,7 @@ internal fun rememberTouch(
                 onPinch = zoom::pinch,
                 onPinchEnd = { zoom.settle(scope, currentStill, tick) },
                 onSnap = tick,
-                edgeOf = { currentEdges?.edgeOf(it, duration) },
+                edgeOf = { help.helping(currentEdges)?.edgeOf(it, duration) },
                 onLand = {
                     tick()
                     currentOnLand(it)
@@ -222,13 +229,14 @@ private suspend fun PointerInputScope.dragGrips(
 ) {
     val inset = HandleRadius.toPx()
     fun msAt(x: Float) = view().msAt((x - inset) / (size.width - 2 * inset), duration)
-    fun reachMs() = SnapReach.toPx() / (size.width - 2 * inset) * view().span
+    fun msAcross(px: Float) = px / (size.width - 2 * inset) * view().span
     awaitEachGesture {
         val down = awaitFirstDown()
+        down.consume()
         val touched = msAt(down.position.x)
         val before = range()
         val dotBefore = dotMs()
-        val grip = gripAt(touched, before, dotBefore)
+        val grip = takeGrip(down, touched, before, dotBefore, msAcross(HandleRadius.toPx())) ?: return@awaitEachGesture
         // Kept here too, as the window may not have caught up with the last move yet.
         var latest = before
         val ticks = EndTicks()
@@ -241,7 +249,7 @@ private suspend fun PointerInputScope.dragGrips(
                 onDotMove(at)
                 if (ticks.movedTo(at, latest)) onSnap()
             } else {
-                latest = moveHandle(grip, snap.pull(ms, edge, reachMs()), latest, duration)
+                latest = moveHandle(grip, snap.pull(ms, edge, msAcross(SnapReach.toPx())), latest, duration)
                 onRangeChange(latest)
                 when {
                     snap.landed -> onLand(grip)
@@ -253,9 +261,10 @@ private suspend fun PointerInputScope.dragGrips(
         // At the bar's side, the handle can go no further on screen.
         fun pushes(x: Float) = (grip == Grip.Start && x <= inset) || (grip == Grip.End && x >= size.width - inset)
 
-        moveTo(touched)
-        down.consume()
-        val moved = followHeld(down.id, ::pushes, { onPush(grip, it) }) { moveTo(msAt(it)) }
+        // Picked by its first move, the handle starts where the finger is now; a second finger meanwhile: a pinch.
+        val pinching = currentEvent.changes.count { it.pressed } > 1
+        if (!pinching) moveTo(msAt((currentEvent.changes.firstOrNull { it.id == down.id } ?: down).position.x))
+        val moved = !pinching && followHeld(down.id, ::pushes, { onPush(grip, it) }) { moveTo(msAt(it)) }
         if (moved) {
             onLetGo(grip, latest)
         } else {
@@ -263,6 +272,30 @@ private suspend fun PointerInputScope.dragGrips(
             pinch(size.width - 2 * inset, view, ::msAt, onPinch)
             onPinchEnd()
         }
+    }
+}
+
+/**
+ * What the finger [down] at [touchedMs] takes: the nearest grip ([gripAt]), or, on both handles at once
+ * ([onBothHandles], within [reachMs]), the handle on the side it first moves to past the touch slop: [Grip.Start] to
+ * the left, [Grip.End] to the right. Null if it lifts first; a second finger takes [Grip.Start], moving nothing.
+ */
+private suspend fun AwaitPointerEventScope.takeGrip(
+    down: PointerInputChange,
+    touchedMs: Float,
+    range: ClosedFloatingPointRange<Float>,
+    dotMs: Float?,
+    reachMs: Float,
+): Grip? {
+    if (!onBothHandles(touchedMs, range, reachMs)) return gripAt(touchedMs, range, dotMs)
+    while (true) {
+        val event = awaitPointerEvent()
+        if (event.changes.count { it.pressed } > 1) return Grip.Start
+        val change = event.changes.firstOrNull { it.id == down.id } ?: return null
+        if (!change.pressed) return null
+        if (change.positionChanged()) change.consume()
+        val dx = change.position.x - down.position.x
+        if (abs(dx) > viewConfiguration.touchSlop) return if (dx < 0) Grip.Start else Grip.End
     }
 }
 
