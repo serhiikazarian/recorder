@@ -1,0 +1,1 @@
+- A new recording's card shows its real length while it is being saved: it no longer reads a second longer, then drops (the clock counted the Stop tap and the mic's start, which the file leaves out).

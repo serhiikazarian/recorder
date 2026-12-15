@@ -601,7 +601,7 @@ class RecordingService : Service() {
         val tell = how == Finish.UNEXPECTED
         val head = active.headMs
         holdCpu()
-        val done = Takes.finishRecording(this, active.uri, active.elapsedMs(), end, written) { saved, file ->
+        val done = Takes.finishRecording(this, active.uri, head, end, written) { saved, file ->
             when (saved) {
                 Saved.LATER -> Recorder.warn(app, R.string.error_saving)
                 Saved.YES -> if (tell) Recorder.warn(app, R.string.error_interrupted)

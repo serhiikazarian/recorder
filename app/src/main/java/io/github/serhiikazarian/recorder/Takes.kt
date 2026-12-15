@@ -105,7 +105,7 @@ object Takes {
     internal fun finishRecording(
         context: Context,
         uri: Uri,
-        lengthMs: Long,
+        headMs: Long,
         end: TakeEnd,
         written: Job?,
         onDone: suspend (Saved, Uri) -> Unit,
@@ -123,7 +123,8 @@ object Takes {
                 SaveAhead.drop(uri)
             }
             val file = fileOps(app, uri, end)
-            Recordings.listAsSaving(app, uri, lengthMs)
+            // The length its file will have: the raw take as [end] keeps it, less the [headMs] cut once saved.
+            Recordings.listAsSaving(app, uri, (rawLengthMs(app, uri, end) - headMs).coerceAtLeast(0))
             var settled = closed && settle(step, file)
             repeat(FINISH_RETRIES) {
                 if (closed && !settled) {
@@ -208,7 +209,7 @@ object Takes {
         val tries = prefs.getInt(KEY_TRIES + uri, 0)
         val file = fileOps(context, uri, TakeEnd.at(step), plain = tries >= PLAIN_AFTER_STARTS)
         val cutOff = step == Step.RECORDING
-        if (cutOff) Recordings.listAsSaving(context, uri, rawLengthMs(context, uri))
+        if (cutOff) Recordings.listAsSaving(context, uri, rawLengthMs(context, uri, TakeEnd.CUT_OFF))
         val settled = try {
             settle(step, file)
         } finally {
@@ -233,13 +234,17 @@ object Takes {
     private fun cutOffWords(context: Context) =
         if (BackgroundSetup.status(context).allSet) R.string.cut_off else R.string.cut_off_setup
 
-    /** How long the raw take of [uri] plays, for its card while it is written out; 0 when it cannot tell. */
-    private fun rawLengthMs(context: Context, uri: Uri): Long = try {
+    /**
+     * How long the recording made from the raw take of [uri] plays, as the take [end]ed ([TakeEnd.kept]), for its
+     * card while it is written out; 0 when it cannot tell.
+     */
+    private fun rawLengthMs(context: Context, uri: Uri, end: TakeEnd): Long = try {
         val wav = wavFile(context, uri)
         if (wav.exists()) {
-            FileInputStream(wav).channel.use(::readWavLayout)?.durationMs ?: 0
+            FileInputStream(wav).channel.use(::readWavLayout)?.kept(end)?.durationMs ?: 0
         } else {
-            countFrames(rawFile(context, uri))?.let { (format, frames) -> format.timeUs(frames) / 1000 } ?: 0
+            countFrames(rawFile(context, uri))
+                ?.let { (format, frames) -> format.timeUs(end.kept(frames, format.perSecond())) / 1000 } ?: 0
         }
     } catch (e: IOException) {
         0
