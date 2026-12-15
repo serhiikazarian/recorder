@@ -1,0 +1,1 @@
+- In Trim, a quiet start is marked red again when the tap on Record left a knock at the very start of the recording.

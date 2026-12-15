@@ -36,6 +36,16 @@ class EdgeRulesTest {
         assertEquals(3_000L - PRE_ROLL_MS, emptyEdgeMs(start, sounding = { it == 0 || it >= 6 }))
     }
 
+    /**
+     * Serj's take in 5.14: the knock, hidden under the start handle's line, then four quiet seconds YAMNet may hear as
+     * a voice, then the voice. The knock does not go on, so the quiet start is empty, as the same quiet at the end was.
+     */
+    @Test
+    fun theKnockIsNoSoundEvenWhenYamnetHearsTheHushAfterIt() {
+        val start = levels(3 to -15.0, 77 to -60.0, 80 to voice)
+        assertEquals(4_000L - PRE_ROLL_MS, emptyEdgeMs(start, sounding = { true }))
+    }
+
     /** Music that starts just after the knock is still where the sound begins, not the knock. */
     @Test
     fun musicRightAfterTheKnockIsNoEmptyEnd() {

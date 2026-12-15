@@ -34,6 +34,13 @@ private const val SOUND_GAP_MS = 300
  */
 private const val ROOM_MS = 150
 
+/**
+ * A sound goes on: loud again somewhere from [EDGE_HOP_MS] to this long after it, in ms. The record tap's knock, hidden
+ * under the start handle's line, does not, even when YAMNet hears a voice in the hush after it (Serj, 5.14: a take's
+ * four quiet seconds at the start went unmarked while the same quiet at its end was).
+ */
+private const val GOES_ON_MS = 1_500
+
 /** An end's sound is weighed in blocks this long, in ms... */
 internal const val EDGE_BLOCK_MS = 50
 
@@ -45,9 +52,10 @@ internal const val EDGE_HOP_MS = 500
  * [EDGE_BLOCK_MS] block's level in dB, the outermost first, and [sounding] whether YAMNet hears a voice or music in
  * the slice that begins [EDGE_HOP_MS] times its index in (null without YAMNet: any sound will do). The first block
  * [GATE_DB] over the room ([ROOM_MS]) and less than [UNDER_MIDDLE_DB] under the loud middle ([MIDDLE_SHARE]), heard
- * as sounding in its slice and the next one too, is heard as sound: a voice or music goes on, where the record tap's knock, heard as a
- * drum for a moment, does not. The sound began where the loud blocks right before it began, gaps under [SOUND_GAP_MS]
- * bridged (Serj, 4.99: "start suggestion proposed to cut too much"). Empty up to there for more than
+ * as sounding in its slice and the next one too, and loud again within [GOES_ON_MS], is heard as sound: a voice or
+ * music goes on, where the record tap's knock, heard as a drum for a moment, does not. The sound began where the loud
+ * blocks right before it began, gaps under [SOUND_GAP_MS] bridged (Serj, 4.99: "start suggestion proposed to cut too
+ * much"). Empty up to there for more than
  * [SHORTEST_EDGE_MS], the empty end stops [PRE_ROLL_MS] short of it, so no first syllable is cut; otherwise, or when
  * nothing sounds, 0.
  */
@@ -65,7 +73,10 @@ internal fun emptyEdgeMs(levels: DoubleArray, sounding: ((Int) -> Boolean)?): Lo
 
     fun loud(block: Int) = levels[block] >= quietestSound
 
-    val heardAt = levels.indices.firstOrNull { loud(it) && sounds(it) } ?: return 0
+    fun goesOn(block: Int) =
+        (block + blocksPerHop until minOf(block + GOES_ON_MS / EDGE_BLOCK_MS, levels.size)).any { loud(it) }
+
+    val heardAt = levels.indices.firstOrNull { loud(it) && goesOn(it) && sounds(it) } ?: return 0
     val gap = SOUND_GAP_MS / EDGE_BLOCK_MS
     var first = heardAt
     var block = heardAt - 1
