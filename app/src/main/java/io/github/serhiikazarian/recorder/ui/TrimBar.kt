@@ -160,9 +160,11 @@ internal fun TrimBar(
     val reveal = rememberReveal(peaks)
     val zoom = remember(duration) { TrimZoom(duration) }
     val detail = remember(peaks, finePeaks) { peaks?.let { WaveDetail(it, finePeaks) } }
-    val edgeFlash = rememberEdgeFlash(edges, still)
+    // Checked once, as the ends are found: an end its handle has already reached stays unmarked.
+    val marked = remember(edges) { edges?.notReached(range, duration) }
+    val edgeFlash = rememberEdgeFlash(marked, still)
     val edgeRed = remember(look.card) { EdgeRed(look.card.toArgb()) }
-    val touch = rememberTouch(duration, zoom, range, shownDot, drag, still, edges, onRangeChange, onSeek, onHold) {
+    val touch = rememberTouch(duration, zoom, range, shownDot, drag, still, marked, onRangeChange, onSeek, onHold) {
         edgeFlash.land(it)
     }
 
@@ -177,7 +179,7 @@ internal fun TrimBar(
             .pointerInput(duration, block = touch),
     ) {
         val bar = barLayout(duration, zoom.view)
-        edges?.let { drawEdges(it, bar, edgeFlash, edgeRed) }
+        marked?.let { drawEdges(it, bar, edgeFlash, edgeRed) }
         detail?.let { drawWaveform(it.at(bar.zoom), bar, range, look, reveal.value, ripple, drag.rippleMs) }
         drawHandles(bar, range, look)
         if (presence > 0f) drawPlayhead(drag.shown(shownDot ?: { playhead.last }), bar, look, flag, presence)

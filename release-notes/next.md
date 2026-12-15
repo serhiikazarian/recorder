@@ -1,1 +1,2 @@
 - While recording, the status-bar pill shows only its wave icon, no second timer; the time still runs in the notification card, the app and the widget.
+- Trim: an empty end found only after you had already moved its handle onto or past it no longer shows a red line far behind the handle.

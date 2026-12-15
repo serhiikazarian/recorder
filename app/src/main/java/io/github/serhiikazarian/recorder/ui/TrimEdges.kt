@@ -59,6 +59,17 @@ internal fun EmptyEdges.holds(grip: Grip, range: ClosedFloatingPointRange<Float>
     edgeOf(grip, duration) == heldBy(grip, range)
 
 /**
+ * Those of these empty ends that their handles in [range] of [duration] have not reached yet; null when none is left.
+ * An end found only after its handle was moved onto or past it is cut away already, so it is not marked (Serj saw its
+ * red as a "phantom line" far behind the handle).
+ */
+internal fun EmptyEdges.notReached(range: ClosedFloatingPointRange<Float>, duration: Float): EmptyEdges? {
+    val lead = leadMs.takeIf { range.start < it } ?: 0L
+    val tail = tailMs.takeIf { range.endInclusive > duration - it } ?: 0L
+    return if (lead == leadMs && tail == tailMs) this else EmptyEdges(lead, tail).takeIf { lead > 0 || tail > 0 }
+}
+
+/**
  * What the bar shows once a handle is let go on its empty end, kept [range] of [duration]: from a start handle on its
  * end to an end handle on its end, the recording's own ends where a handle is not, so the end not yet dealt with stays
  * in view (Serj: "the right part should stay in the view and also highlighted until I deal with it too").

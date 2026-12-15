@@ -11,12 +11,14 @@ import io.github.serhiikazarian.recorder.ui.edgeOf
 import io.github.serhiikazarian.recorder.ui.framed
 import io.github.serhiikazarian.recorder.ui.gripAt
 import io.github.serhiikazarian.recorder.ui.moveHandle
+import io.github.serhiikazarian.recorder.ui.notReached
 import io.github.serhiikazarian.recorder.ui.onBothHandles
 import io.github.serhiikazarian.recorder.ui.tagShownAt
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -248,5 +250,18 @@ class TrimTest {
         val view = EmptyEdges(leadMs = 300_000, tailMs = 299_000).framed(300_000f..301_000f, duration = 600_000f)
         assertEquals(75_000f, view.span)
         assertEquals(300_000f, view.start)
+    }
+
+    /** Found only after a handle was moved onto or past its empty end: that end is cut already, so not marked. */
+    @Test
+    fun anEndItsHandleHasReachedIsNotMarked() {
+        val both = EmptyEdges(leadMs = 1_000, tailMs = 2_000)
+        assertSame(both, both.notReached(0f..10_000f, duration = 10_000f))
+        assertSame(both, both.notReached(500f..9_000f, duration = 10_000f))
+        val tailCut = both.notReached(0f..8_000f, duration = 10_000f)
+        assertEquals(1_000L, tailCut?.leadMs)
+        assertEquals(0L, tailCut?.tailMs)
+        assertEquals(0L, both.notReached(1_000f..10_000f, duration = 10_000f)?.leadMs)
+        assertNull(both.notReached(4_000f..6_000f, duration = 10_000f))
     }
 }
