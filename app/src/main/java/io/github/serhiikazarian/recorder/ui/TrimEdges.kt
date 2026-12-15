@@ -20,15 +20,16 @@ import kotlinx.coroutines.launch
 
 /**
  * How many times the empty ends fade in from clear to dim red, both at once, as the window finds them; they stay on the
- * last until their handle moves (Serj: "go from transperent to dim three times slowly and then stop on dim").
+ * last until their handle moves (Serj: "go from transperent to dim three times slowly and then stop on dim"; 5.19:
+ * "make flashing happen twice").
  */
-private const val FADES = 3
+private const val FADES = 2
 
 /**
  * Each fade in or out, in ms: slow and gradual (Serj: at 700 they seemed to "jitter or struggle"; at 1000 "make this
- * flashing smoother, more gradual and gentle").
+ * flashing smoother, more gradual and gentle"; once smooth, "a little faster it feels a bit drawn out").
  */
-private const val FADE_MS = 1_400
+private const val FADE_MS = 1_100
 
 /** A snapped end's glow: this many times its dim red... */
 private const val GLOW = 1.5f
