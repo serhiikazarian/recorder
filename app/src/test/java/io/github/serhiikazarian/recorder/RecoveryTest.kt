@@ -72,6 +72,8 @@ class RecoveryTest {
     fun onlyAProperStopLeavesItsTapOut() {
         assertEquals(keptOnStop(2_812, 48_000.0 / 1_024), TakeEnd.STOPPED.kept(2_812, 48_000.0 / 1_024))
         assertEquals(2_812L, TakeEnd.CUT_OFF.kept(2_812, 48_000.0 / 1_024))
+        // The recorder giving up on its own taps nothing: its last moments are sound, kept.
+        assertEquals(2_812L, TakeEnd.GAVE_UP.kept(2_812, 48_000.0 / 1_024))
     }
 
     @Test

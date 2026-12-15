@@ -53,6 +53,9 @@ object Takes {
     /** How many starts have failed to finish a file so far: this, then its uri. */
     private const val KEY_TRIES = "tries "
 
+    /** The new file a take's sound went into instead of its own ([newFile]): this, then its uri. */
+    private const val KEY_MOVED = "moved "
+
     /**
      * What is owed to each recording file should the process die (see [Step]): one entry per file, so
      * a new recording never pushes out an older one still unfinished. Saved with commit(), whose
@@ -81,15 +84,18 @@ object Takes {
      * Notes the file about to be recorded into, so it is dealt with if the process dies mid-recording.
      * False when the note did not reach the disk: then recording should not start.
      */
-    fun rememberInProgress(context: Context, uri: Uri): Boolean = journal(context).set(uri.toString(), Step.RECORDING)
+    fun rememberInProgress(context: Context, uri: Uri): Boolean {
+        forgetMove(context, uri)
+        return journal(context).set(uri.toString(), Step.RECORDING)
+    }
 
     /**
      * A recording that has stopped: its file is written out from its raw take and marked finished, so it shows
      * up everywhere. In the background, as a long take needs a while; [onDone] hears how it ended and in which file,
      * and what it does is done before the take's card lands, so nothing can open it meanwhile. Should it not
      * work out, it is tried again a few times, and failing that on the next start: the sound stays in the raw
-     * take until its file is published. How the take [end]ed matters only to a recording without a raw take
-     * ([settle]).
+     * take until its file is published. How the take [end]ed says how much of it is kept ([TakeEnd.kept]), and
+     * whether one without a raw take is kept whatever it looks like ([settle]).
      */
     internal fun finishRecording(
         context: Context,
@@ -100,11 +106,11 @@ object Takes {
     ): Job {
         val app = context.applicationContext
         val journal = journal(app)
-        val step = if (end == TakeEnd.STOPPED) Step.PUBLISH else Step.RECORDING
+        val step = if (end == TakeEnd.CUT_OFF) Step.RECORDING else Step.PUBLISH
         // Should this not stick, the RECORDING entry still gets the file finished on the next start.
         if (step == Step.PUBLISH && !journal.set(uri.toString(), step)) Log.w(TAG, "Could not note $uri as stopped")
         return appScope.launch {
-            val file = fileOps(app, uri, step)
+            val file = fileOps(app, uri, end)
             Recordings.listAsSaving(app, uri, lengthMs)
             var settled = settle(step, file)
             repeat(FINISH_RETRIES) {
@@ -141,7 +147,7 @@ object Takes {
         val app = context.applicationContext
         appScope.launch {
             SaveAhead.drop(uri)
-            if (settle(Step.DELETE, fileOps(app, uri, Step.DELETE))) journal.clear(uri.toString())
+            if (settle(Step.DELETE, fileOps(app, uri, TakeEnd.CUT_OFF))) journal.clear(uri.toString())
         }
     }
 
@@ -188,7 +194,7 @@ object Takes {
     internal fun settleUnfinished(context: Context, uri: Uri, step: Step) {
         val prefs = Recordings.prefs(context)
         val tries = prefs.getInt(KEY_TRIES + uri, 0)
-        val file = fileOps(context, uri, step, plain = tries >= PLAIN_AFTER_STARTS)
+        val file = fileOps(context, uri, TakeEnd.at(step), plain = tries >= PLAIN_AFTER_STARTS)
         val cutOff = step == Step.RECORDING
         if (cutOff) Recordings.listAsSaving(context, uri, rawLengthMs(context, uri))
         val settled = try {
@@ -228,16 +234,15 @@ object Takes {
     }
 
     /**
-     * The real steps of [settle] for the recording [uri]. With [plain], its file is written straight from the raw
-     * take, unchecked: a WAV raw take as a WAV of its own, unmixed and unraised, whatever the take was to be.
+     * The real steps of [settle] for the recording [uri], which [end]ed so. With [plain], its file is written straight
+     * from the raw take, unchecked: a WAV raw take as a WAV of its own, unmixed and unraised, whatever it was to be.
      */
-    private fun fileOps(context: Context, uri: Uri, step: Step, plain: Boolean = false) = object : FileOps {
+    private fun fileOps(context: Context, uri: Uri, end: TakeEnd, plain: Boolean = false) = object : FileOps {
         val raw = rawFile(context, uri)
-        val end = if (step == Step.PUBLISH) TakeEnd.STOPPED else TakeEnd.CUT_OFF
         val wav = wavFile(context, uri)
 
-        /** Where the recording ends up: [uri], or a new file should Android have removed that one meanwhile. */
-        var target = uri
+        /** Where the recording ends up: [uri], or a new file should Android have removed that one ([moved]). */
+        var target = moved(context, uri) ?: uri
 
         /** The file was written the [plain] way. */
         var plainly = false
@@ -248,6 +253,7 @@ object Takes {
         override fun raw() = if (wav.exists()) wavState(wav) else rawState(raw)
 
         override fun build(): Boolean {
+            val before = target
             val pending = Recordings.isPending(context, target)
             // Already a saved recording, perhaps trimmed since: never written over.
             if (pending == false) return true
@@ -273,8 +279,8 @@ object Takes {
                     else -> writeFromRaw(context, raw, target, end)
                 }
                 plainly = plain
-                // The file it was first meant for, if still there, is no longer needed.
-                if (target != uri) Recordings.delete(context, uri)
+                // The files it was meant for before, if still there, are no longer needed.
+                (setOf(uri, before) - target).forEach { Recordings.delete(context, it) }
                 true
             } catch (e: Exception) {
                 Log.w(TAG, "Could not write $target from its raw take", e)
@@ -286,7 +292,7 @@ object Takes {
 
         override fun dropRaw() = listOf(raw, wav, mixFile(context, uri), backingFile(context, uri)).all {
             it.delete() || !it.exists()
-        }
+        }.also { if (it) forgetMove(context, uri) }
 
         override fun look() = Recordings.look(context, target)
 
@@ -302,11 +308,23 @@ object Takes {
      * Named by when its raw take [from] ended. Null if it cannot be made right now.
      */
     private fun newFile(context: Context, uri: Uri, from: File, wav: Boolean): Uri? = try {
-        Recordings.insertPending(context, takeName(from.lastModified()), wav)
-            .also { Recordings.carryOverdub(context, uri, it) }
+        Recordings.insertPending(context, takeName(from.lastModified()), wav).also {
+            Recordings.carryOverdub(context, uri, it)
+            Recordings.prefs(context).edit().putString(KEY_MOVED + uri, it.toString()).commit()
+        }
     } catch (e: RuntimeException) {
         null
     }
+
+    /**
+     * The new file the take [uri] was last written into instead of its own ([newFile]): a start after the process
+     * died writes into it again, rather than leaving it hidden and making another.
+     */
+    private fun moved(context: Context, uri: Uri): Uri? =
+        Recordings.prefs(context).getString(KEY_MOVED + uri, null)?.let(Uri::parse)
+
+    private fun forgetMove(context: Context, uri: Uri) =
+        Recordings.prefs(context).edit().remove(KEY_MOVED + uri).apply()
 
     /**
      * The raw take of the recording [uri]: its sound as it comes in while recording, in the app's own storage,

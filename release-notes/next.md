@@ -1,0 +1,3 @@
+- Pausing while "start on sound" is still listening now keeps the whole take, rather than cutting everything before the pause.
+- A take the recorder ends on its own (an error) keeps its last fifth of a second.
+- If saving fails and the app is closed at that moment, the next start finishes the same hidden file instead of leaving it behind.

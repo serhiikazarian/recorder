@@ -45,12 +45,20 @@ internal enum class TakeEnd {
     /** Stopped properly: all but the Stop tap's knock ([keptOnStop]). */
     STOPPED,
 
+    /** Closed properly after the recorder gave up on its own: every frame it has. */
+    GAVE_UP,
+
     /** Cut off, by a kill or the recorder failing: every frame it has. */
     CUT_OFF,
     ;
 
     /** Of [frames] at [perSecond] frames a second, how many the recording keeps. */
     fun kept(frames: Long, perSecond: Double): Long = if (this == STOPPED) keptOnStop(frames, perSecond) else frames
+
+    companion object {
+        /** How a take left owed at [step] ended, as far as a later start can tell. */
+        fun at(step: Step) = if (step == Step.PUBLISH) STOPPED else CUT_OFF
+    }
 }
 
 /** What a look at a recording file found. */

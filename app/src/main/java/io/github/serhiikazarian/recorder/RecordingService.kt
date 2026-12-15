@@ -60,6 +60,9 @@ class RecordingService : Service() {
     /** Waits for the voice's and the backing's clocks after each start, for the mix ([anchorBacking]). */
     private var anchoring: Job? = null
 
+    /** Waits for the first voice or music of a take started on sound ([listen]); a Pause ends it. */
+    private var soundWait: Job? = null
+
     /** The overdub whose speaker volume is noted ([noteVolume]), and the volume last noted; null while none is. */
     private var volumeFor: Uri? = null
     private var volumeDb = Float.NaN
@@ -242,13 +245,13 @@ class RecordingService : Service() {
     /**
      * Holds the take just started at Listening until a voice or music comes ([awaitSound]); from then on its time
      * runs from half a second before it, the part before is cut once saved ([save]). Nothing in [LISTEN_MS], and it
-     * is dropped, said. Ends with the take's other jobs.
+     * is dropped, said. Ends with the take's other jobs, or at a Pause ([pause]).
      */
     private fun listen() {
         val active = state.value as? RecState.Active ?: return
         val take = jobs ?: return
         mutableState.value = active.copy(listening = true)
-        scope.launch(take) {
+        soundWait = scope.launch(take) {
             val at = withTimeoutOrNull(LISTEN_MS) { awaitSound(applicationContext, music = active.music) }
             val now = state.value as? RecState.Active ?: return@launch
             if (at == null) {
@@ -445,8 +448,10 @@ class RecordingService : Service() {
         }
         backing?.pause()
         anchoring?.cancel()
+        // Paused before a sound came: no longer waited for, so the take keeps all it has, as any other does.
+        soundWait?.cancel()
         pausedAt = SystemClock.elapsedRealtime()
-        mutableState.value = active.copy(accumulatedMs = active.elapsedMs(), resumedAt = null)
+        mutableState.value = active.copy(accumulatedMs = active.elapsedMs(), resumedAt = null, listening = false)
         // Nothing is being captured, so the phone may sleep until Resume.
         releaseCpu()
         publish()
@@ -569,7 +574,7 @@ class RecordingService : Service() {
 
         val end = try {
             recorder?.stop()
-            TakeEnd.STOPPED
+            if (how == Finish.UNEXPECTED) TakeEnd.GAVE_UP else TakeEnd.STOPPED
         } catch (e: RuntimeException) {
             // Thrown when stop() comes before any audio reached the file, or after a recorder error.
             TakeEnd.CUT_OFF
