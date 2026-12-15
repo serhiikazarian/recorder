@@ -1,0 +1,2 @@
+- Countdown: each number leaves before the next arrives, so two never overlap.
+- Countdown: tapping to cancel fades out on the number shown, without a flash of "Listening…".

@@ -5,9 +5,9 @@ import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.EaseOutBack
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -61,20 +61,14 @@ private const val START_WAIT_MS = 3_000L
 /** How fast the countdown screen fades in and out. */
 private const val OVERLAY_FADE_MS = 220
 
+/** How fast the old number fades and shrinks away; the next one waits for it, so the two never overlap (Serj). */
+private const val NUMBER_OUT_MS = 90
+
 /** How fast each number fades in. */
 private const val NUMBER_IN_MS = 160
 
-/** How bouncy each number lands (1 = no bounce). */
-private const val NUMBER_DAMPING = 0.55f
-
-/** How briskly each number lands. */
-private const val NUMBER_STIFFNESS = 420f
-
-/** How fast the old number fades away. */
-private const val NUMBER_FADE_OUT_MS = 140
-
-/** How fast the old number shrinks away. */
-private const val NUMBER_SHRINK_MS = 160
+/** How long each number takes to land, with a slight bounce. */
+private const val NUMBER_LAND_MS = 320
 
 /** How far the overlay hides the screen under the count (1 = wholly); waiting for a sound, it hides it wholly. */
 private const val OVERLAY_ALPHA = 0.94f
@@ -98,13 +92,17 @@ class Countdown internal constructor(
     /** [SystemClock.elapsedRealtime] at which the number on screen moves on. */
     internal val nextAt: MutableLongState,
 ) {
-    /** The number on screen, 0 once counted out; null when not counting. */
-    val count: Int? get() = state.value
+    /** The last number shown, kept after a cancel so the screen fades out on it, not on "Listening…" (Serj). */
+    private var last = state.value ?: COUNT_FROM
+
+    /** The number on screen, 0 once counted out; the last one shown when not counting. */
+    val count: Int get() = state.value ?: last
     val running: Boolean get() = state.value != null
 
     fun start() {
         nextAt.longValue = SystemClock.elapsedRealtime() + STEP_MS
         state.value = COUNT_FROM
+        last = COUNT_FROM
     }
 
     fun cancel() {
@@ -116,6 +114,7 @@ class Countdown internal constructor(
         val shown = state.value ?: return false
         nextAt.longValue += STEP_MS
         state.value = shown - 1
+        last = shown - 1
         return shown > 1
     }
 }
@@ -165,7 +164,7 @@ fun rememberCountdown(recording: Boolean, onTick: () -> Unit, onFinish: () -> Un
  */
 @Composable
 fun CountdownOverlay(countdown: Countdown, listening: Boolean, discard: () -> Unit) {
-    val count = countdown.count.takeUnless { listening } ?: 0
+    val count = if (listening) 0 else countdown.count
     // The take waiting for its sound has nothing yet to show under the veil: no clock, no level (Serj).
     val veil by animateFloatAsState(
         if (listening) 1f else OVERLAY_ALPHA,
@@ -210,14 +209,17 @@ private fun CountNumber(count: Int) {
     AnimatedContent(
         targetState = count,
         transitionSpec = {
-            // Each number drops in from slightly larger and shrinks away as the next arrives.
+            // Each number shrinks away, then the next drops in from slightly larger.
             (
-                fadeIn(tween(NUMBER_IN_MS)) +
-                    scaleIn(spring(NUMBER_DAMPING, NUMBER_STIFFNESS), initialScale = NUMBER_IN_SCALE)
+                fadeIn(tween(NUMBER_IN_MS, delayMillis = NUMBER_OUT_MS)) +
+                    scaleIn(
+                        tween(NUMBER_LAND_MS, delayMillis = NUMBER_OUT_MS, easing = EaseOutBack),
+                        initialScale = NUMBER_IN_SCALE,
+                    )
                 )
                 .togetherWith(
-                    fadeOut(tween(NUMBER_FADE_OUT_MS)) +
-                        scaleOut(tween(NUMBER_SHRINK_MS), targetScale = NUMBER_OUT_SCALE),
+                    fadeOut(tween(NUMBER_OUT_MS)) +
+                        scaleOut(tween(NUMBER_OUT_MS), targetScale = NUMBER_OUT_SCALE),
                 )
                 // Unclipped: a number landing larger than its box would lose its edges (Serj: "clipped").
                 .using(SizeTransform(clip = false))
