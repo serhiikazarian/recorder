@@ -67,6 +67,9 @@ object Recordings {
 
     /** The ids of the recordings made as overdubs: the file itself cannot say. */
     private const val KEY_OVERDUBS = "overdubs"
+
+    /** The ids of the recordings trimmed in the app ([markTrimmed]). */
+    private const val KEY_TRIMMED = "trimmed"
     private val FOLDER = Environment.DIRECTORY_RECORDINGS + "/Recorder/"
 
     /** How much of a raw take is read from storage at a time. */
@@ -383,11 +386,24 @@ object Recordings {
     }
 
     /** Notes the new recording [uri] as an overdub, for its mark in the list. */
+    fun markOverdub(context: Context, uri: Uri) = note(context, KEY_OVERDUBS, uri)
+
+    /** Notes [uri] as trimmed: Trim marks no empty ends on it again (Serj: not once "already manipulated"). */
+    fun markTrimmed(context: Context, uri: Uri) = note(context, KEY_TRIMMED, uri)
+
+    /** Whether [uri] has been trimmed in the app ([markTrimmed]). */
+    fun trimmed(context: Context, uri: Uri): Boolean =
+        ContentUris.parseId(uri).toString() in noted(context, KEY_TRIMMED)
+
+    /** Adds [uri]'s id to the set kept under [key]. */
     @Synchronized
-    fun markOverdub(context: Context, uri: Uri) {
+    private fun note(context: Context, key: String, uri: Uri) {
         val id = ContentUris.parseId(uri).toString()
-        prefs(context).edit().putStringSet(KEY_OVERDUBS, overdubs(context) + id).apply()
+        prefs(context).edit().putStringSet(key, noted(context, key) + id).apply()
     }
+
+    /** The ids kept under [key] ([note]). */
+    private fun noted(context: Context, key: String): Set<String> = prefs(context).getStringSet(key, null).orEmpty()
 
     /** Notes [to], a new file for the take begun as [from], as an overdub when [from] was one. */
     fun carryOverdub(context: Context, from: Uri, to: Uri) {
@@ -395,7 +411,7 @@ object Recordings {
     }
 
     /** The ids of every recording noted by [markOverdub]. */
-    private fun overdubs(context: Context): Set<String> = prefs(context).getStringSet(KEY_OVERDUBS, null).orEmpty()
+    private fun overdubs(context: Context): Set<String> = noted(context, KEY_OVERDUBS)
 
     internal fun prefs(context: Context) = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 

@@ -1,2 +1,3 @@
 - While recording, the status-bar pill shows only its wave icon, no second timer; the time still runs in the notification card, the app and the widget.
 - Trim: an empty end found only after you had already moved its handle onto or past it no longer shows a red line far behind the handle.
+- Trim: no red quiet-end marks on a recording you have already trimmed, and none for very short ends (under 3% of the recording; an end of 5 seconds or more is always marked).

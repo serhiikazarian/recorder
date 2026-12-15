@@ -1,6 +1,8 @@
 package io.github.serhiikazarian.recorder
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** How long a recording's empty ends are ([emptyEdgeMs]): blocks of [EDGE_BLOCK_MS], slices [EDGE_HOP_MS] apart. */
@@ -165,5 +167,16 @@ class EdgeRulesTest {
         assertEquals(3_000L - PRE_ROLL_MS, emptyEdgeMs(pause, sounding = { it >= 8 }))
         val apart = levels(60 to silence, 20 to -20.0, 20 to silence, 60 to -15.0)
         assertEquals(5_000L - PRE_ROLL_MS, emptyEdgeMs(apart, sounding = { it >= 10 }))
+    }
+
+    /** Serj: no "micro endings and micro beginnings": 3% of the recording, 5 s at most, is marked. */
+    @Test
+    fun onlyAnEndOfSomeSizeIsMarked() {
+        assertTrue(worthMarking(1_000, durationMs = 10_000))
+        assertFalse(worthMarking(2_200, durationMs = 142_000))
+        assertTrue(worthMarking(4_300, durationMs = 142_000))
+        assertFalse(worthMarking(4_900, durationMs = 600_000))
+        assertTrue(worthMarking(5_000, durationMs = 600_000))
+        assertFalse(worthMarking(0, durationMs = 10_000))
     }
 }

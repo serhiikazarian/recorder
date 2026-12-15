@@ -67,7 +67,7 @@ object Trims {
                 Waveforms.forget(app, id)
                 trim(app, uri, startMs, endMs).also { ok ->
                     Waveforms.forget(app, id)
-                    if (!ok) Recorder.notify(app, R.string.error_trim)
+                    if (ok) Recordings.markTrimmed(app, uri) else Recorder.notify(app, R.string.error_trim)
                 }
             } finally {
                 release()

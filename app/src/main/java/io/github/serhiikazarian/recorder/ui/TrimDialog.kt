@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import io.github.serhiikazarian.recorder.EmptyEdges
 import io.github.serhiikazarian.recorder.R
 import io.github.serhiikazarian.recorder.Recording
+import io.github.serhiikazarian.recorder.Recordings
 import io.github.serhiikazarian.recorder.Waveforms
 import io.github.serhiikazarian.recorder.readPeaks
 import kotlinx.coroutines.CancellationException
@@ -198,7 +199,12 @@ private fun rememberEdges(recording: Recording, read: () -> Boolean): State<Empt
     return produceState<EmptyEdges?>(null, recording) {
         val found = withContext(Dispatchers.IO) {
             try {
-                EmptyEdges.find(context, recording.uri, recording.durationMs)
+                // Trimmed once already: its ends are as the user left them.
+                if (Recordings.trimmed(context, recording.uri)) {
+                    null
+                } else {
+                    EmptyEdges.find(context, recording.uri, recording.durationMs)
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

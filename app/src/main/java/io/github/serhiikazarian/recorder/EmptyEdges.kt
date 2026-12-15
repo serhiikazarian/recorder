@@ -8,7 +8,7 @@ import android.net.Uri
 internal class EmptyEdges(val leadMs: Long, val tailMs: Long) {
     companion object {
         /**
-         * The empty ends ([emptyEdgeMs]) of the recording at [uri], [durationMs] long, as YAMNet hears them, or by
+         * The empty ends ([emptyEdgeMs]) worth marking ([worthMarking]) of the recording at [uri], [durationMs] long, as YAMNet hears them, or by
          * level alone without it; null when neither end is empty. Blocking: never on the main thread. Throws when the
          * file cannot be read.
          */
@@ -20,7 +20,7 @@ internal class EmptyEdges(val leadMs: Long, val tailMs: Long) {
                 fun edge(sound: FloatArray, fromEnd: Boolean) = emptyEdgeMs(
                     levels(sound, fromEnd = fromEnd),
                     yamnet?.let { sounding(it, sound, fromEnd = fromEnd) },
-                )
+                ).takeIf { worthMarking(it, durationMs) } ?: 0L
 
                 EmptyEdges(leadMs = edge(head, fromEnd = false), tailMs = edge(tail, fromEnd = true))
             }
