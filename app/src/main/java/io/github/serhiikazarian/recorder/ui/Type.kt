@@ -28,5 +28,11 @@ val NoteType = Plain.copy(fontSize = 14.sp, lineHeight = 20.sp)
 /** Small print: the seek bar's times, the speed pill, the dial's unit and Other, the trim flag. */
 val SmallType = Plain.copy(fontSize = 13.sp, lineHeight = 18.sp)
 
+/** How far apart the recording's state word spreads its capitals. */
+val StateSpacing = 2.2.sp
+
+/** How close the big timer's digits sit. */
+val TimerSpacing = (-2).sp
+
 /** Digits of equal width, so a running clock does not shift as it counts; add it to a style with `merge`. */
 val Digits = TextStyle(fontFeatureSettings = "tnum")

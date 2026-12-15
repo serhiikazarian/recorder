@@ -74,6 +74,18 @@ private const val NUMBER_FADE_OUT_MS = 140
 /** How fast the old number shrinks away. */
 private const val NUMBER_SHRINK_MS = 160
 
+/** How far the overlay hides the screen under it (1 = wholly). */
+private const val OVERLAY_ALPHA = 0.94f
+
+/** How much larger a number starts as it drops in. */
+private const val NUMBER_IN_SCALE = 1.35f
+
+/** How small a number shrinks to as it goes. */
+private const val NUMBER_OUT_SCALE = 0.8f
+
+/** How tall the numbers are, in dp like the timer, so a large system font cannot overflow them. */
+private val NumberSize = 160.dp
+
 /**
  * 3, 2, 1 before recording starts, from a long press on the record button; then 0 until the take has started, which
  * waits for a voice or music ([RecState.Active.listening]).
@@ -160,7 +172,7 @@ fun CountdownOverlay(countdown: Countdown, listening: Boolean, discard: () -> Un
         Box(
             Modifier
                 .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background.copy(alpha = 0.94f))
+                .background(MaterialTheme.colorScheme.background.copy(alpha = OVERLAY_ALPHA))
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
@@ -175,10 +187,11 @@ fun CountdownOverlay(countdown: Countdown, listening: Boolean, discard: () -> Un
                     // Each number drops in from slightly larger and shrinks away as the next arrives.
                     (
                         fadeIn(tween(NUMBER_IN_MS)) +
-                            scaleIn(spring(NUMBER_DAMPING, NUMBER_STIFFNESS), initialScale = 1.35f)
+                            scaleIn(spring(NUMBER_DAMPING, NUMBER_STIFFNESS), initialScale = NUMBER_IN_SCALE)
                         )
                         .togetherWith(
-                            fadeOut(tween(NUMBER_FADE_OUT_MS)) + scaleOut(tween(NUMBER_SHRINK_MS), targetScale = 0.8f),
+                            fadeOut(tween(NUMBER_FADE_OUT_MS)) +
+                                scaleOut(tween(NUMBER_SHRINK_MS), targetScale = NUMBER_OUT_SCALE),
                         )
                         // Unclipped: a number landing larger than its box would lose its edges (Serj: "clipped").
                         .using(SizeTransform(clip = false))
@@ -197,7 +210,7 @@ fun CountdownOverlay(countdown: Countdown, listening: Boolean, discard: () -> Un
                         text = shown.toString(),
                         color = MaterialTheme.colorScheme.onSurface,
                         // Sized in dp, like the timer, so a large system font cannot overflow it.
-                        fontSize = with(LocalDensity.current) { 160.dp.toSp() },
+                        fontSize = with(LocalDensity.current) { NumberSize.toSp() },
                         fontWeight = FontWeight.SemiBold,
                         style = Digits,
                         maxLines = 1,

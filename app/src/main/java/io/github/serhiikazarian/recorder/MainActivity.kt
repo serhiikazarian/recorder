@@ -156,7 +156,7 @@ class MainActivity : ComponentActivity() {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 while (true) {
                     player.tick()
-                    delay(50)
+                    delay(PLAY_TICK_MS)
                 }
             }
         }
@@ -407,6 +407,9 @@ class MainActivity : ComponentActivity() {
     private fun hasPermission(permission: String) = checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
 
     private companion object {
+        /** How often the playing recording's place is read while the screen is in view. */
+        const val PLAY_TICK_MS = 50L
+
         const val KEY_ASKED_NOTIFICATIONS = "asked_notifications"
         const val KEY_PERMISSION_DIALOG = "permission_dialog"
         const val KEY_BACKGROUND_SETUP = "background_setup"

@@ -122,7 +122,7 @@ class MainViewModel(private val app: Application, private val kept: SavedStateHa
     fun refresh(debounce: Boolean = false) {
         refreshJob?.cancel()
         refreshJob = viewModelScope.launch {
-            if (debounce) delay(200)
+            if (debounce) delay(REFRESH_DEBOUNCE_MS)
             // Shared storage can be briefly unavailable (just after boot, while the system's
             // media service restarts). Keep what is on screen and try again shortly.
             while (true) {
@@ -151,7 +151,7 @@ class MainViewModel(private val app: Application, private val kept: SavedStateHa
                     saved = emptyList()
                     show()
                 }
-                delay(2_000)
+                delay(LIST_RETRY_MS)
             }
         }
     }
@@ -372,6 +372,12 @@ class MainViewModel(private val app: Application, private val kept: SavedStateHa
     private companion object {
         const val TAG = "MainViewModel"
         const val PRELOAD_DELAY_MS = 1_500L
+
+        /** How long other apps' changes to audio files settle before the list is read again. */
+        const val REFRESH_DEBOUNCE_MS = 200L
+
+        /** How soon the list is read again when shared storage could not be read. */
+        const val LIST_RETRY_MS = 2_000L
         const val KEY_WAITING = "waiting"
     }
 }

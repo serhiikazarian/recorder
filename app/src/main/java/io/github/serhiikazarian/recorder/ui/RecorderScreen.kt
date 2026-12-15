@@ -55,7 +55,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import io.github.serhiikazarian.recorder.BackgroundStatus
 import io.github.serhiikazarian.recorder.R
 import io.github.serhiikazarian.recorder.RecState
@@ -75,6 +74,12 @@ private const val PANE_DAMPING = 0.85f
 /** How briskly the incoming pane grows to full size. */
 private const val PANE_STIFFNESS = 320f
 
+/** How small the pane coming in starts. */
+private const val PANE_IN_SCALE = 0.95f
+
+/** How small the pane going out shrinks to. */
+private const val PANE_OUT_SCALE = 0.98f
+
 /** How fast the outgoing pane fades and shrinks away. */
 private const val PANE_OUT_MS = 110
 
@@ -83,6 +88,9 @@ private const val WAVE_DIM_MS = 400
 
 /** One half of the red dot's slow pulse while recording. */
 private const val BLINK_MS = 900
+
+/** How faint the recording dot gets at the low of each blink. */
+private const val BLINK_LOW = 0.25f
 
 /** How fast the status colour changes between recording and paused. */
 private const val STATUS_COLOR_MS = 300
@@ -98,6 +106,9 @@ private const val STATUS_OUT_MS = 120
 
 /** One half of the paused timer's slow breathing. */
 private const val BREATHE_MS = 1_100
+
+/** How faint the paused timer gets at the low of each breath. */
+private const val BREATHE_LOW = 0.45f
 
 /** The recording clock's size; smaller only on a screen too narrow for an hour's digits. */
 private val ClockSize = 92.dp
@@ -274,9 +285,14 @@ private fun Panes(
             transitionSpec = {
                 (
                     fadeIn(tween(PANE_IN_MS, delayMillis = PANE_IN_DELAY_MS, easing = EaseOutSoft)) +
-                        scaleIn(spring(dampingRatio = PANE_DAMPING, stiffness = PANE_STIFFNESS), initialScale = 0.95f)
+                        scaleIn(
+                            spring(dampingRatio = PANE_DAMPING, stiffness = PANE_STIFFNESS),
+                            initialScale = PANE_IN_SCALE,
+                        )
                     )
-                    .togetherWith(fadeOut(tween(PANE_OUT_MS)) + scaleOut(tween(PANE_OUT_MS), targetScale = 0.98f))
+                    .togetherWith(
+                        fadeOut(tween(PANE_OUT_MS)) + scaleOut(tween(PANE_OUT_MS), targetScale = PANE_OUT_SCALE),
+                    )
             },
             label = "pane",
         ) { shown ->
@@ -342,7 +358,7 @@ private fun StatusLabel(paused: Boolean) {
     } else {
         rememberInfiniteTransition(label = "blink").animateFloat(
             initialValue = 1f,
-            targetValue = 0.25f,
+            targetValue = BLINK_LOW,
             animationSpec = infiniteRepeatable(tween(BLINK_MS, easing = EaseInOutSoft), RepeatMode.Reverse),
             label = "blink",
         )
@@ -372,7 +388,7 @@ private fun StatusLabel(paused: Boolean) {
                 color = color,
                 style = NoteType,
                 fontWeight = FontWeight.SemiBold,
-                letterSpacing = 2.2.sp,
+                letterSpacing = StateSpacing,
             )
         }
     }
@@ -394,14 +410,16 @@ private fun BigTimer(active: RecState.Active) {
     val breathe = if (active.paused && !reduceMotion()) {
         rememberInfiniteTransition(label = "breathe").animateFloat(
             initialValue = 1f,
-            targetValue = 0.45f,
+            targetValue = BREATHE_LOW,
             animationSpec = infiniteRepeatable(tween(BREATHE_MS, easing = EaseInOutSoft), RepeatMode.Reverse),
             label = "breathe",
         )
     } else {
         null
     }
-    val style = LocalTextStyle.current.merge(Digits).copy(fontWeight = FontWeight.SemiBold, letterSpacing = (-2).sp)
+    val style = LocalTextStyle.current.merge(
+        Digits,
+    ).copy(fontWeight = FontWeight.SemiBold, letterSpacing = TimerSpacing)
     BoxWithConstraints(Modifier.padding(horizontal = 24.dp)) {
         val measurer = rememberTextMeasurer()
         // Sized in dp so a large system font cannot push the timer off the screen.

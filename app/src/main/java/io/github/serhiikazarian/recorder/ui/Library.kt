@@ -95,6 +95,9 @@ import kotlinx.coroutines.delay
 /** Space between the category chips. */
 private val ChipGap = 8.dp
 
+/** How often the list looks whether the day has turned, for its Today and Yesterday. */
+private const val TODAY_CHECK_MS = 60_000L
+
 /**
  * How far the title's ⋮ and the categories' × stand from the edge: the card's 16 dp inset + its row's 4 dp,
  * so they line up with the cards' ⋮.
@@ -682,7 +685,7 @@ private fun rememberToday(): Long {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (true) {
                 value = epochDay(clock())
-                delay(60_000)
+                delay(TODAY_CHECK_MS)
             }
         }
     }

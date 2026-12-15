@@ -83,6 +83,12 @@ private const val SLOT_DAMPING = 0.6f
 /** How briskly a side button pops up. */
 private const val SLOT_STIFFNESS = 500f
 
+/** How small a side button starts as it pops in. */
+private const val SLOT_IN_SCALE = 0.6f
+
+/** How small a side button shrinks to as it goes. */
+private const val SLOT_OUT_SCALE = 0.7f
+
 /** How fast a side button fades away. */
 private const val SLOT_FADE_OUT_MS = 120
 
@@ -109,6 +115,9 @@ private const val SWAP_STIFFNESS = 600f
 
 /** How fast the old pause or play icon fades and shrinks away. */
 private const val SWAP_OUT_MS = 100
+
+/** How small pause and play shrink to and grow from as they swap. */
+private const val SWAP_SCALE = 0.5f
 
 /** How much the record button swells under a finger. */
 private const val POP_SCALE = 1.1f
@@ -274,9 +283,10 @@ private fun SideSlot(visible: Boolean, content: @Composable () -> Unit) {
     Box(Modifier.size(64.dp), contentAlignment = Alignment.Center) {
         AnimatedVisibility(
             visible = visible,
-            enter = fadeIn(tween(SLOT_IN_MS)) + scaleIn(spring(SLOT_DAMPING, SLOT_STIFFNESS), initialScale = 0.6f),
+            enter =
+            fadeIn(tween(SLOT_IN_MS)) + scaleIn(spring(SLOT_DAMPING, SLOT_STIFFNESS), initialScale = SLOT_IN_SCALE),
             exit = fadeOut(tween(SLOT_FADE_OUT_MS)) +
-                scaleOut(tween(SLOT_SHRINK_MS, easing = EaseOutSoft), targetScale = 0.7f),
+                scaleOut(tween(SLOT_SHRINK_MS, easing = EaseOutSoft), targetScale = SLOT_OUT_SCALE),
         ) {
             content()
         }
@@ -317,10 +327,10 @@ private fun RoundAction(icon: Int, label: String, onClick: () -> Unit) {
             transitionSpec = {
                 (
                     fadeIn(tween(SWAP_IN_MS, SWAP_IN_DELAY_MS)) +
-                        scaleIn(spring(SWAP_DAMPING, SWAP_STIFFNESS), initialScale = 0.5f)
+                        scaleIn(spring(SWAP_DAMPING, SWAP_STIFFNESS), initialScale = SWAP_SCALE)
                     )
                     .togetherWith(
-                        fadeOut(tween(SWAP_OUT_MS)) + scaleOut(tween(SWAP_OUT_MS), targetScale = 0.5f),
+                        fadeOut(tween(SWAP_OUT_MS)) + scaleOut(tween(SWAP_OUT_MS), targetScale = SWAP_SCALE),
                     )
             },
             label = "icon",
