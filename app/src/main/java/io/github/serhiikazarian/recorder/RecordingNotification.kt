@@ -14,7 +14,7 @@ internal object RecordingNotification {
     /** Notification.EXTRA_REQUEST_PROMOTED_ONGOING, public from Android 16 QPR2 on. */
     private const val EXTRA_REQUEST_PROMOTED_ONGOING = "android.requestPromotedOngoing"
 
-    /** While recording: the pill, the take's time (ticking, or still while paused), Pause or Resume, and Stop. */
+    /** While recording: the pill (its icon alone), the take's time at [elapsedMs], Pause or Resume, and Stop. */
     fun recording(context: Context, paused: Boolean, elapsedMs: Long): Notification {
         val immutable = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
 
@@ -25,7 +25,7 @@ internal object RecordingNotification {
             // One icon for both states: when it swapped on
             // Pause/Resume, ColorOS flashed a see-through backdrop behind it in the card.
             .setSmallIcon(R.drawable.ic_wave)
-            // The same single line in both states, so the lock-screen capsule and the pill keep
+            // The same lines in both states, so the lock-screen capsule and the card keep
             // one size when you pause and resume. The still time and the Resume button show pause.
             .setContentTitle(context.getString(R.string.state_recording))
             .setContentIntent(Recorder.openApp(context))
@@ -39,11 +39,12 @@ internal object RecordingNotification {
             // Android 16 "Live Update": asks the system to promote this notification to the
             // status-bar chip, which ColorOS shows as its Fluid Cloud pill. Ignored elsewhere.
             .addExtras(Bundle().apply { putBoolean(EXTRA_REQUEST_PROMOTED_ONGOING, true) })
-        // The take's time in the header (and next to the pill's icon): the system ticks it while
-        // recording, with no updates from here; while paused it is the same time standing still.
+        // The take's time as a still line, ticked by the service each second ([RecordingService.tickNotification]),
+        // never Android's own ticking clock: that one shows in the pill too, a second timer beside the widget's
+        // (Serj: "two timers on the screen"). So the pill keeps only its icon.
         // No progress layout: its full-width line said nothing (Serj: "this ugly red line").
+        builder.setShowWhen(false).setContentText(formatClock(elapsedMs))
         if (paused) {
-            builder.setShowWhen(false).setSubText(formatClock(elapsedMs))
             // On the lock screen Resume asks to unlock first, so a touch in a pocket cannot start the microphone.
             val resume = NotificationCompat.Action.Builder(
                 0,
@@ -52,7 +53,6 @@ internal object RecordingNotification {
             ).setAuthenticationRequired(true).build()
             builder.addAction(resume)
         } else {
-            builder.setShowWhen(true).setUsesChronometer(true).setWhen(System.currentTimeMillis() - elapsedMs)
             builder.addAction(0, context.getString(R.string.action_pause), action(2, Recorder.ACTION_PAUSE))
         }
         builder.addAction(0, context.getString(R.string.action_stop_short), action(3, Recorder.ACTION_STOP))

@@ -335,6 +335,7 @@ class RecordingService : Service() {
             launch { LiveLevels.feed(::readAmplitude) { state.value as? RecState.Active } }
             launch { watchStorage() }
             launch { watchLimit() }
+            launch { tickNotification() }
         }
         publish()
     }
@@ -702,11 +703,26 @@ class RecordingService : Service() {
     /** Pushes the current state to the notification and the widget. */
     private fun publish() {
         val active = state.value as? RecState.Active ?: return
-        // Only when something changes (start, pause, resume), never on a timer: ColorOS draws
-        // the pill on its own and ignores per-frame changes anyway.
+        notifyTime(active)
+        RecorderWidget.updateAll(this)
+    }
+
+    private fun notifyTime(active: RecState.Active) {
         val notification = RecordingNotification.recording(this, paused = active.paused, elapsedMs = active.elapsedMs())
         getSystemService(NotificationManager::class.java).notify(RecordingNotification.ID, notification)
-        RecorderWidget.updateAll(this)
+    }
+
+    /**
+     * Posts the notification's time on each new second of recording: Android's own ticking clock would show in the
+     * pill as well ([RecordingNotification.recording]). The widget ticks by itself.
+     */
+    private suspend fun tickNotification() {
+        while (true) {
+            val active = state.value as? RecState.Active ?: break
+            delay(SECOND_MS - active.elapsedMs() % SECOND_MS)
+            val now = state.value as? RecState.Active ?: break
+            if (!now.paused) notifyTime(now)
+        }
     }
 
     /** The loudest the take heard since last asked, for the waveform ([LiveLevels.feed]). */
@@ -826,6 +842,9 @@ class RecordingService : Service() {
         private const val HARDLY_BEGUN_MS = 2_000L
 
         private const val LIMIT_CHECK_MS = 1_000L
+
+        /** How often the notification's time moves on ([tickNotification]). */
+        private const val SECOND_MS = 1_000L
 
         /** A take paused this long is saved and ended ([watchLimit]). */
         private const val MAX_PAUSE_MS = 12 * 60 * 60 * 1000L

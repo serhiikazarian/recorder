@@ -29,7 +29,7 @@ Voice recorder for Android (OnePlus 15, ColorOS 17). Kotlin + Compose, module `a
 - **Never lose a recording.** Raw take first, file built from it after Stop or next start (`settle`); journal before every risky step; raw take deleted last. Trim: spare + `TrimNote` first, cut's length checked, recording locked (`notBusy()`). `IS_PENDING` only on new files.
 - **Flags by name.** Side-by-side yes/no values (`Recording`'s bookmarked/wav/overdub, `MixNote`'s loop/wav) passed by name (`FlagsByNameTest`).
 - **Threads.** Record start/stop on main; every other wait off it, masked by motion.
-- **Hidden app:** nothing loops; outside the app nothing animates.
+- **Hidden app:** nothing loops but the notification's time (each second, recording only); outside the app nothing animates.
 - **Seek thumb** on `SeekGlide`, never the raw position.
 - **Audio.** Music mode and overdub voice on the clean path (`WavTake`); a refused Music-mode part drops silently, a refused WAV is said, an overdub without the clean path does not start. Overdub mix sound is Serj's approved baseline: refactors must not change a sample (`SoundPrintTest`; an approved change updates its print).
 - **List:** new cards bounce until saved; slide to top by pixels, never fade or jump.

@@ -1,0 +1,1 @@
+- While recording, the status-bar pill shows only its wave icon, no second timer; the time still runs in the notification card, the app and the widget.
