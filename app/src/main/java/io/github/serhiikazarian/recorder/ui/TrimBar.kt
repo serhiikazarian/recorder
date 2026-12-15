@@ -161,7 +161,7 @@ internal fun TrimBar(
     val zoom = remember(duration) { TrimZoom(duration) }
     val detail = remember(peaks, finePeaks) { peaks?.let { WaveDetail(it, finePeaks) } }
     val edgeFlash = rememberEdgeFlash(edges, still)
-    val edgeRed = remember { EdgeRed() }
+    val edgeRed = remember(look.card) { EdgeRed(look.card.toArgb()) }
     val touch = rememberTouch(duration, zoom, range, shownDot, drag, still, edges, onRangeChange, onSeek, onHold) {
         edgeFlash.land(it)
     }
@@ -294,6 +294,8 @@ private fun rememberReveal(peaks: FloatArray?): Animatable<Float, AnimationVecto
 
 /** The trim bar's colours and its flag's text, from the theme. */
 private class TrimBarLook(
+    /** The dialog's own colour behind the bar, which the red ends are blended over. */
+    val card: Color,
     val handle: Color,
     val track: Color,
     val dot: Color,
@@ -306,6 +308,7 @@ private fun trimBarLook(): TrimBarLook {
     val colors = MaterialTheme.colorScheme
     val measurer = rememberTextMeasurer()
     return TrimBarLook(
+        card = colors.surfaceContainerHigh,
         handle = colors.onSurface,
         track = colors.surfaceContainerHighest,
         dot = colors.primary,
@@ -407,17 +410,16 @@ private fun DrawScope.drawWaveform(
 }
 
 /**
- * The dim red over each empty end, dithered ([ditheredAlphas]) so its fades have no steps. Each step's tile is made
- * once and shared by both ends, until Trim closes.
+ * The dim red over each empty end as seen over the [card], dithered ([ditheredOver]) so its fades have no steps. Each
+ * step's tile is made once and shared by both ends, until Trim closes.
  */
-private class EdgeRed {
+private class EdgeRed(private val card: Int) {
     private val made = HashMap<Int, Brush>()
 
     fun at(alpha: Float): Brush = ditherStep(alpha).let { step -> made.getOrPut(step) { tile(step) } }
 
     private fun tile(step: Int): Brush {
-        val red = RecordRed.toArgb() and 0xFFFFFF
-        val pixels = ditheredAlphas(step).map { it shl 24 or red }.toIntArray()
+        val pixels = ditheredOver(RecordRed.toArgb(), card, step)
         val tile = Bitmap.createBitmap(pixels, DITHER_SIDE, DITHER_SIDE, Bitmap.Config.ARGB_8888).asImageBitmap()
         return ShaderBrush(ImageShader(tile, TileMode.Repeated, TileMode.Repeated))
     }

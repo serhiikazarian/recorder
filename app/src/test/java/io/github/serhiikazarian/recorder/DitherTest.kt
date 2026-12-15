@@ -1,45 +1,50 @@
 package io.github.serhiikazarian.recorder
 
-import io.github.serhiikazarian.recorder.ui.DITHER_SIDE
 import io.github.serhiikazarian.recorder.ui.ditherStep
-import io.github.serhiikazarian.recorder.ui.ditheredAlphas
+import io.github.serhiikazarian.recorder.ui.ditheredOver
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Trim's red ends fade through the levels between the screen's own ([ditheredAlphas]). */
+/** Trim's red ends fade through the levels between the screen's own, in the colour seen ([ditheredOver]). */
 class DitherTest {
-    private val pixels = DITHER_SIDE * DITHER_SIDE
+    private val red = 0xFFE5483A.toInt()
+    private val card = 0xFF232326.toInt()
+
+    private fun channel(tile: IntArray, shift: Int) = tile.map { it shr shift and 0xFF }
+
+    /** Each channel's tile average, in levels. */
+    private fun seen(step: Int, shift: Int) = channel(ditheredOver(red, card, step), shift).average()
 
     @Test
-    fun theTileIsItsAlphaOnAverage() {
-        for (alpha in listOf(0f, 0.001f, 0.09f, 0.18f, 0.27f, 0.5f, 1f)) {
-            val tile = ditheredAlphas(ditherStep(alpha))
-            assertEquals(pixels, tile.size)
-            assertEquals(alpha * 255, tile.average().toFloat(), 0.5f / pixels)
-            assertTrue(tile.all { it in 0..255 })
-        }
-    }
-
-    /** Every step up lights one more pixel, so the fade never stands still nor jumps a whole level at once. */
-    @Test
-    fun eachStepLightsOneMorePixel() {
-        for (step in 0 until ditherStep(1f)) {
-            val now = ditheredAlphas(step)
-            val next = ditheredAlphas(step + 1)
-            assertEquals(1, next.indices.count { next[it] == now[it] + 1 })
-            assertEquals(pixels - 1, next.indices.count { next[it] == now[it] })
-        }
-    }
-
-    /** Between two levels the lit pixels spread over the tile, never bunched in a row, so no pattern shows. */
-    @Test
-    fun halfwayIsACheckerboard() {
-        val tile = ditheredAlphas(10 * pixels + pixels / 2)
-        for (y in 0 until DITHER_SIDE) {
-            for (x in 0 until DITHER_SIDE) {
-                assertEquals(if ((x + y) % 2 == 0) 11 else 10, tile[y * DITHER_SIDE + x])
+    fun theTileIsTheBlendOnAverageAndOpaque() {
+        for (alpha in listOf(0f, 0.01f, 0.09f, 0.18f, 0.27f, 1f)) {
+            val tile = ditheredOver(red, card, ditherStep(alpha))
+            assertTrue(tile.all { it ushr 24 == 0xFF })
+            for (shift in intArrayOf(16, 8, 0)) {
+                val over = card shr shift and 0xFF
+                val blend = over + ((red shr shift and 0xFF) - over) * alpha
+                assertEquals(blend.toDouble(), channel(tile, shift).average(), 1.0 / 16 + 0.01)
             }
         }
+    }
+
+    /**
+     * Serj: "instead of going 0,10,20,30". From clear to the dim red, green, which the eye weighs most, moves only
+     * about six levels; seen through the tile it never jumps more than a sixteenth of one from step to step.
+     */
+    @Test
+    fun theFadeNeverJumpsAWholeLevel() {
+        for (shift in intArrayOf(16, 8, 0)) {
+            for (step in 0 until ditherStep(0.27f)) {
+                val jump = seen(step + 1, shift) - seen(step, shift)
+                assertTrue("step $step, shift $shift: $jump", jump >= 0 && jump <= 1.0 / 16 + 1e-9)
+            }
+        }
+    }
+
+    @Test
+    fun clearIsTheCardItself() {
+        assertTrue(ditheredOver(red, card, 0).all { it == card })
     }
 }
