@@ -25,8 +25,11 @@ val BodyType = Plain.copy(fontSize = 16.sp, lineHeight = 22.sp)
 /** Supporting text, mostly grey: lengths, day labels, hints, the recording's state. */
 val NoteType = Plain.copy(fontSize = 14.sp, lineHeight = 20.sp)
 
-/** Small print: the seek bar's times, the speed pill, the dial's unit and Other, the trim flag. */
+/** Small print: the seek bar's times, the dial's unit and Other, the trim flag. */
 val SmallType = Plain.copy(fontSize = 13.sp, lineHeight = 18.sp)
+
+/** The speed pill's number, a step under the times beside it (Serj: "a little bit smaller"). */
+val PillType = Plain.copy(fontSize = 11.sp, lineHeight = 15.sp)
 
 /** How far apart the recording's state word spreads its capitals. */
 val StateSpacing = 2.2.sp

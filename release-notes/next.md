@@ -1,0 +1,1 @@
+- The playback speed pill is a little smaller, and turns periwinkle blue at any speed other than 1×, also in Trim.

@@ -11,6 +11,7 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -24,6 +25,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
@@ -48,16 +50,19 @@ private const val SPEED_START_SCALE = 0.5f
 private const val SPEED_OUT_MS = 120
 
 /** Narrowest the pill gets, so "1×" and "1.3×" do not shift the row. */
-private val SpeedMinWidth = 52.dp
+private val SpeedMinWidth = 44.dp
 
 /** The pill's height, the times centred on it; a large system font makes it taller, never cutting the speed. */
-private val SpeedHeight = 26.dp
+private val SpeedHeight = 22.dp
 
 /** Room between the speed and the pill's ends. */
-private val SpeedPadding = 12.dp
+private val SpeedPadding = 10.dp
 
 /** Thickness of the pill's outline. */
 private val SpeedOutline = 1.dp
+
+/** How strongly a speed other than 1× tints the inside of the pill, over its accent outline and number. */
+private const val SPEED_FILL_ALPHA = 0.14f
 
 /**
  * How far right the speed sits from the pill's centre, so it looks centred: the digits carry the weight on the left
@@ -65,17 +70,23 @@ private val SpeedOutline = 1.dp
  */
 private val SpeedOpticalShift = 1.dp
 
-/** The playback speed under the current recording's seek bar, in a pill outline; each tap springs in the next one. */
+/**
+ * The playback speed under the current recording's seek bar, in a pill outline; each tap springs in the next one. A
+ * speed other than 1× lights the pill in the speed accent, so a changed speed is seen at a glance.
+ */
 @Composable
 internal fun SpeedButton(speed: Float, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val still = reduceMotion()
     val haptics = LocalHapticFeedback.current
     val description = stringResource(R.string.action_speed, formatSpeed(speed))
+    val accent = MaterialTheme.colorScheme.secondary
+    val changed = speed != 1f
     Box(
         modifier = modifier
             .defaultMinSize(minWidth = SpeedMinWidth, minHeight = SpeedHeight)
             .clip(CircleShape)
-            .border(SpeedOutline, MaterialTheme.colorScheme.outline, CircleShape)
+            .background(if (changed) accent.copy(alpha = SPEED_FILL_ALPHA) else Color.Transparent)
+            .border(SpeedOutline, if (changed) accent else MaterialTheme.colorScheme.outline, CircleShape)
             .clickable(role = Role.Button) {
                 haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
                 onClick()
@@ -102,9 +113,9 @@ internal fun SpeedButton(speed: Float, onClick: () -> Unit, modifier: Modifier =
         ) { shown ->
             Text(
                 text = formatSpeed(shown),
-                color = MaterialTheme.colorScheme.onSurface,
+                color = if (shown != 1f) accent else MaterialTheme.colorScheme.onSurface,
                 fontWeight = if (shown != 1f) FontWeight.Bold else FontWeight.Medium,
-                style = SmallType.merge(Digits),
+                style = PillType.merge(Digits),
             )
         }
     }
