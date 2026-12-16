@@ -22,7 +22,7 @@ private const val PRESS = 72_000
 private const val COPY_LATE = 480
 private const val ECHO_LATE = 2_400
 
-/** A part YAMNet hears as half played; and a played one, whose song a sung part's changes must never touch. */
+/** A part YAMNet hears as half played; and a played and a sung one, so a change to one leaves the other be. */
 private const val PLAYED = 0.5f
 
 /**
@@ -74,7 +74,8 @@ class SoundPrintTest {
         val peaks = chunks.map { c -> (0 until c.frames).maxOf { abs(c.samples.get(it).toInt()) } / 32768f }
         val gain = raise(peaks.toFloatArray())
         val music = ShortArray(VOICE_FRAMES) { mixSample(voice[it] / 32768f * gain) }
-        return "overdub ${crc(overdub(PLAYED))}, played ${crc(overdub(1f))}, music ${crc(music)}, sung $sung"
+        return "overdub ${crc(overdub(PLAYED))}, played ${crc(overdub(1f))}, sung part ${crc(overdub(0f))}, " +
+            "music ${crc(music)}, sung $sung"
     }
 
     /** The chunk of [voice] from [first], read as Mixdown reads it: [ECHO_MARGIN] more each end, silent past it. */
@@ -114,6 +115,6 @@ class SoundPrintTest {
     }
 
     private companion object {
-        const val PRINT = "overdub e2890204, played 38c2a19b, music 2146054b, sung false"
+        const val PRINT = "overdub 3d56ad62, played ed5e4c9d, sung part 98bbd234, music 2146054b, sung false"
     }
 }

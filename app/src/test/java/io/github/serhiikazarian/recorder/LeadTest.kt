@@ -33,6 +33,9 @@ class LeadTest {
         assertEquals(-15f, Lead(played = 0f, songPlayed = 1f).db(12f), 1e-5f)
         assertEquals(15f, Lead().db(2f), 0f)
         assertEquals(17f, Lead(nudge = 2f).db(2f), 0f)
+        // Played over instruments: 2 dB further over; half of it over a song half instruments.
+        assertEquals(17f, Lead(songPlayed = 1f).db(2f), 0f)
+        assertEquals(16f, Lead(songPlayed = 0.5f).db(2f), 0f)
         // A drum kit's peaks: 6 dB less; a guitar's, none.
         assertEquals(9f, Lead().db(2f, crest = 30f), 1e-5f)
         assertEquals(15f, Lead().db(2f, crest = 15f), 0f)

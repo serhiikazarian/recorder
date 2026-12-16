@@ -8,16 +8,20 @@ package io.github.serhiikazarian.recorder
  *   part         its lead over the song
  *   sung         down [SUNG_DOWN_DB], [SUNG_GAPS_DB] more in the song's gaps, and up to [SUNG_OVER_PLAYED_DB] more
  *                over a song of instruments; the song turned down [SUNG_SONG_BACK_DB] less ([songBackDb])
- *   played       up [PLAYED_OVER_DB], up to [SPIKY_CUT_DB] less the further its peaks stand over its loudness
- *                ([spikyCutDb]), and nudged by its instrument where the song has none of it ([NUDGES])
+ *   played       up [PLAYED_OVER_DB], up to [PLAYED_OVER_PLAYED_DB] more over a song of instruments, up to
+ *                [SPIKY_CUT_DB] less the further its peaks stand over its loudness ([spikyCutDb]), and nudged by its
+ *                instrument where the song has none of it ([NUDGES])
  *   in between   the two blended by how played it is ([Lead.played]); the song's room echo taken out by as much
  *
  * Below the song the part comes down, over it the song does: neither is raised for it. How surely anything is in the
  * take at all ([Lead.presence]) scales both gains: an empty take leaves the song as it was. Pure, so tests run it.
  */
 
-/** A played part (an instrument) stands this much over the song, in dB (4.85: "drastically shift the ratio"). */
+/** A played part (an instrument) stands this much over the song, in dB (4.85: "drastically shift the ratio")... */
 internal const val PLAYED_OVER_DB = 15f
+
+/** ...and up to this more over a song of instruments (Serj, 5.34: "New part should be a little louder"). */
+private const val PLAYED_OVER_PLAYED_DB = 2f
 
 /** A sung part comes down this much (4.79: "vocal -3", 3 dB then; 5.33: "bring down vocals ... 2 db")... */
 private const val SUNG_DOWN_DB = 8f
@@ -78,7 +82,8 @@ internal data class Lead(
      */
     fun db(gaps: Float, crest: Float = 0f): Float {
         val sung = -(sungTrimDb(gaps) + SUNG_OVER_PLAYED_DB * songPlayed)
-        return (1 - played) * sung + played * (PLAYED_OVER_DB + nudge - spikyCutDb(crest))
+        return (1 - played) * sung +
+            played * (PLAYED_OVER_DB + PLAYED_OVER_PLAYED_DB * songPlayed + nudge - spikyCutDb(crest))
     }
 
     /** How much less, in dB, the song is turned down, as much as the part is sung: 0 for a played one. */
