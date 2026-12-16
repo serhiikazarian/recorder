@@ -25,8 +25,12 @@ private const val OVER_BAR = 1f
  */
 private const val NEAR_BAR = 0.5f
 
-/** The overdub's part is clearly sung, or clearly played, when the other scores less than this. */
-private const val ABSENT = 0.1f
+/**
+ * The overdub's part is clearly sung, or clearly played, when that one is over its bar and more than this many times
+ * as near its bar as the other: its pitch no longer has a say (Serj, 5.37: "Doesn't Yamnet prevent such mistakes?",
+ * a guitar's bends heard as a voice's slides).
+ */
+private const val CLEAR_LEAD = 2f
 
 /** When YAMNet is unsure of an overdub's part, its pitch ([sung]) has this share of the say, YAMNet the rest. */
 private const val PITCH_SAY = 0.5f
@@ -122,14 +126,14 @@ internal class Hearing(scores: List<FloatArray>, labels: List<String>) {
         ?: Family.entries.filter { it.tag != null && this[it] > 0f }.maxByOrNull { this[it] / it.bar }
 
     /**
-     * How played the overdub's part is, 0 sung to 1 played: 0 when a voice is over its bar, as for a tag, and no
-     * instrument or whistle is there; 1 the other way round. When not clear (a song's copy left in it, say), in
-     * between: voice against instrument, each by how near its bar, [sungByPitch] as much ([PITCH_SAY]), so one
-     * wrong guess costs part of the step, not all of it (Serj's pick: "Blend by what YAMNet heard").
+     * How played the overdub's part is, 0 sung to 1 played: 0 when a voice is over its bar, as for a tag, and clearly
+     * ahead of any instrument or whistle ([CLEAR_LEAD]); 1 the other way round. When not clear (a song's copy left in
+     * it, say), in between: voice against instrument, each by how near its bar, [sungByPitch] as much ([PITCH_SAY]),
+     * so one wrong guess costs part of the step, not all of it (Serj's pick: "Blend by what YAMNet heard").
      */
     fun played(sungByPitch: () -> Boolean): Float = when {
-        over(VOICES) != null && PLAYS.maxOf { this[it] } < ABSENT -> 0f
-        over(PLAYS) != null && VOICES.maxOf { this[it] } < ABSENT -> 1f
+        clearly(VOICES, PLAYS) -> 0f
+        clearly(PLAYS, VOICES) -> 1f
         else -> {
             share(PLAYS, VOICES) * (1 - PITCH_SAY) + if (sungByPitch()) 0f else PITCH_SAY
         }
@@ -143,6 +147,10 @@ internal class Hearing(scores: List<FloatArray>, labels: List<String>) {
 
     /** How much a song is instruments rather than a voice, 0 to 1, each by how near its bar; half for neither. */
     fun instruments(): Float = share(INSTRUMENTS, VOICES)
+
+    /** Whether one of [these] is over its bar and more than [CLEAR_LEAD] times as near it as any of [those]. */
+    private fun clearly(these: List<Family>, those: List<Family>): Boolean =
+        over(these) != null && these.maxOf { this[it] / it.bar } > CLEAR_LEAD * those.maxOf { this[it] / it.bar }
 
     /** [these] against [those], 0 to 1, each by the family nearest its bar; half when neither is heard. */
     private fun share(these: List<Family>, those: List<Family>): Float {

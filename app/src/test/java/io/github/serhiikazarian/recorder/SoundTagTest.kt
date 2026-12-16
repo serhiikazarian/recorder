@@ -77,11 +77,16 @@ class SoundTagTest {
     }
 
     @Test
-    fun aPartIsSungOrPlayedOnlyWhenTheOtherIsNotThere() {
+    fun aPartIsSungOrPlayedAloneWhenYamnetHearsItClearly() {
         val unasked = { error("Its pitch is not asked when YAMNet is sure") }
         assertEquals(1f, hearing(slice("Whistling" to 0.5f)).played(unasked), 0f)
         assertEquals(1f, hearing(slice("Violin, fiddle" to 0.4f, "Music" to 0.9f)).played(unasked), 0f)
         assertEquals(0f, hearing(slice("Singing" to 0.3f, "Music" to 0.9f)).played(unasked), 0f)
+        // A guitar heard far more clearly than a faint voice: played, whatever its bends sound like (5.37).
+        assertEquals(1f, hearing(slice("Guitar" to 0.5f, "Singing" to 0.12f)).played(unasked), 0f)
+        assertEquals(1f, hearing(slice("Guitar" to 0.3f, "Speech" to 0.2f)).played(unasked), 0f)
+        // And a voice over a song's faint guitar left in it: sung.
+        assertEquals(0f, hearing(slice("Singing" to 0.4f, "Guitar" to 0.15f)).played(unasked), 0f)
     }
 
     @Test
