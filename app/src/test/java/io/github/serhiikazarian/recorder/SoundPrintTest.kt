@@ -114,6 +114,6 @@ class SoundPrintTest {
     }
 
     private companion object {
-        const val PRINT = "overdub ac2b9c41, played 38c2a19b, music 2146054b, sung false"
+        const val PRINT = "overdub e2890204, played 38c2a19b, music 2146054b, sung false"
     }
 }

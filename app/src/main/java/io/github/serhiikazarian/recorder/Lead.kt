@@ -19,8 +19,8 @@ package io.github.serhiikazarian.recorder
 /** A played part (an instrument) stands this much over the song, in dB (4.85: "drastically shift the ratio"). */
 internal const val PLAYED_OVER_DB = 15f
 
-/** A sung part comes down this much (4.79: "vocal -3", 3 dB then)... */
-private const val SUNG_DOWN_DB = 6f
+/** A sung part comes down this much (4.79: "vocal -3", 3 dB then; 5.33: "bring down vocals ... 2 db")... */
+private const val SUNG_DOWN_DB = 8f
 
 /** ...and up to this more in the song's gaps (after 4.69: "keep that gap rule with stronger lowering of vocals")... */
 private const val SUNG_GAPS_DB = 5f

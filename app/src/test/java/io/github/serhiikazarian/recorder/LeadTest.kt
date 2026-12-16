@@ -18,26 +18,26 @@ class LeadTest {
     private val piano = hearing("Piano" to 0.6f)
 
     @Test
-    fun aSungPartComesDownSixDecibelsAndUpToFiveMoreInTheSongsGaps() {
-        assertEquals(6f, sungTrimDb(2f), 0f)
-        assertEquals(8.5f, sungTrimDb(6f), 1e-4f)
-        assertEquals(11f, sungTrimDb(12f), 0f)
+    fun aSungPartComesDownEightDecibelsAndUpToFiveMoreInTheSongsGaps() {
+        assertEquals(8f, sungTrimDb(2f), 0f)
+        assertEquals(10.5f, sungTrimDb(6f), 1e-4f)
+        assertEquals(13f, sungTrimDb(12f), 0f)
         // Over a song silent where the part sounds: no gaps to tell, so never "not a number", which stops a save.
-        assertEquals(6f, sungTrimDb(Float.POSITIVE_INFINITY - Float.POSITIVE_INFINITY), 0f)
+        assertEquals(8f, sungTrimDb(Float.POSITIVE_INFINITY - Float.POSITIVE_INFINITY), 0f)
     }
 
     @Test
     fun theTableSungToPlayed() {
         // Sung over a voice, as in 4.95; over instruments 2 dB further down; played 15 dB over, nudged.
-        assertEquals(-6f, Lead(played = 0f).db(2f), 0f)
-        assertEquals(-13f, Lead(played = 0f, songPlayed = 1f).db(12f), 1e-5f)
+        assertEquals(-8f, Lead(played = 0f).db(2f), 0f)
+        assertEquals(-15f, Lead(played = 0f, songPlayed = 1f).db(12f), 1e-5f)
         assertEquals(15f, Lead().db(2f), 0f)
         assertEquals(17f, Lead(nudge = 2f).db(2f), 0f)
         // A drum kit's peaks: 6 dB less; a guitar's, none.
         assertEquals(9f, Lead().db(2f, crest = 30f), 1e-5f)
         assertEquals(15f, Lead().db(2f, crest = 15f), 0f)
         // Half played: half of each, in dB.
-        assertEquals(4.5f, Lead(played = 0.5f).db(2f), 1e-5f)
+        assertEquals(3.5f, Lead(played = 0.5f).db(2f), 1e-5f)
     }
 
     @Test
@@ -61,7 +61,7 @@ class LeadTest {
         assertEquals(1f, Lead.of(0f, part = null, song = guitar).songPlayed, 1e-6f)
         assertEquals(0f, Lead.of(0f, part = null, song = hearing("Singing" to 0.6f)).songPlayed, 1e-6f)
         val both = hearing("Singing" to 0.4f, "Acoustic guitar" to 0.4f)
-        assertEquals(-7f, Lead.of(0f, part = null, song = both).db(2f), 1e-5f)
+        assertEquals(-9f, Lead.of(0f, part = null, song = both).db(2f), 1e-5f)
     }
 
     @Test

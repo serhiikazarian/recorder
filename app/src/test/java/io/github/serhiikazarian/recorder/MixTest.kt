@@ -121,11 +121,11 @@ class MixTest {
         }
         val over = standsOver(bands(1_250.0, 0.1f * voiceGain), bands(440.0, 0.5f * backingGain))
         assertEquals(20 * log10(PART_OVER_BACKING) + PLAYED_OVER_DB, over, 0.2f)
-        // Sung, in the backing's gaps (a pitch it lacks): the part comes down 6 to 11 dB, the backing back a little.
+        // Sung, in the backing's gaps (a pitch it lacks): the part comes down 8 to 13 dB, the backing back a little.
         val back = Lead(played = 0f).songBackDb()
         val (sungGain, sungBacking) = balance(chunks, part, Lead(played = 0f))
         val down = 20 * log10(voiceGain / sungGain)
-        assertTrue(down >= 6f - 1e-4f && down <= 11f + 1e-4f)
+        assertTrue(down >= 8f - 1e-4f && down <= 13f + 1e-4f)
         assertEquals(PLAYED_OVER_DB + back, 20 * log10(sungBacking / backingGain), 1e-3f)
         // Half played, YAMNet unsure: the two leads blended, still over the song, so only the song comes down, half
         // as much less.
