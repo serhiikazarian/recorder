@@ -28,12 +28,12 @@ CLAUDE.md "Push" in order; skip no step. Releases are yours to run: Serj never g
    the phone test `tools/smoke.sh`; CI publishes after the checks). Never poll; `grep -m20` the log.
    - Queued 5+ min: tell Serj, dispatch `check.yml` by hand.
    - Pictures changed on purpose or a style failure: `python3 tools/ci.py main --take`, look at each picture, commit.
-   - Failure the change can't explain (pictures with nothing named, Maven 429, emulator freeze): never re-run; fix
-     or remove that check in its own commit, tell Serj.
+   - Failure the change can't explain (pictures with nothing named, Maven 429, emulator freeze): real until the
+     log proves otherwise, never re-run (CLAUDE.md "Push"); fix that check in its own commit.
    - Real failure: fix in the next commit, push, back to 7.
 8. **Report** in four lines: `<version> is out: <link>` / `On main, out with the next release` / what failed;
-   `Changed:` what Serj will notice; `Checked:` what CI and you verified; `Try on the phone:` (after ⋮ > Check for
-   updates, once released) and what is untried.
+   `Changed:` what Serj will notice; `Checked:` what CI and you verified, and any check changed; `Try on the
+   phone:` (after ⋮ > Check for updates, once released) and what is untried.
 9. **Memory**: save anything Serj newly picked or decided in the project memory note for that subject.
 
 Note: `.claude/settings.json` hooks (style after edits, push guard) run only in local or Remote Control sessions;

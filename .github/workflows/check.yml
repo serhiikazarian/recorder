@@ -1,5 +1,5 @@
-# Compiles Recorder and checks it on every push to main, in about 3 minutes: unit tests, code style, function length
-# and pictures of the screens. Other branches are checked only by hand (Actions > Check > Run workflow): threads push
+# Compiles Recorder and checks it on every push to main, in about 3 minutes: unit tests, code style, function length,
+# the safety guards (tools/guards.py) and pictures of the screens. Other branches are checked only by hand (Actions > Check > Run workflow): threads push
 # the same commit to their branch and to main, so the branch's run was a copy. On main, a version that has no release yet (its versionName in
 # app/build.gradle.kts, with release-notes/<version>.md) also gets the slow checks (Android lint, the phone test) and is
 # built as a signed APK and Google Play bundle alongside them, then published once all pass (Serj: checks short,
@@ -37,9 +37,14 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      # Seconds, without Gradle, so it goes first.
+      # Seconds, without Gradle, so they go first.
       - name: No function too long to read in one go
         run: python3 tools/long-functions.py
+
+      - name: No safety check weakened quietly, no always-read file over its size
+        env:
+          COMMITS: ${{ toJSON(github.event.commits) }}
+        run: python3 tools/guards.py
 
       - uses: actions/setup-java@v5
         with:
@@ -315,12 +320,12 @@ jobs:
             Recorder-${{ env.VERSION }}-play.aab
           retention-days: 1
 
-  # Waits for the phone check only when it ran.
+  # Only when every check passed: a red or skipped one keeps the release in.
   publish:
     needs: [version, check, apk, phone]
     if: >-
       !cancelled() && github.ref == 'refs/heads/main' && needs.check.result == 'success'
-      && needs.apk.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.phone.result)
+      && needs.apk.result == 'success' && needs.phone.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

@@ -12,4 +12,5 @@ Android voice recorder (OnePlus 15, ColorOS 17), Kotlin + Compose, module `app`,
 ## Push (steps: `/ship`)
 - CI is the only build (no `dl.google.com` or Hugging Face here). Straight to `main`, no PRs, never force-push, `git log HEAD..origin/main` first; `python3 tools/style.py` before, `python3 tools/ci.py main` once in the background after; never poll. Failed: fix in the next commit.
 - Release only for a new feature, a significant or sound change, or Serj's ask (unsure: don't, say so); reviewers and phone test only then. Else quick path, under 8 min.
-- A check failing for reasons the change can't explain is fixed or removed, never re-run or worked around; never make a broken picture check pass.
+- A red check blocks the release: CI publishes only when all pass. A failure is real until its log proves otherwise; never re-run. Fix a check freely; removing or weakening one (skip, looser limit, new SoundPrint print, less phone test) needs Serj's OK on a card. Its commit says `[checks changed: why]`, the report too (`tools/guards.py`). Never make a broken picture check pass.
+- Always-read files have size caps (`tools/guards.py`): a new rule replaces or merges text; at the cap, detail moves to `/ship`, agents or linked files.

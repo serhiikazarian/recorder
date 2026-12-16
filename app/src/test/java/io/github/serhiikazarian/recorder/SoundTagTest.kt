@@ -5,7 +5,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import org.junit.Assume.assumeTrue
 import org.junit.Test
 
 /** What a recording sounds like, from YAMNet's scores (SoundTag.kt). */
@@ -23,7 +22,7 @@ class SoundTagTest {
     @Test
     fun everyKindIsOneOfYamnetsOwn() {
         val path = System.getProperty("yamnet.labels")
-        assumeTrue("YAMNet's names are fetched by the build", path != null && File(path).exists())
+        assertTrue("YAMNet's names were not fetched by the build", path != null && File(path).exists())
         val own = File(path!!).readLines().map { it.trim() }.toSet()
         val missing = Family.entries.flatMap { it.kinds.toList() }.filter { it !in own }
         assertTrue("Not among YAMNet's ${own.size} names: $missing", missing.isEmpty())
