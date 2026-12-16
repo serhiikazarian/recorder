@@ -30,9 +30,11 @@ private const val ACTIONS = PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PA
 
 /**
  * The recording open in [Player] under the headphones' button: a media session from opening to letting go, and a
- * plain notification in the shade only while it plays (Serj's pick, 4.54). No player on the lock screen: Android
- * draws one with a bar and skip buttons that do nothing here (Serj, 3.08: "I don't want this bar at all"). It only
- * mirrors [Player], which calls [show], [update] and [hide]; the button calls back into [Player]. Main thread only.
+ * plain notification only while it plays (Serj's pick, 4.54), folded at the bottom of the shade, off the lock screen
+ * and the status bar (Serj, 5.31: "I don't want this notification during playback"). No player on the lock screen:
+ * Android draws one with a bar and skip buttons that do nothing here (Serj, 3.08: "I don't want this bar at all"). It
+ * only mirrors [Player], which calls [show], [update] and [hide]; the button calls back into [Player]. Main thread
+ * only.
  */
 internal class PlaySession(context: Context, private val play: () -> Unit, private val pause: () -> Unit) {
     private val context = context.applicationContext
@@ -121,7 +123,7 @@ internal class PlaySession(context: Context, private val play: () -> Unit, priva
     }
 
     companion object {
-        const val CHANNEL_ID = "playback"
+        const val CHANNEL_ID = "playback_quiet"
         const val EXTRA_NOTIFICATION = "notification"
         const val NOTIFICATION_ID = 2
         const val TAG = "PlaySession"

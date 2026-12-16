@@ -1,0 +1,1 @@
+- While a recording plays, its notification no longer shows on the lock screen or in the top bar; it sits folded at the bottom of the pull-down list. Playing with the screen off still works.
