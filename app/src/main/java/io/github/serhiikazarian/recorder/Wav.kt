@@ -159,7 +159,5 @@ internal fun wavPeaks(layout: WavLayout, count: Int, read: (at: Long, into: Byte
         val slice = w / WINDOWS_PER_SLICE
         peaks[slice] = max(peaks[slice], peakOf(buffer, got) / FULL_SCALE)
     }
-    val loudest = peaks.max()
-    if (loudest > 0f) for (i in peaks.indices) peaks[i] /= loudest
-    return peaks
+    return scaledToLoudest(peaks)
 }

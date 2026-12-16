@@ -34,10 +34,9 @@ internal object LiveLevels {
 
     /**
      * Feeds the on-screen waveform from [readAmplitude] (the loudest since last asked) while [active] gives the take,
-     * till it gives none. While no
-     * screen shows it, levels are read [AWAY_STEPS] times slower and kept as a legato line rising into the present
-     * ([crescendo]), so a screen opened mid-take finds it ready (Serj: "not at the moment of the switch"); the live
-     * levels then run on from it.
+     * till it gives none. While no screen shows it, levels are read [AWAY_STEPS] times slower and kept as a legato line
+     * rising into the present ([crescendo]), so a screen opened mid-take finds it ready (Serj: "not at the moment of
+     * the switch"); the live levels then run on from it.
      */
     suspend fun feed(readAmplitude: () -> Int, active: () -> RecState.Active?) {
         var heard = levels.value

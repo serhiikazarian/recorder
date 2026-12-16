@@ -16,7 +16,9 @@ import kotlinx.coroutines.launch
  */
 internal val appScope = CoroutineScope(
     // A file job that fails is logged, never fatal: what it left undone is noted and tried again at the next start.
-    SupervisorJob() + Dispatchers.IO + CoroutineExceptionHandler { _, e -> Log.e("Recorder", "A file job failed", e) },
+    SupervisorJob() + Dispatchers.IO + CoroutineExceptionHandler { _, e ->
+        Log.e(Recorder.TAG, "A file job failed", e)
+    },
 )
 
 /** Whole settings files of removed features: an early playback setting (1.18-1.19) and marks (1.84-1.87). */
@@ -83,7 +85,7 @@ class RecorderApp : Application() {
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
             try {
                 RecordingService.saveOnCrash()
-                Log.e("Recorder", "The app stopped on an error", error)
+                Log.e(Recorder.TAG, "The app stopped on an error", error)
             } finally {
                 onward?.uncaughtException(thread, error)
             }

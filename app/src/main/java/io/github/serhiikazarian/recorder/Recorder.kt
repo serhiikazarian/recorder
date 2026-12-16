@@ -70,6 +70,8 @@ internal fun backingShare(capturedMs: Long, lengthMs: Long, loop: Boolean): Floa
 
 /** Process-wide recording state, shared by the service, the app UI and the widget. */
 object Recorder {
+    internal const val TAG = "Recorder"
+
     const val ACTION_START = "io.github.serhiikazarian.recorder.action.START"
 
     /**
@@ -157,7 +159,7 @@ object Recorder {
             return
         }
         val app = context.applicationContext
-        Log.w("Recorder", "Told while out of view: ${app.resources.getResourceEntryName(message)}")
+        Log.w(TAG, "Told while out of view: ${app.resources.getResourceEntryName(message)}")
         val show = Runnable { Toast.makeText(app, message, Toast.LENGTH_LONG).show() }
         // A toast needs a thread with a message loop; the main one always has it.
         if (Looper.myLooper() == Looper.getMainLooper()) show.run() else mainHandler.post(show)
@@ -174,7 +176,7 @@ object Recorder {
         if (mutableMessages.subscriptionCount.value > 0 || !manager.areNotificationsEnabled()) {
             return notify(app, message)
         }
-        Log.w("Recorder", "Told while out of view: ${app.resources.getResourceEntryName(message)}")
+        Log.w(TAG, "Told while out of view: ${app.resources.getResourceEntryName(message)}")
         val text = app.getString(message)
         val notification = NotificationCompat.Builder(app, PROBLEM_CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_wave)
@@ -197,7 +199,7 @@ object Recorder {
         true
     } catch (e: RuntimeException) {
         // IllegalStateException when the system considers us in the background.
-        Log.w("Recorder", "Android refused ${intent.action}", e)
+        Log.w(TAG, "Android refused ${intent.action}", e)
         notify(context, R.string.error_start)
         false
     }

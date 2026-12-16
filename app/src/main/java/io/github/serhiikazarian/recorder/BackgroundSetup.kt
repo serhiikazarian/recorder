@@ -145,20 +145,15 @@ object BackgroundSetup {
 
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
-    fun openNotificationSettings(context: Context) = launchFirst(
-        context,
-        Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-            .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName),
-        appInfo(context),
-    )
+    fun openNotificationSettings(context: Context) =
+        launchFirst(context, notificationSettings(context), appInfo(context))
 
     /** The per-app Live Updates switch, falling back to the app's notification settings. */
     fun openPillSettings(context: Context) = launchFirst(
         context,
         Intent(Settings.ACTION_APP_NOTIFICATION_PROMOTION_SETTINGS)
             .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName),
-        Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-            .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName),
+        notificationSettings(context),
         appInfo(context),
     )
 
@@ -185,6 +180,9 @@ object BackgroundSetup {
     fun openAppInfo(context: Context) = launchFirst(context, appInfo(context))
 
     private fun appInfo(context: Context) = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, packageUri(context))
+
+    private fun notificationSettings(context: Context) =
+        Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
 
     private fun packageUri(context: Context) = Uri.fromParts("package", context.packageName, null)
 

@@ -63,19 +63,20 @@ internal const val EDGE_BLOCK_MS = 50
 internal const val EDGE_HOP_MS = 500
 
 /**
- * How long the empty stretch at one end of a recording is, in ms, read inward from that end: [levels] is each
- * [EDGE_BLOCK_MS] block's level in dB, the outermost first, and [sounding] whether YAMNet hears a voice or music in
- * the slice that begins [EDGE_HOP_MS] times its index in (null without YAMNet: any sound will do). The first block
- * [GATE_DB] over the room ([ROOM_MS]) and less than [UNDER_MIDDLE_DB] under the loud middle ([MIDDLE_SHARE]), heard
- * as sounding in its slice and the next one too, and, within [KNOCK_MS] of the end, loud again within
- * [GOES_ON_MS], is heard as sound: a voice or
- * music goes on, where the record tap's knock, heard as a drum for a moment, does not. When YAMNet hears a voice or
- * music in no two slices running, which can come down to where its slices fall (Serj's 5.15 take: heard read from
- * its end, not from its start, so only its end showed red), the level alone decides, as without YAMNet. The sound began where the loud
- * blocks right before it began, gaps under [SOUND_GAP_MS] bridged (Serj, 4.99: "start suggestion proposed to cut too
- * much"). Empty up to there for more than
- * [SHORTEST_EDGE_MS], the empty end stops [PRE_ROLL_MS] short of it, so no first syllable is cut; otherwise, or when
- * nothing is loud, 0.
+ * How long the empty stretch at one end of a recording is, in ms, read inward from that end. [levels] is each
+ * [EDGE_BLOCK_MS] block's level in dB, the outermost first; [sounding] says whether YAMNet hears a voice or music in
+ * the slice that begins [EDGE_HOP_MS] times its index in (null without YAMNet: any sound will do).
+ *
+ * The sound is heard at the first block that is:
+ * - loud: [GATE_DB] over the room ([ROOM_MS]) and less than [UNDER_MIDDLE_DB] under the loud middle ([MIDDLE_SHARE]);
+ * - going on: within [KNOCK_MS] of the end, loud again within [GOES_ON_MS], so the record tap's knock, which YAMNet
+ *   hears as a drum for a moment, is not taken for it;
+ * - sounding to YAMNet in its slice and the next one too. When no two slices running sound, which can come down to
+ *   where the slices fall, the level alone decides, as without YAMNet.
+ *
+ * The sound began where the loud blocks right before it began, gaps under [SOUND_GAP_MS] bridged (Serj, 4.99: "start
+ * suggestion proposed to cut too much"). An end empty for more than [SHORTEST_EDGE_MS] stops [PRE_ROLL_MS] short of
+ * it, so no first syllable is cut; otherwise, or when nothing is loud, 0.
  */
 internal fun emptyEdgeMs(levels: DoubleArray, sounding: ((Int) -> Boolean)?): Long {
     if (levels.isEmpty()) return 0

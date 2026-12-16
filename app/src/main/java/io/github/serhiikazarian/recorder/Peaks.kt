@@ -17,6 +17,9 @@ import kotlinx.coroutines.ensureActive
 /** At most this many frames are decoded, about 20 seconds of audio, however long the recording. */
 private const val FRAME_BUDGET = 1_000
 
+/** Every this many samples is read for a slice's loudest: plenty for a picture this coarse. */
+private const val PEAK_SAMPLE_STEP = 8
+
 /** How long to wait for the decoder when there is nothing to hand it. */
 internal const val DECODE_WAIT_US = 5_000L
 
@@ -50,12 +53,19 @@ private suspend fun decodeAudioPeaks(context: Context, uri: Uri, count: Int): Fl
     ) { timeUs, samples, _ ->
         currentCoroutineContext().ensureActive()
         val slice = (timeUs * count / durationUs).toInt().coerceIn(0, count - 1)
-        // Every 8th sample is plenty for a picture this coarse.
         var peak = peaks[slice]
-        for (i in 0 until samples.remaining() step 8) peak = max(peak, abs(samples.get(i).toInt()) / FULL_SCALE)
+        for (i in 0 until samples.remaining() step PEAK_SAMPLE_STEP) {
+            peak =
+                max(peak, abs(samples.get(i).toInt()) / FULL_SCALE)
+        }
         peaks[slice] = peak
         true
     }
+    return scaledToLoudest(peaks)
+}
+
+/** [peaks], scaled in place so the loudest is 1; left as they are when all are silent. */
+internal fun scaledToLoudest(peaks: FloatArray): FloatArray {
     val loudest = peaks.max()
     if (loudest > 0f) for (i in peaks.indices) peaks[i] /= loudest
     return peaks

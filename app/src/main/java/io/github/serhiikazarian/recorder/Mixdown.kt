@@ -193,7 +193,6 @@ internal object Mixdown {
         val sungByPitch = { sung(stretches, layout.sampleRate) }
         val played = hearings?.first?.played(sungByPitch) ?: if (sungByPitch()) 0f else 1f
         val lead = Lead.of(played, part = hearings?.first, song = hearings?.second)
-        android.util.Log.i(TAG, "The part's $lead (played: 0 sung, 1 played)")
         // Over the speaker the part loses the song's room echo as much as it is played: a sung part stays as it was
         // (Serj: "vocal ratio is okay now in overdub").
         val cleaned = if (played == 0f || bleeds.isEmpty()) part else part.withEcho(sampled.spread(ECHO_CHUNKS), played)
@@ -238,7 +237,6 @@ internal object Mixdown {
             val own = run.takeIf { runs.size > 1 && it.isNotEmpty() }?.spread(RUN_STRETCHES)?.map(stretch)
             own?.let { echoLag(it, whole) } ?: whole
         }
-        android.util.Log.i(TAG, "The speaker's copy came ${lags.map { -it }} frames late, run by run")
         return clock.heard(lags)
     }
 
