@@ -1,2 +1,0 @@
-- While a recording plays, its notification no longer shows on the lock screen or in the top bar; it sits folded at the bottom of the pull-down list. Playing with the screen off still works.
-- Code tidy-up, no change in use: clearer notes on finding quiet ends, two leftover test messages removed from overdub saving, small repeats merged.

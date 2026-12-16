@@ -30,8 +30,9 @@ private const val ACTIONS = PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PA
 
 /**
  * The recording open in [Player] under the headphones' button: a media session from opening to letting go, and a
- * plain notification only while it plays (Serj's pick, 4.54), folded at the bottom of the shade, off the lock screen
- * and the status bar (Serj, 5.31: "I don't want this notification during playback"). No player on the lock screen:
+ * plain notification only while it plays (Serj's pick, 4.54), off the lock screen, on a minimum-importance channel
+ * (Serj, 5.31: "I don't want this notification during playback"). Stock Android raises a foreground service's
+ * minimum channel to low on its first post, then keeps whatever the user sets there. No player on the lock screen:
  * Android draws one with a bar and skip buttons that do nothing here (Serj, 3.08: "I don't want this bar at all"). It
  * only mirrors [Player], which calls [show], [update] and [hide]; the button calls back into [Player]. Main thread
  * only.
