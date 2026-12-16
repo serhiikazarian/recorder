@@ -385,6 +385,13 @@ class RecoveryTest {
     }
 
     @Test
+    fun aFinishedTrimWhoseNoteStaysKeepsItsSpare() {
+        // Rewritten, but crossing the note out did not reach the disk: the next try finishes it again from the spare.
+        val left = finished(mapOf("trim/1" to noteA), chosen = setOf(noteA), stuckKeys = setOf("trim/1"))
+        assertEquals(emptyList<String>(), sparesToDrop(listOf("trimA.wav"), left.values))
+    }
+
+    @Test
     fun theSpareStaysUntilTheNoteIsCrossedOut() {
         val trim = FakeTrim(clearSticks = false)
         assertTrue(run(trim).getOrThrow())
