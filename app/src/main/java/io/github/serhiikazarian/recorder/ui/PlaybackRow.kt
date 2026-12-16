@@ -44,8 +44,10 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
+import io.github.serhiikazarian.recorder.PlayRules
 import io.github.serhiikazarian.recorder.Recording
 import io.github.serhiikazarian.recorder.formatClock
+import io.github.serhiikazarian.recorder.shownLength
 
 /** How softly the playback row opens under a card (1 = no bounce). */
 private const val SEEK_ROW_DAMPING = 0.9f
@@ -91,7 +93,10 @@ internal fun ColumnScope.PlaybackRow(
         exit = shrinkVertically(tween(SEEK_ROW_FOLD_MS, easing = EaseInOutSoft)) +
             fadeOut(tween(SEEK_ROW_FADE_OUT_MS, easing = EaseOutSoft)),
     ) {
-        SeekRow(shown, closed = playback == null, enabled = !locked, actions = actions) {
+        // The card's own length while the file the player opened is the same sound, a few ms longer ([shownLength]).
+        val opened = shown.durationMs.takeIf { it > 0 }
+        val lengthMs = opened?.let { shownLength(recording.durationMs, it) } ?: recording.durationMs
+        SeekRow(shown, lengthMs, closed = playback == null, enabled = !locked, actions = actions) {
             actions.scrub(recording, it)
         }
     }
@@ -140,6 +145,7 @@ private fun SeekThumb(held: Boolean) {
 @Composable
 private fun SeekRow(
     playback: PlaybackUi,
+    lengthMs: Long,
     closed: Boolean,
     enabled: Boolean,
     actions: RecorderActions,
@@ -195,9 +201,9 @@ private fun SeekRow(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            TimeLabel(position.toLong())
+            TimeLabel(PlayRules.shownPosition(position.toLong(), playback.durationMs, lengthMs))
             if (enabled) SpeedButton(playback.speed, actions.cycleSpeed)
-            TimeLabel(playback.durationMs)
+            TimeLabel(lengthMs)
         }
     }
 }

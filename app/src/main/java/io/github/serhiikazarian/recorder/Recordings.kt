@@ -70,6 +70,9 @@ object Recordings {
 
     /** The ids of the recordings trimmed in the app ([markTrimmed]). */
     private const val KEY_TRIMMED = "trimmed"
+
+    /** Before a recording's id: the length its card was listed with from Stop ([listSaving], [shownLength]). */
+    private const val KEY_LISTED = "listed:"
     private val FOLDER = Environment.DIRECTORY_RECORDINGS + "/Recorder/"
 
     /** How much of a raw take is read from storage at a time. */
@@ -114,7 +117,7 @@ object Recordings {
             wav = source.wav,
             overdub = source.overdub,
         )
-        card.also(::listSaving)
+        card.also { listSaving(context, it) }
     } catch (e: RuntimeException) {
         Log.w(TAG, "Could not begin a copy of ${source.uri}", e)
         null
@@ -174,6 +177,7 @@ object Recordings {
         )
         val excludeId = exclude?.let { runCatching { ContentUris.parseId(it) }.getOrNull() }
         val overdubs = overdubs(context)
+        val prefs = prefs(context)
         val result = ArrayList<Recording>()
         context.contentResolver.query(
             collection,
@@ -189,8 +193,11 @@ object Recordings {
                 val id = c.getLong(0)
                 if (id == excludeId) continue
                 val uri = ContentUris.withAppendedId(collection, id)
-                var duration = Trims.listedLength(id, c.getLong(2))
-                if (duration <= 0) duration = probeDuration(context, uri)
+                val stored = Trims.listedLength(id, c.getLong(2))
+                val duration = shownLength(
+                    prefs.getLong(KEY_LISTED + id, 0),
+                    stored.takeIf { it > 0 } ?: probeDuration(context, uri),
+                )
                 val fileName = c.getString(1) ?: ""
                 val owned = c.getString(5) == context.packageName
                 // On a new phone, earlier recordings were all added the day they were copied: their own time is in
@@ -272,7 +279,7 @@ object Recordings {
     }
 
     fun delete(context: Context, uri: Uri): Boolean = try {
-        context.contentResolver.delete(uri, null, null) > 0
+        (context.contentResolver.delete(uri, null, null) > 0).also { if (it) forgetListedLength(context, uri) }
     } catch (e: RuntimeException) {
         false
     }
@@ -331,7 +338,7 @@ object Recordings {
      * only after 400 ms (to 2.87), a card already shown could land just before and stop bouncing while still saved.
      */
     internal fun listAsSaving(context: Context, uri: Uri, lengthMs: Long) =
-        savingCard(context, uri, lengthMs)?.let(::listSaving)
+        savingCard(context, uri, lengthMs)?.let { listSaving(context, it) }
 
     /** The card for the unfinished recording [uri], [lengthMs] long, as MediaStore names it; null if it cannot say. */
     private fun savingCard(context: Context, uri: Uri, lengthMs: Long): Recording? = try {
@@ -349,8 +356,15 @@ object Recordings {
         null
     }
 
-    /** Lists [card] as being saved. */
-    private fun listSaving(card: Recording) = mutableSaving.update { it + (card.id to card) }
+    /** Lists [card] as being saved, and its length as the one its card keeps once saved ([shownLength]). */
+    private fun listSaving(context: Context, card: Recording) {
+        mutableSaving.update { it + (card.id to card) }
+        if (card.durationMs > 0) prefs(context).edit().putLong(KEY_LISTED + card.id, card.durationMs).apply()
+    }
+
+    /** [uri] was trimmed by the user or deleted: its card shows its file's length from now on. */
+    fun forgetListedLength(context: Context, uri: Uri) =
+        prefs(context).edit().remove(KEY_LISTED + ContentUris.parseId(uri)).commit()
 
     /** The writing of [uri] is over, done or not: it is no longer listed as being saved. */
     internal fun doneSaving(uri: Uri) =

@@ -66,6 +66,8 @@ object Trims {
             try {
                 // Its sound changes, so its waveform goes, before and after, in case one is being read.
                 Waveforms.forget(app, id)
+                // Before, so a trim the next start finishes shows its new length too.
+                if (byUser) Recordings.forgetListedLength(app, uri)
                 trim(app, uri, startMs, endMs).also { ok ->
                     Waveforms.forget(app, id)
                     if (!ok) {

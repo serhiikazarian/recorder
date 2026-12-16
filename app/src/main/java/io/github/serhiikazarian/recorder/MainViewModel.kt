@@ -258,8 +258,10 @@ class MainViewModel(private val app: Application, private val kept: SavedStateHa
         if (!usable(recording)) return
         // The file is about to be rewritten under the player.
         if (recording.id == player.currentId) player.close()
+        // An end handle left at the end keeps all the file has: its card may list it a few ms short ([shownLength]).
+        val end = if (endMs >= recording.durationMs) Trims.TO_END_MS else endMs
         // Runs on, and keeps the recording shut, even if this screen closes before it is done.
-        val trimmed = Trims.trimInBackground(app, recording.uri, startMs, endMs, byUser = true)
+        val trimmed = Trims.trimInBackground(app, recording.uri, startMs, end, byUser = true)
         viewModelScope.launch {
             trimmed.await()
             refresh()

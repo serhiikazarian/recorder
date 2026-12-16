@@ -12,6 +12,13 @@ import kotlin.math.roundToLong
 /** How much of a stopped take's end is left out of its recording: the Stop tap's knock (Serj, 2.93). */
 private const val STOP_CUT_MS = 200L
 
+/**
+ * How far a recording's file may differ in length from the length its card was listed with and still be the same
+ * sound: an encoder's padding (an overdub's or Music mode's .m4a plays some 50 ms longer than its sound), a cut
+ * rounded to the nearest frame.
+ */
+private const val SAME_SOUND_MS = 250L
+
 /** How far a written file may differ in length from what it should play: this... */
 private const val LENGTH_SLACK_MS = 1_000L
 
@@ -24,6 +31,15 @@ private const val LENGTH_SLACK_SHARE = 50
  */
 internal fun lengthAgrees(writtenMs: Long, expectedMs: Long): Boolean =
     abs(writtenMs - expectedMs) <= LENGTH_SLACK_MS + expectedMs / LENGTH_SLACK_SHARE
+
+/**
+ * How long a recording's card says it is: [listedMs], what it was listed with from Stop ([Recordings.listAsSaving]),
+ * while its file, [fileMs] long, is the same sound ([SAME_SOUND_MS]); else, or never listed so (0), the file's. One
+ * length from Stop on, so a card never jumps a second as its file lands (Serj, 5.34: "I never wanna see something
+ * like this ever again").
+ */
+internal fun shownLength(listedMs: Long, fileMs: Long): Long =
+    if (listedMs > 0 && abs(fileMs - listedMs) <= SAME_SOUND_MS) listedMs else fileMs
 
 /** How long a trim of a recording [lengthMs] long that keeps [startMs]..[endMs] plays: its end, or the recording's. */
 internal fun keptMs(lengthMs: Long, startMs: Long, endMs: Long): Long = minOf(endMs, lengthMs) - startMs

@@ -33,6 +33,14 @@ internal object PlayRules {
         durationMs > 0 && positionMs >= durationMs && !repeats && !previewing
 
     /**
+     * The time the seek row reads at [positionMs] of a file the player finds [playerMs] long, for a recording whose
+     * card says [lengthMs] ([shownLength]): never past the card's length, and that length itself at the file's end,
+     * so the times under the bar never disagree with the card's.
+     */
+    fun shownPosition(positionMs: Long, playerMs: Long, lengthMs: Long): Long =
+        if (playerMs > 0 && positionMs >= playerMs) lengthMs else minOf(positionMs, lengthMs)
+
+    /**
      * The speed as the player, holding [held] (null: nothing) at [speed], turns to [next] (null: lets go). A speed
      * is chosen for one play of one recording and never outlives it. 2.15 put it back only after a play to its own
      * end, so one chosen once and then paused, closed, looped or left in Trim played every recording after it
