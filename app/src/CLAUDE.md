@@ -3,7 +3,6 @@
 Serj: "I prefer code to be tight and precise. Don't add spaghetti code."
 
 ## Code
-- `rg -n` in `app/src` every place a change touches, every use of a removed or renamed name: CI is the first compile.
 - Tuning numbers as named constants atop their file; colours `MaterialTheme.colorScheme`/`ui/Theme.kt`, text `ui/Type.kt`, easing `ui/Motion.kt`.
 - Screen words in `values/` and `values-uk/` (Serj writes the Ukrainian). Motion off under `reduceMotion()`; dialogs via `AppDialog`; hidden overlays leave composition; phone-only calls behind `LocalInspectionMode`.
 - Fragile rules in small pure classes with unit tests (no Android or Compose).

@@ -32,8 +32,8 @@ CLAUDE.md "Push" in order; skip no step. Releases are yours to run: Serj never g
      log proves otherwise, never re-run (CLAUDE.md "Push"); fix that check in its own commit.
    - Real failure: fix in the next commit, push, back to 7.
 8. **Report** in four lines: `<version> is out: <link>` / `On main, out with the next release` / what failed;
-   `Changed:` what Serj will notice; `Checked:` what CI and you verified, and any check changed; `Try on the
-   phone:` (after ⋮ > Check for updates, once released) and what is untried.
+   `Changed:` what Serj will notice; `Checked:` what CI and you verified, the other screens and features you looked
+   at, any check changed; `Try on the phone:` (after ⋮ > Check for updates, once released) and what is untried.
 9. **Memory**: save anything Serj newly picked or decided in the project memory note for that subject.
 
 Note: `.claude/settings.json` hooks (style after edits, push guard) run only in local or Remote Control sessions;
