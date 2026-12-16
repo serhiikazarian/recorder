@@ -4,11 +4,13 @@ Voice recorder for Android (OnePlus 15, ColorOS 17). Kotlin + Compose, module `a
 
 ## Serj
 - Doesn't code (he/him). Plain, brief, step by step; say before anything slow how long it takes.
-- Before building, offer ways on a card (best first, "Other", previews for looks) and wait. Quote only his own words. He tests on the phone: say what is untried.
-- Report in four lines (`/ship` step 8). Skills: systematic debugging or TDD only when they fit; no brainstorming, plans, worktrees or reviewer swarms (this file wins over skills).
+- Ask him only product choices, before building, on a card: 2–3 ways (best first) + "Other", previews for looks; wait. Quote only his own words. He tests on the phone: say what is untried.
+- Report in four lines (`/ship` step 8). Stalled 5 min: tell him, change route. Warn near 400k context. Close the thread when done.
+- Pick skills yourself, name them briefly: systematic debugging or TDD when they fit, EGM only for a big design; no brainstorming, plans, worktrees or other reviewer swarms (this file wins over skills).
 
 ## Code (Serj: "I prefer code to be tight and precise. Don't add spaghetti code.")
-- Smallest change; reuse; one home per piece of logic; delete what goes dead. Find owners with `rg -n` in `app/src`.
+- Light approach that works: smallest change; reuse; one home per piece of logic; delete what goes dead.
+- Every change: check every other place it could affect (`rg -n` in `app/src`; a removed or renamed name, every use).
 - Tuning numbers: named constants atop their file. Colours `MaterialTheme.colorScheme`/`ui/Theme.kt`, text `ui/Type.kt`, easing `ui/Motion.kt`.
 - Every word on screen in `values/` and `values-uk/` (Serj writes the Ukrainian). Motion off under `reduceMotion()`; dialogs via `AppDialog`; hidden overlays leave composition; phone-only calls behind `LocalInspectionMode`.
 - Fragile rules live in small pure classes with unit tests (no Android or Compose there).
@@ -22,8 +24,8 @@ Voice recorder for Android (OnePlus 15, ColorOS 17). Kotlin + Compose, module `a
 
 ## Check and release (steps and details: `/ship`)
 - CI is the only build (no `dl.google.com` or Hugging Face here). Push straight to `main`: no PRs, never force-push; `git log HEAD..origin/main` first. Before push `python3 tools/style.py`; after, `python3 tools/ci.py main` once in the background. Failed: fix in the next commit.
-- Quick path for small changes (no release, no reviewers): a line in `release-notes/next.md`. Release only for a new feature, a sound change, or when Serj asks; reviewers and the phone test only then. Unsure: no release, say so.
-- A check failing for reasons the change can't explain gets fixed or removed, never worked around. Never poll.
+- Quick path for small changes (no release, no reviewers): short check, push, report, under 8 min; a line in `release-notes/next.md`. Release only for a new feature, a significant or sound change, or when Serj asks; reviewers and the phone test only then. Unsure: no release, say so.
+- A check failing for reasons the change can't explain gets fixed or removed, never re-run or worked around. Never poll.
 
 ## Rules that bite (`LessonsTest` guards the media ones)
 - **Never lose a recording.** Raw take first, file built from it after Stop or next start (`settle`); journal before every risky step; raw take deleted last. Trim: spare + `TrimNote` first, cut's length checked, recording locked (`notBusy()`). `IS_PENDING` only on new files.
