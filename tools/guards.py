@@ -15,6 +15,7 @@ Fails when:
 import json
 import os
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -59,9 +60,16 @@ def switched_off():
                 yield f"{test.relative_to(ROOT)}:{number} switches a test off or lets it skip itself"
 
 
+def git(*args):
+    return subprocess.run(["git", *args], cwd=ROOT, check=True, capture_output=True, text=True).stdout
+
+
 def unsaid(commits):
+    if commits and git("rev-parse", "--is-shallow-repository").strip() == "true":
+        git("fetch", "-q", f"--deepen={len(commits)}", "origin")  # CI's checkout holds the last commit only
     for commit in commits:
-        touched = SAFETY_CHECKS.intersection(commit["added"] + commit["removed"] + commit["modified"])
+        files = git("diff-tree", "--no-commit-id", "--name-only", "-r", commit["id"]).split()
+        touched = SAFETY_CHECKS.intersection(files)
         if touched and SAID not in commit["message"]:
             first = commit["message"].splitlines()[0]
             yield f"{commit['id'][:7]} \"{first}\" changes {', '.join(sorted(touched))} without {SAID} why]"

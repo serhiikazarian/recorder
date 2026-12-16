@@ -7,7 +7,7 @@ Android voice recorder (OnePlus 15, ColorOS 17), Kotlin + Compose, module `app`,
 - Ask only product choices, before building, on a card: 2–3 ways (best first) + Other, each saying what changes for him; previews for looks; wait. Quote only his words.
 - Code tight, no spaghetti: smallest change that works, reuse, one home per logic, delete what goes dead.
 - Before pushing, `rg -n` in `app/src` every name and shared piece touched (renamed, removed too) and look at each screen and feature using them; `Checked:` names them.
-- Report as `/ship` step 8. Stalled 5 min: tell him, change route. Warn near 400k context. Close the thread when done.
+- Report in 3 short lines (`/ship` step 8). Stalled 5 min: tell him, change route. Warn near 400k context. Close the thread when done.
 - Skills: systematic debugging or TDD when they fit, EGM only for big designs; no brainstorming, plans, worktrees or reviewer swarms (this file wins).
 
 ## Push (steps: `/ship`)
