@@ -121,15 +121,28 @@ class MixTest {
         }
         val over = standsOver(bands(1_250.0, 0.1f * voiceGain), bands(440.0, 0.5f * backingGain))
         assertEquals(20 * log10(PART_OVER_BACKING) + PLAYED_OVER_DB, over, 0.2f)
-        // Sung, in the backing's gaps (a pitch it lacks): the part comes down 6 to 11 dB, the backing as it was.
+        // Sung, in the backing's gaps (a pitch it lacks): the part comes down 6 to 11 dB, the backing back a little.
+        val back = Lead(played = 0f).songBackDb()
         val (sungGain, sungBacking) = balance(chunks, part, Lead(played = 0f))
         val down = 20 * log10(voiceGain / sungGain)
         assertTrue(down >= 6f - 1e-4f && down <= 11f + 1e-4f)
-        assertEquals(PLAYED_OVER_DB, 20 * log10(sungBacking / backingGain), 1e-3f)
-        // Half played, YAMNet unsure: the two leads blended, still over the song, so only the song comes down.
+        assertEquals(PLAYED_OVER_DB + back, 20 * log10(sungBacking / backingGain), 1e-3f)
+        // Half played, YAMNet unsure: the two leads blended, still over the song, so only the song comes down, half
+        // as much less.
         val (halfGain, halfBacking) = balance(chunks, part, Lead(played = 0.5f))
         assertEquals(voiceGain, halfGain, 1e-6f)
-        assertEquals((PLAYED_OVER_DB - down) / 2, 20 * log10(sungBacking / halfBacking), 1e-3f)
+        assertEquals((PLAYED_OVER_DB - down + back) / 2, 20 * log10(sungBacking / halfBacking), 1e-3f)
+    }
+
+    @Test
+    fun aSungPartNeverRaisesAQuietSongPastItsOwnLevel() {
+        // A song at -60 dBFS, a part at 0.1 sung over it: the song stays as it was, never brought back over it.
+        val frames = 4_096
+        val tone = { n: Int, size: Double -> (size * 32_768 * sin(2 * PI * 440.0 * n / 48_000)).roundToInt().toShort() }
+        val backing =
+            Backing(ShortBuffer.wrap(ShortArray(frames) { tone(it, 0.001) }), 1, 48_000, frames.toLong(), false)
+        val take = listOf(Chunk(SECOND, frames, ShortBuffer.wrap(ShortArray(frames) { tone(it * 3, 0.1) })))
+        assertEquals(1f, balance(take, Mixer(1, backing, late, 1f to 0f), Lead(played = 0f)).second, 0f)
     }
 
     @Test
@@ -155,7 +168,8 @@ class MixTest {
 
     @Test
     fun aPartOfSharpHitsLeadsTheSongLess() {
-        // One click a chunk, its peak some 36 dB over its loudness, over a tone: played, it leads by 15 less 6 dB.
+        // One click a chunk, its peak some 36 dB over its loudness, over a tone: played, it leads by 15 less 6 dB; sung,
+        // the song comes back a little.
         val frames = 4_096
         val song = ShortArray(2 * frames) { (16_384 * sin(2 * PI * 440.0 * it / 48_000)).roundToInt().toShort() }
         val backing = Backing(ShortBuffer.wrap(song), 1, 48_000, 2L * frames, loop = false)
@@ -164,7 +178,11 @@ class MixTest {
         val part = Mixer(1, backing, late, 1f to 0f)
         val (_, sungBacking) = balance(clicks, part, Lead(played = 0f))
         val (_, playedBacking) = balance(clicks, part)
-        assertEquals(PLAYED_OVER_DB - 6f, 20 * log10(sungBacking / playedBacking), 1e-3f)
+        assertEquals(
+            PLAYED_OVER_DB - 6f + Lead(played = 0f).songBackDb(),
+            20 * log10(sungBacking / playedBacking),
+            1e-3f,
+        )
     }
 
     @Test

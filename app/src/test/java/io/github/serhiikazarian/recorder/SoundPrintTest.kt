@@ -22,6 +22,7 @@ private const val PRESS = 72_000
 private const val COPY_LATE = 480
 private const val ECHO_LATE = 2_400
 
+/** A part YAMNet hears as half played; and a played one, whose song a sung part's changes must never touch. */
 private const val PLAYED = 0.5f
 
 /**
@@ -65,13 +66,15 @@ class SoundPrintTest {
         val bleed = fitBleed(chunks.spread(12).map { stretch(it, clock) }, lag = 0)
         val part = Mixer(1, backing, clock, 1f to 0f, listOf(bleed))
         val sung = sung(listOf(mixed(part, chunks.take(8)).map { it / 32768f }.toFloatArray()), RATE)
-        val cleaned = part.withEcho(chunks, PLAYED)
-        val lead = Lead(played = PLAYED, presence = 0.9f, songPlayed = 0.5f, nudge = 1f)
-        val overdub = mixed(cleaned.at(balance(chunks, cleaned, lead)), chunks)
+        val overdub = { played: Float ->
+            val cleaned = part.withEcho(chunks, played)
+            val lead = Lead(played = played, presence = 0.9f, songPlayed = 0.5f, nudge = 1f)
+            mixed(cleaned.at(balance(chunks, cleaned, lead)), chunks)
+        }
         val peaks = chunks.map { c -> (0 until c.frames).maxOf { abs(c.samples.get(it).toInt()) } / 32768f }
         val gain = raise(peaks.toFloatArray())
         val music = ShortArray(VOICE_FRAMES) { mixSample(voice[it] / 32768f * gain) }
-        return "overdub ${crc(overdub)}, music ${crc(music)}, sung $sung"
+        return "overdub ${crc(overdub(PLAYED))}, played ${crc(overdub(1f))}, music ${crc(music)}, sung $sung"
     }
 
     /** The chunk of [voice] from [first], read as Mixdown reads it: [ECHO_MARGIN] more each end, silent past it. */
@@ -111,6 +114,6 @@ class SoundPrintTest {
     }
 
     private companion object {
-        const val PRINT = "overdub 28208ba1, music 2146054b, sung false"
+        const val PRINT = "overdub ac2b9c41, played 38c2a19b, music 2146054b, sung false"
     }
 }

@@ -7,7 +7,7 @@ package io.github.serhiikazarian.recorder
  *
  *   part         its lead over the song
  *   sung         down [SUNG_DOWN_DB], [SUNG_GAPS_DB] more in the song's gaps, and up to [SUNG_OVER_PLAYED_DB] more
- *                over a song of instruments
+ *                over a song of instruments; the song turned down [SUNG_SONG_BACK_DB] less ([songBackDb])
  *   played       up [PLAYED_OVER_DB], up to [SPIKY_CUT_DB] less the further its peaks stand over its loudness
  *                ([spikyCutDb]), and nudged by its instrument where the song has none of it ([NUDGES])
  *   in between   the two blended by how played it is ([Lead.played]); the song's room echo taken out by as much
@@ -33,6 +33,12 @@ private const val GAPS_FULL_DB = 9f
 
 /** ...and up to this more over a song of instruments only (Serj, 4.97: "vocal over instrument ... a little quiter"). */
 private const val SUNG_OVER_PLAYED_DB = 2f
+
+/**
+ * Under a sung part the song is turned down this much less, never past its own level (Serj, 5.32: "bring back a bit
+ * of backing track's loudness so balance shifts a little"); a played part's song stays as it was.
+ */
+private const val SUNG_SONG_BACK_DB = 3f
 
 /**
  * A played part whose peaks stand this far over its loudness (crest, dB) starts coming down: a strummed or picked
@@ -74,6 +80,9 @@ internal data class Lead(
         val sung = -(sungTrimDb(gaps) + SUNG_OVER_PLAYED_DB * songPlayed)
         return (1 - played) * sung + played * (PLAYED_OVER_DB + nudge - spikyCutDb(crest))
     }
+
+    /** How much less, in dB, the song is turned down, as much as the part is sung: 0 for a played one. */
+    fun songBackDb() = (1 - played) * SUNG_SONG_BACK_DB
 
     companion object {
         /** From how [played] the part is and what YAMNet heard in the [part] and the [song]; without it, as before. */

@@ -41,6 +41,14 @@ class LeadTest {
     }
 
     @Test
+    fun theSongComesBackALittleUnderASungPartOnly() {
+        assertEquals(3f, Lead(played = 0f).songBackDb(), 0f)
+        assertEquals(1.5f, Lead(played = 0.5f).songBackDb(), 0f)
+        // Played: exactly none, so its mix stays sample for sample (SoundPrintTest's "played").
+        assertEquals(0f, Lead().songBackDb(), 0f)
+    }
+
+    @Test
     fun aSpikyPartComesDownByHowFarItsPeaksStandOut() {
         assertEquals(0f, spikyCutDb(Float.NEGATIVE_INFINITY), 0f)
         assertEquals(0f, spikyCutDb(18f), 0f)

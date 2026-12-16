@@ -389,9 +389,10 @@ internal fun balance(chunks: List<Chunk>, mixer: Mixer, lead: Lead = Lead()): Pa
     val (voiceGain, backingGain) = gains(voice, voice / gainOf(over))
     val crest = dbOf(loudestPeak(FloatArray(sounding.size) { part[sounding[it]].peak }) / voice)
     val db = lead.db(gaps = over - dbOf(voice / backingLevel), crest = crest)
-    // Under the song the part comes down, over it the song does: neither is raised for it.
+    // Under the song the part comes down, over it the song does: neither is raised for it. Under a sung part the song
+    // comes back a little ([Lead.songBackDb]), never past its own level.
     val partGain = voiceGain * gainOf(minOf(db, 0f))
-    val songGain = backingGain * gainOf(-maxOf(db, 0f))
+    val songGain = (backingGain * gainOf(lead.songBackDb() - maxOf(db, 0f))).coerceAtMost(1f)
     return partGain.pow(lead.presence) to songGain.pow(lead.presence)
 }
 
