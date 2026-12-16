@@ -88,6 +88,17 @@ class LessonsTest {
     }
 
     /**
+     * 5.35 and before let a recording whose rewrite failed open again: half written, and a second trim of it finished
+     * the first, then cut on top of it. Now it is finished at once, or held shut and put to the user.
+     */
+    @Test
+    fun aFailedRewriteKeepsTheRecordingShut() {
+        val trim = body(source("Trims.kt"), "trim")
+        assertTrue(trim.contains("catch (e: HalfTrimmed)"))
+        assertTrue(trim.contains("putToUser("))
+    }
+
+    /**
      * 5.02 and before let a start-on-sound take's card land before its empty start was cut: its length read short,
      * full, short, and a Trim or Delete could slip in between. What is still owed to a take is done before it lands.
      */

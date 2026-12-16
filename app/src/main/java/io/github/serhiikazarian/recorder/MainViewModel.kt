@@ -322,7 +322,7 @@ class MainViewModel(private val app: Application, private val kept: SavedStateHa
             Change.What.RENAME -> rename(one, change.name)
             Change.What.TRIM -> trim(one, change.startMs, change.endMs)
             Change.What.DELETE -> delete(chosen)
-            Change.What.FINISH_TRIM -> Trims.answerStuck(app, yes = true)
+            Change.What.FINISH_TRIM -> Trims.answerStuck(app, chosen.map { it.id }, yes = true)
         }
     }
 
@@ -330,7 +330,7 @@ class MainViewModel(private val app: Application, private val kept: SavedStateHa
     fun answered(yes: Boolean) {
         val change = kept.remove<Bundle>(KEY_WAITING)?.let(Change::from) ?: return
         if (!yes) {
-            if (change.what == Change.What.FINISH_TRIM) Trims.answerStuck(app, yes = false)
+            if (change.what == Change.What.FINISH_TRIM) Trims.answerStuck(app, change.ids, yes = false)
             return
         }
         viewModelScope.launch { carryOut(change, listed().filter { it.id in change.ids }) }

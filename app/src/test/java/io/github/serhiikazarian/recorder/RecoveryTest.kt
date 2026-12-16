@@ -324,9 +324,64 @@ class RecoveryTest {
     @Test
     fun aTrimCutOffMidCopyKeepsTheNoteAndTheSpare() {
         val trim = FakeTrim(copyFails = true)
-        assertTrue(run(trim).isFailure)
+        assertTrue("said to be maybe half written", run(trim).exceptionOrNull() is HalfTrimmed)
         assertFalse("the spare stays", "dropCut" in trim.did)
         assertFalse("the note stays", "clearNote" in trim.did)
+    }
+
+    @Test
+    fun onlyAFailedRewriteIsHalfTrimmed() {
+        assertFalse(run(FakeTrim(cutFails = true)).exceptionOrNull() is HalfTrimmed)
+        assertFalse(run(FakeTrim(noteSticks = false)).exceptionOrNull() is HalfTrimmed)
+    }
+
+    private val noteA = TrimNote("content://media/external/audio/media/1", "trimA.wav")
+    private val noteB = TrimNote("content://media/external/audio/media/2", "trimB.m4a")
+
+    /** [finishNotes] of [notes] for those [chosen], finishing all but [failing], crossing out all but [stuckKeys]. */
+    private fun finished(
+        notes: Map<String, TrimNote?>,
+        chosen: Set<TrimNote>,
+        failing: Set<TrimNote> = emptySet(),
+        stuckKeys: Set<String> = emptySet(),
+        tried: MutableList<TrimNote> = mutableListOf(),
+    ) = finishNotes(notes, { it in chosen }, {
+        tried += it
+        it !in failing
+    }) { it !in stuckKeys }
+
+    @Test
+    fun aTrimWaitingForTheUsersYesHoldsUpNoOther() {
+        // A could not be finished and the user said no; B, trimmed now, finishes only its own.
+        val tried = mutableListOf<TrimNote>()
+        val notes = mapOf("trim/1" to noteA, "trim/2" to noteB)
+        val left = finished(notes, chosen = setOf(noteB), failing = setOf(noteA), tried = tried)
+        assertEquals(listOf(noteB), tried)
+        assertEquals(mapOf("trim/1" to noteA), left)
+    }
+
+    @Test
+    fun aNoteStaysUntilItsTrimIsFinishedAndCrossedOut() {
+        val notes = mapOf("trim/1" to noteA, "trim/2" to noteB)
+        val all = setOf(noteA, noteB)
+        assertEquals(mapOf("trim/1" to noteA), finished(notes, all, failing = setOf(noteA)))
+        assertEquals(mapOf("trim/2" to noteB), finished(notes, all, stuckKeys = setOf("trim/2")))
+        assertEquals(emptyMap<String, TrimNote?>(), finished(notes, all))
+    }
+
+    @Test
+    fun anUnreadableNoteIsCrossedOut() {
+        // The one note from before each recording had its own, broken: it points to no spare.
+        assertEquals(mapOf("trim/1" to noteA), finished(mapOf("trim" to null, "trim/1" to noteA), chosen = emptySet()))
+    }
+
+    @Test
+    fun aSpareGoesOnlyOnceNoNotePointsToIt() {
+        // A's trim waits for the user's yes: its spare may be the recording's only whole copy.
+        val left = finished(mapOf("trim/1" to noteA, "trim/2" to noteB), chosen = setOf(noteB))
+        val spares = listOf("trimA.wav", "trimB.m4a", "trim9.wav")
+        assertEquals(listOf("trimB.m4a", "trim9.wav"), sparesToDrop(spares, left.values))
+        assertEquals(emptyList<String>(), sparesToDrop(listOf("trimA.wav"), listOf(null, noteA)))
     }
 
     @Test

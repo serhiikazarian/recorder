@@ -23,8 +23,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /**
- * Trims a recording in place, crash-safe: a spare file and a note first, so a trim cut off midway is finished on
- * the next start ([finishInterruptedTrim]). A trim locks its recording app-wide until done ([isTrimming]).
+ * Trims a recording in place, crash-safe: a spare file and a note first, so a trim cut off midway is finished at
+ * once or on the next start ([finishInterruptedTrim]). A trim locks its recording app-wide until done ([isTrimming]).
  */
 object Trims {
     private const val TAG = "Trims"
@@ -82,60 +82,72 @@ object Trims {
         }
     }
 
-    /** The recording an interrupted trim was rewriting, held shut from the start ([holdInterruptedTrim]). */
-    @Volatile private var held: Pair<Long, () -> Unit>? = null
+    /** Recordings an unfinished trim was rewriting, held shut with their releases. Guarded by [trimLock]. */
+    private val held = HashMap<Long, () -> Unit>()
 
-    /** That recording, while its trim could not be finished at start and the user has not been asked about it. */
-    private val stuck = MutableStateFlow<Long?>(null)
+    /** Those recordings, while their trims could not be finished and the user has not been asked about them. */
+    private val stuck = MutableStateFlow(emptySet<Long>())
 
-    /** A recording whose interrupted trim waits for the user's yes: an earlier install made it ([answerStuck]). */
-    val stuckTrim: StateFlow<Long?> get() = stuck
+    /** Recordings whose unfinished trims wait for the user's yes, to finish them ([answerStuck]). */
+    val stuckTrim: StateFlow<Set<Long>> get() = stuck
 
-    /** Marks the recording an interrupted trim was rewriting as being trimmed. Call at start, before the list opens. */
-    fun holdInterruptedTrim(context: Context) {
-        val id = interruptedId(context) ?: return
-        held = id to holdForTrim(id)
+    /** Marks each recording an interrupted trim was rewriting as being trimmed. At start, before the list shows. */
+    fun holdInterruptedTrim(context: Context) = synchronized(trimLock) {
+        notes(context).values.mapNotNull { it?.let(::idOf) }.forEach(::keepShut)
     }
 
-    /** The recording an interrupted trim was rewriting, by its note; null with none. */
-    private fun interruptedId(context: Context): Long? {
-        val note = Recordings.prefs(context).getString(KEY_TRIM, null)?.let(TrimNote::decode) ?: return null
-        return try {
-            ContentUris.parseId(Uri.parse(note.uri))
-        } catch (e: RuntimeException) {
-            null
-        }
+    /** Keeps recording [id] shut until [letGo]: its file may be half written. Under [trimLock]. */
+    private fun keepShut(id: Long) {
+        if (id !in held) held[id] = holdForTrim(id)
+    }
+
+    /** Lets recording [id], held by [keepShut], go. Under [trimLock]. */
+    private fun letGo(id: Long) {
+        held.remove(id)?.invoke()
+    }
+
+    /** Keeps [ids] shut and puts their unfinished trims to the user ([stuckTrim]). Under [trimLock]. */
+    private fun putToUser(ids: Set<Long>) {
+        ids.forEach(::keepShut)
+        stuck.update { it + ids }
+    }
+
+    /** Trim notes, one per recording ([noteKey]; one from before 5.36 under [KEY_TRIM]), by key; null if unreadable. */
+    private fun notes(context: Context): Map<String, TrimNote?> = Recordings.prefs(context).all
+        .filterKeys { it == KEY_TRIM || it.startsWith("$KEY_TRIM/") }
+        .mapValues { (it.value as? String)?.let(TrimNote::decode) }
+
+    /** Where recording [id]'s trim note is kept: each recording its own, so one waiting holds up no other. */
+    private fun noteKey(id: Long) = "$KEY_TRIM/$id"
+
+    /** The recording [note] points to; null if its uri is not one. */
+    private fun idOf(note: TrimNote): Long? = try {
+        ContentUris.parseId(Uri.parse(note.uri))
+    } catch (e: RuntimeException) {
+        null
     }
 
     /**
-     * Finishes the trim held at start ([finishInterruptedTrim]), which lets its recording go. If it cannot, the
-     * recording stays shut, its half-written file never opened, and is put to the user ([stuckTrim]). Blocking.
+     * Finishes the trims held at start ([finishInterruptedTrim]), which lets their recordings go. Those it cannot stay
+     * shut, their half-written files never opened, and are put to the user ([stuckTrim]). Blocking.
      */
-    fun settleInterruptedTrim(context: Context) {
-        if (!finishInterruptedTrim(context)) stuck.value = held?.first
+    fun settleInterruptedTrim(context: Context) = synchronized(trimLock) {
+        putToUser(finishInterruptedTrim(context))
     }
 
-    /** The user is being asked about the [stuckTrim]: once a start. */
-    fun asked() {
-        stuck.value = null
-    }
+    /** The user is being asked about [ids] of the [stuckTrim]: once a start, and again on a trim of one of them. */
+    fun asked(ids: Set<Long>) = stuck.update { it - ids }
 
     /**
-     * Android's prompt for the stuck trim's recording answered: on [yes] the trim is finished, and the recording opens;
-     * on a no it opens as it is, and the next trim or start asks again. In the background.
+     * Android's prompt for the stuck trims of [ids] answered: on [yes] they are finished, and their recordings open;
+     * on a no they open as they are, and the next start, or a trim of one of them, asks again. In the background.
      */
-    fun answerStuck(context: Context, yes: Boolean) {
+    fun answerStuck(context: Context, ids: List<Long>, yes: Boolean) {
         val app = context.applicationContext
         appScope.launch {
-            // Still not finished on a yes (storage busy): shut until a later try finishes it.
-            if (yes) finishInterruptedTrim(app) else letGoHeld()
+            // Still not finished on a yes (storage busy): shut until a later try finishes them.
+            synchronized(trimLock) { if (yes) finishInterruptedTrim(app, ids.toSet()) else ids.forEach(::letGo) }
         }
-    }
-
-    /** Lets the recording held at start go, once. */
-    private fun letGoHeld() = synchronized(trimLock) {
-        held?.second?.invoke()
-        held = null
     }
 
     /**
@@ -143,20 +155,19 @@ object Trims {
      * in the list. The audio is copied frame by frame, never re-encoded, so nothing is lost.
      *
      * The cut is made in a spare file first; if that fails, the recording is untouched. Only then is
-     * the recording overwritten, and a note in [KEY_TRIM] says so until the copy is complete: should
+     * the recording overwritten, and its note ([noteKey]) says so until the copy is complete: should
      * the process die halfway, [finishInterruptedTrim] completes the copy on the next start.
      * One trim at a time. Blocking: call off the main thread.
      */
     private fun trim(context: Context, uri: Uri, startMs: Long, endMs: Long): Boolean {
         synchronized(trimLock) {
-            // A trim left unfinished earlier is finished first. If it still cannot be, this one waits,
-            // so the note that lets it finish later is never overwritten, and it is put to the user again: refused at
-            // start, or its recording not listed then, it would hold up every trim till the next start.
-            if (!finishInterruptedTrim(context)) {
-                // Shut again before it is asked about: a no at start let it go, and a yes rewrites it.
-                val id = interruptedId(context)
-                if (held == null && id != null) held = id to holdForTrim(id)
-                stuck.value = id
+            val id = ContentUris.parseId(uri)
+            // This recording's own trim left unfinished is finished first, the new cut made from it. If it still
+            // cannot be, this one waits, so the note that lets it finish later is never overwritten, and it is put to
+            // the user again. Another recording's waits on its own: it holds up no trim but its recording's.
+            val unfinished = finishInterruptedTrim(context, setOf(id))
+            if (unfinished.isNotEmpty()) {
+                putToUser(unfinished)
                 return false
             }
             val prefs = Recordings.prefs(context)
@@ -189,11 +200,11 @@ object Trims {
                 }
 
                 override fun note() =
-                    prefs.edit().putString(KEY_TRIM, TrimNote(uri.toString(), spare.name).encode()).commit()
+                    prefs.edit().putString(noteKey(id), TrimNote(uri.toString(), spare.name).encode()).commit()
 
                 override fun copyBack() = this@Trims.copyBack(context, spare, uri)
 
-                override fun clearNote() = prefs.edit().remove(KEY_TRIM).commit()
+                override fun clearNote() = prefs.edit().remove(noteKey(id)).commit()
 
                 override fun dropCut() {
                     spare.delete()
@@ -201,8 +212,13 @@ object Trims {
             }
             val trimmed = try {
                 trimInSteps(ops)
+            } catch (e: HalfTrimmed) {
+                // Maybe half written: finished now if it can be, else shut, never opened or trimmed again from what
+                // it is now, and put to the user, as one cut off by the process dying.
+                Log.w(TAG, "Could not rewrite $uri; finishing it from the spare", e)
+                finishInterruptedTrim(context, setOf(id)).also(::putToUser).isEmpty()
             } catch (e: Exception) {
-                // Either untouched, or half written with the note and the spare kept to finish it later.
+                // Untouched: the spare is gone, and there is no note.
                 Log.w(TAG, "Could not trim $uri", e)
                 false
             }
@@ -212,37 +228,40 @@ object Trims {
     }
 
     /**
-     * Completes a trim cut off by the process dying while it overwrote the recording, and clears
-     * away spare files left by trims that never got that far; the recording held at start then opens. False if one is
-     * still unfinished, its note and spare file kept for the next try. Blocking: call off the main thread.
+     * Completes the trims of [only] (all with null) cut off while they overwrote their recordings, by the process dying
+     * or a failed write. Spare files no note points to go, and each recording held shut whose note is crossed out
+     * opens. The recordings among [only] still unfinished, their notes and spare files kept for the next try. Blocking,
+     * under [trimLock].
      */
-    fun finishInterruptedTrim(context: Context): Boolean = synchronized(trimLock) {
+    private fun finishInterruptedTrim(context: Context, only: Set<Long>? = null): Set<Long> {
         val prefs = Recordings.prefs(context)
-        val note = prefs.getString(KEY_TRIM, null)?.let(TrimNote::decode)
         val dir = trimDir(context)
-        if (note != null) {
-            val cut = File(dir, note.cutName)
-            val uri = Uri.parse(note.uri)
-            val done = finishTrim(
-                object : InterruptedTrimOps {
-                    override fun cutReady() = cut.length() > 0
-
-                    override fun copyBack() = this@Trims.copyBack(context, cut, uri)
-
-                    override fun targetExists() = Recordings.exists(context, uri)
-                },
-            )
-            if (!done) {
-                Log.w(TAG, "Could not finish an interrupted trim of ${note.uri}; trying again later")
-                return@synchronized false
-            }
-            noteTrimmedLength(context, uri)
+        val chosen = { note: TrimNote -> only == null || idOf(note) in only }
+        val left = finishNotes(notes(context), chosen, { finish(context, File(dir, it.cutName), it) }) { key ->
+            prefs.edit().remove(key).commit()
         }
-        // The spare files go only once nothing points to them.
-        if (prefs.contains(KEY_TRIM) && !prefs.edit().remove(KEY_TRIM).commit()) return@synchronized false
-        dir.listFiles()?.forEach { it.delete() }
-        letGoHeld()
-        true
+        dir.listFiles()?.let { files -> sparesToDrop(files.map { it.name }, left.values) }?.forEach {
+            File(dir, it).delete()
+        }
+        val waiting = left.values.filterNotNull()
+        held.keys.filter { id -> waiting.none { idOf(it) == id } }.forEach(::letGo)
+        return waiting.filter(chosen).mapNotNull(::idOf).toSet()
+    }
+
+    /** Finishes the trim [note] points to, from its spare file [cut] ([finishTrim]); false if still unfinished. */
+    private fun finish(context: Context, cut: File, note: TrimNote): Boolean {
+        val uri = Uri.parse(note.uri)
+        val done = finishTrim(
+            object : InterruptedTrimOps {
+                override fun cutReady() = cut.length() > 0
+
+                override fun copyBack() = this@Trims.copyBack(context, cut, uri)
+
+                override fun targetExists() = Recordings.exists(context, uri)
+            },
+        )
+        if (done) noteTrimmedLength(context, uri) else Log.w(TAG, "Could not finish a trim of ${note.uri}; later")
+        return done
     }
 
     /**
@@ -333,19 +352,6 @@ object Trims {
  */
 internal fun cutTime(timeUs: Long, startUs: Long, endUs: Long): Long? =
     if (timeUs in startUs..endUs) timeUs - startUs else null
-
-/** A trim that is overwriting a recording: the recording's uri and the spare file holding the cut. */
-internal data class TrimNote(val uri: String, val cutName: String) {
-    fun encode() = "$cutName\n$uri"
-
-    companion object {
-        fun decode(text: String): TrimNote? {
-            val cutName = text.substringBefore('\n', missingDelimiterValue = "")
-            val uri = text.substringAfter('\n', missingDelimiterValue = "")
-            return if (cutName.isEmpty() || uri.isEmpty()) null else TrimNote(uri, cutName)
-        }
-    }
-}
 
 /**
  * Whether MediaStore's length for a trimmed recording, [storedMs], is still the one from before the

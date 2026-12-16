@@ -298,8 +298,8 @@ internal interface TrimOps {
  * A trim in the only order that never loses the recording: the cut is made and the note that
  * points to it is safely on disk before the recording is touched; the spare file goes only once the
  * recording is rewritten and the note is crossed out. A failure before the overwrite leaves the
- * recording as it was; one after it leaves the note and the spare, so the next start finishes it.
- * True when the recording was trimmed.
+ * recording as it was; one during or after it leaves the note and the spare, so the next start finishes it (one
+ * during it throws [HalfTrimmed]). True when the recording was trimmed.
  */
 internal fun trimInSteps(ops: TrimOps): Boolean {
     try {
@@ -312,11 +312,31 @@ internal fun trimInSteps(ops: TrimOps): Boolean {
         ops.dropCut()
         error("The trim note did not reach the disk; the recording is untouched")
     }
-    ops.copyBack()
+    try {
+        ops.copyBack()
+    } catch (e: Exception) {
+        throw HalfTrimmed(e)
+    }
     // Rewritten. Should crossing the note out fail, the spare stays with it: finishing again is harmless.
     if (ops.clearNote()) ops.dropCut()
     return true
 }
+
+/** A trim that is overwriting a recording: the recording's uri and the spare file holding the cut. */
+internal data class TrimNote(val uri: String, val cutName: String) {
+    fun encode() = "$cutName\n$uri"
+
+    companion object {
+        fun decode(text: String): TrimNote? {
+            val cutName = text.substringBefore('\n', missingDelimiterValue = "")
+            val uri = text.substringAfter('\n', missingDelimiterValue = "")
+            return if (cutName.isEmpty() || uri.isEmpty()) null else TrimNote(uri, cutName)
+        }
+    }
+}
+
+/** A trim that failed while it overwrote the recording ([trimInSteps]): the note and the spare stay to finish it. */
+internal class HalfTrimmed(cause: Exception) : Exception(cause)
 
 /** The real work of finishing a trim the process died in, for [finishTrim]. */
 internal interface InterruptedTrimOps {
@@ -346,3 +366,22 @@ internal fun finishTrim(ops: InterruptedTrimOps): Boolean {
         false
     }
 }
+
+/**
+ * Finishes the interrupted trims that [notes] (each recording's, by key; null where unreadable) point to and [chosen]
+ * picks, each by [finish] ([finishTrim]), crossing out by [crossOut] the note of each one finished. An unreadable note
+ * points to nothing and is crossed out. The notes left: unfinished, unchosen, or not crossed out, their spares kept.
+ * One recording's trim waiting for the user's yes holds up no other's.
+ */
+internal fun finishNotes(
+    notes: Map<String, TrimNote?>,
+    chosen: (TrimNote) -> Boolean,
+    finish: (TrimNote) -> Boolean,
+    crossOut: (String) -> Boolean,
+): Map<String, TrimNote?> = notes.filterNot { (key, note) ->
+    (note == null || chosen(note) && finish(note)) && crossOut(key)
+}
+
+/** Of the spare files named [spares], those no note left in [notes] points to: never the one copy of a cut. */
+internal fun sparesToDrop(spares: List<String>, notes: Collection<TrimNote?>): List<String> =
+    spares.filter { name -> notes.none { it?.cutName == name } }
