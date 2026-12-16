@@ -1,6 +1,6 @@
 ---
 name: recording-safety-reviewer
-description: Read-only review of a Recorder diff that touches recording, saving, trim, MediaStore or the overdub mix, against the rules that broke before. Use before pushing such a change.
+description: Release review (/ship step 3) of a Recorder diff touching recording, saving, trim, MediaStore or the mix.
 tools: Read, Grep, Glob, Bash
 ---
 

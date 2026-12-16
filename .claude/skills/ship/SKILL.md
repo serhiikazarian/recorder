@@ -1,11 +1,11 @@
 ---
 name: ship
-description: Put finished Recorder work on main, released or not, and report it to Serj. Use when a change is done and ready to push, or when Serj asks to ship or release.
+description: Push finished Recorder work to main, released or not (or release on Serj's ask), and report to Serj.
 ---
 
 # Ship a change
 
-CLAUDE.md "Check and release" in order; skip no step. Releases are yours to run: Serj never goes to GitHub.
+CLAUDE.md "Push" in order; skip no step. Releases are yours to run: Serj never goes to GitHub.
 
 1. **Look over the diff** for what CI checks (`check.yml`, ~3 min on each push to main): functions under 68 lines,
    sorted imports, 120 columns, blank line around a local `fun`, new words in both `values/` and `values-uk/`. Then
@@ -28,8 +28,8 @@ CLAUDE.md "Check and release" in order; skip no step. Releases are yours to run:
    the phone test `tools/smoke.sh`; CI publishes after the checks). Never poll; `grep -m20` the log.
    - Queued 5+ min: tell Serj, dispatch `check.yml` by hand.
    - Pictures changed on purpose or a style failure: `python3 tools/ci.py main --take`, look at each picture, commit.
-   - Failure the change can't explain (pictures with nothing named, Maven 429, emulator freeze): re-run failed jobs
-     once. Back again: fix or remove that check in its own commit, tell Serj.
+   - Failure the change can't explain (pictures with nothing named, Maven 429, emulator freeze): never re-run; fix
+     or remove that check in its own commit, tell Serj.
    - Real failure: fix in the next commit, push, back to 7.
 8. **Report** in four lines: `<version> is out: <link>` / `On main, out with the next release` / what failed;
    `Changed:` what Serj will notice; `Checked:` what CI and you verified; `Try on the phone:` (after ⋮ > Check for

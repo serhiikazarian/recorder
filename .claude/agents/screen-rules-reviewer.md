@@ -1,6 +1,6 @@
 ---
 name: screen-rules-reviewer
-description: Read-only review of a Recorder diff that touches the screens (ui/, res/, a widget or notification), against the app's screen rules. Use before pushing such a change.
+description: Release review (/ship step 3) of a Recorder diff touching ui/, res/, a widget or notification.
 tools: Read, Grep, Glob, Bash
 ---
 
