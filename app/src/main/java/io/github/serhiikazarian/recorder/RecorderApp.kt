@@ -24,8 +24,8 @@ internal val appScope = CoroutineScope(
 /** Whole settings files of removed features: an early playback setting (1.18-1.19) and marks (1.84-1.87). */
 private val RETIRED_SETTINGS = listOf("playback", "markers")
 
-/** Notification channels no longer used: the playback one before it was folded away (5.31), whose look is fixed. */
-private val RETIRED_CHANNELS = listOf("playback")
+/** Notification channels no longer used, whose look is fixed: playback before 5.31, and its folded-away one (5.31). */
+private val RETIRED_CHANNELS = listOf("playback", "playback_quiet")
 
 class RecorderApp : Application() {
     /** The interface sounds, loaded at start so the screen and the recording service find them ready. */
@@ -39,7 +39,7 @@ class RecorderApp : Application() {
         saveRecordingOnCrash()
         val channels = listOf(
             Triple(RecordingNotification.CHANNEL_ID, R.string.notification_channel, NotificationManager.IMPORTANCE_LOW),
-            Triple(PlaySession.CHANNEL_ID, R.string.playback_channel, NotificationManager.IMPORTANCE_MIN),
+            Triple(PlaySession.CHANNEL_ID, R.string.playback_channel, NotificationManager.IMPORTANCE_LOW),
             Triple(Recorder.PROBLEM_CHANNEL_ID, R.string.problem_channel, NotificationManager.IMPORTANCE_HIGH),
         ).map { (id, name, importance) ->
             NotificationChannel(id, getString(name), importance).apply { setShowBadge(false) }

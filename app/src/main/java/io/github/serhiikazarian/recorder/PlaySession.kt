@@ -30,18 +30,17 @@ private const val ACTIONS = PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PA
 
 /**
  * The recording open in [Player] under the headphones' button: a media session from opening to letting go, and a
- * plain notification only while it plays (Serj's pick, 4.54), off the lock screen, on a minimum-importance channel
- * (Serj, 5.31: "I don't want this notification during playback"). Stock Android raises a foreground service's
- * minimum channel to low on its first post, then keeps whatever the user sets there. No player on the lock screen:
- * Android draws one with a bar and skip buttons that do nothing here (Serj, 3.08: "I don't want this bar at all"). It
- * only mirrors [Player], which calls [show], [update] and [hide]; the button calls back into [Player]. Main thread
- * only.
+ * player notification only while it plays (Serj's pick, 4.54, again 5.38), so the phone's player tile (ColorOS
+ * Control Center) shows it with play and pause (Serj, 5.38: "I want playback notification to rest here"). Asked off
+ * the lock screen (Serj, 3.08: "I don't want this bar at all"), with no length given, so no bar. It only mirrors
+ * [Player], which calls [show], [update] and [hide]; the tile and the headphones' button call back into [Player].
+ * Main thread only.
  */
 internal class PlaySession(context: Context, private val play: () -> Unit, private val pause: () -> Unit) {
     private val context = context.applicationContext
     private var session: MediaSession? = null
 
-    /** The open recording's notification, put in the shade while it plays ([update]). */
+    /** The open recording's player notification, up while it plays ([update]). */
     private var notification: Notification? = null
 
     /**
@@ -81,6 +80,7 @@ internal class PlaySession(context: Context, private val play: () -> Unit, priva
                 .build(),
         )
         notification = Notification.Builder(context, CHANNEL_ID)
+            .setStyle(Notification.MediaStyle().setMediaSession(session.sessionToken))
             .setSmallIcon(R.drawable.ic_wave)
             .setContentTitle(recording.name)
             .setContentIntent(Recorder.openApp(context))
@@ -124,7 +124,7 @@ internal class PlaySession(context: Context, private val play: () -> Unit, priva
     }
 
     companion object {
-        const val CHANNEL_ID = "playback_quiet"
+        const val CHANNEL_ID = "playback_player"
         const val EXTRA_NOTIFICATION = "notification"
         const val NOTIFICATION_ID = 2
         const val TAG = "PlaySession"
