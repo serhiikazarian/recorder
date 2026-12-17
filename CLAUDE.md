@@ -1,6 +1,6 @@
 # Recorder
 
-Android voice recorder (OnePlus 15, ColorOS 17), Kotlin + Compose, module `app`, version in `app/build.gradle.kts`. One rule in one place; history in commits and `release-notes/`. Before changing anything in `app/src`, read `app/src/CLAUDE.md` (code rules, rules that bite, map).
+Android voice recorder (OnePlus 15, ColorOS 17), Kotlin + Compose, module `app`, version in `app/build.gradle.kts`. One rule in one place; history in commits and `release-notes/`. Before changing anything in `app/src`, read `app/src/CLAUDE.md`.
 
 ## Serj (doesn't code, he/him)
 - Plain everyday words, no jargon or code names; brief, step by step; say how long before anything slow.
