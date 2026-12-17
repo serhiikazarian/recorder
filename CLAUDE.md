@@ -2,7 +2,7 @@
 
 Android voice recorder (OnePlus 15, ColorOS 17), Kotlin + Compose, module `app`, version in `app/build.gradle.kts`. One rule in one place; history in commits and `release-notes/`. Before changing anything in `app/src`, read `app/src/CLAUDE.md`.
 
-## Serj (doesn't code, he/him)
+## Serj
 - Plain everyday words, no jargon or code names; brief, step by step; say how long before anything slow.
 - Ask only product choices, before building, on a card: 2–3 ways (best first) + Other, each saying what changes for him; previews for looks; wait. Quote only his words.
 - Code tight, no spaghetti: smallest change that works, reuse, one home per logic, delete what goes dead.
