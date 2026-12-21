@@ -46,6 +46,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -229,7 +230,7 @@ fun RecorderScreen(
         onFinish = actions.recordOnSound,
     )
     // Asked by the discard button, and by a back swipe on the recording, which would otherwise leave the app.
-    var confirmDiscard by remember { mutableStateOf(false) }
+    var confirmDiscard by rememberSaveable { mutableStateOf(false) }
     val askDiscard = { confirmDiscard = true }
     val panes = @Composable {
         Panes(
