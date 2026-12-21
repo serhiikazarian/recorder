@@ -1,0 +1,1 @@
+- A take saved after the app was closed mid-recording, with Start on sound, no longer shows its longer length for a moment before settling.

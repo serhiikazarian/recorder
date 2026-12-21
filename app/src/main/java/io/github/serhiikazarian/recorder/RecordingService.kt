@@ -144,11 +144,13 @@ class RecordingService : Service() {
         scope.cancel()
         // Normally already idle; this covers the system tearing the service down.
         finish(Finish.KEEP)
-        // A take still being written keeps the CPU awake till it is, though the service goes.
+        // A take still being written keeps the CPU awake till it is, though the service goes: only its lock is kept
+        // meanwhile, not the service. Not counted, so a release when no longer held does nothing.
         val left = saves.toList()
+        val lock = wakeLock
         appScope.launch {
             left.joinAll()
-            releaseCpu()
+            lock?.release()
         }
         super.onDestroy()
     }

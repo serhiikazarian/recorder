@@ -213,10 +213,10 @@ object Takes {
      * cannot be told for certain right now (storage still mounting after a reboot) stays noted for the next
      * start. One that [PLAIN_AFTER_STARTS] starts could not finish is no longer tried the same way for ever, unseen:
      * its file is written the plain way, and the user is told. A take cut off is listed as being saved meanwhile, and
-     * once kept the user is told it was cut off, rather than finding it there unexplained. Blocking: call off the main
-     * thread.
+     * once kept the user is told it was cut off, rather than finding it there unexplained; its wait before the sound
+     * is cut before its card lands, as on Stop. Blocking: call off the main thread.
      */
-    internal fun settleUnfinished(context: Context, uri: Uri, step: Step) {
+    internal suspend fun settleUnfinished(context: Context, uri: Uri, step: Step) {
         val prefs = Recordings.prefs(context)
         val tries = prefs.getInt(KEY_TRIES + uri, 0)
         val head = prefs.getLong(KEY_HEAD + uri, 0)
@@ -227,7 +227,7 @@ object Takes {
         val settled = try {
             settle(step, file).also { ok ->
                 if (ok) journal(context).clear(uri.toString())
-                if (file.published) cutHead(context, uri, file.target, head)
+                if (file.published) cutHead(context, uri, file.target, head)?.await()
             }
         } finally {
             if (cutOff) Recordings.doneSaving(uri)
