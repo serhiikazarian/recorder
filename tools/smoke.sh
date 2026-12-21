@@ -27,7 +27,12 @@ tell() {
   adb shell uiautomator dump /sdcard/screen.xml >/dev/null 2>&1 || true
   adb shell cat /sdcard/screen.xml 2>/dev/null | grep -o 'content-desc="[^"]*"\|text="[^"]*"' | grep -v '""' || true
   echo "--- the app's log:"
-  adb logcat -d | grep -E "RecordingService|Recorder|Takes|WavTake|AndroidRuntime" | tail -30 || true
+  # Not the launcher's: its app list names Recorder on every redraw and filled the 30 lines with nothing (5.41).
+  adb logcat -d | grep -E "RecordingService|Recorder|Takes|WavTake|AndroidRuntime" |
+    grep -vE "AlphabeticalAppsList|AlphabeticIndexCompat" | tail -30 || true
+  echo "--- the recording service, as Android holds it:"
+  adb shell dumpsys activity services $pkg/.RecordingService |
+    grep -E "ServiceRecord|isForeground|startRequested|bindings|executeNesting" || true
   adb shell df -h /data /sdcard || true
 }
 
