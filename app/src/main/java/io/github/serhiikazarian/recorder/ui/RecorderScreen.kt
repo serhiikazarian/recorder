@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.displayCutout
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -51,11 +50,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import io.github.serhiikazarian.recorder.BackgroundStatus
 import io.github.serhiikazarian.recorder.R
@@ -230,7 +231,7 @@ fun RecorderScreen(
     // Asked by the discard button, and by a back swipe on the recording, which would otherwise leave the app.
     var confirmDiscard by remember { mutableStateOf(false) }
     val askDiscard = { confirmDiscard = true }
-    val panes = @Composable { modifier: Modifier ->
+    val panes = @Composable {
         Panes(
             active = active,
             levels = levels,
@@ -244,7 +245,6 @@ fun RecorderScreen(
             initialSearch = initialSearch,
             countdown = countdown,
             askDiscard = askDiscard,
-            modifier = modifier,
         )
     }
     val screen = Modifier
@@ -254,18 +254,38 @@ fun RecorderScreen(
         .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout))
     // Turned sideways, the controls move to the side like a camera's, so the short screen
     // is left to the recordings.
-    if (LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE) {
-        Row(screen) {
-            panes(Modifier.weight(1f).fillMaxHeight())
-            ControlBar(active, countdown, actions, askDiscard, vertical = true)
-        }
-    } else {
-        Column(screen) {
-            panes(Modifier.weight(1f).fillMaxWidth())
-            ControlBar(active, countdown, actions, askDiscard, vertical = false)
+    val sideways = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    PanesAndBar(sideways, screen, panes) { ControlBar(active, countdown, actions, askDiscard, vertical = sideways) }
+    if (confirmDiscard) DiscardDialog(actions.discard) { confirmDiscard = false }
+}
+
+/**
+ * The [panes] with the [bar] under them or, [sideways], beside them. Both stay in one place on the screen's tree
+ * either way, so turning the phone keeps what they had open: a dialog, the selection, the search.
+ */
+@Composable
+private fun PanesAndBar(
+    sideways: Boolean,
+    modifier: Modifier,
+    panes: @Composable () -> Unit,
+    bar: @Composable () -> Unit,
+) {
+    Layout(
+        content = {
+            panes()
+            bar()
+        },
+        modifier = modifier,
+    ) { (panesPart, barPart), constraints ->
+        val barShown = barPart.measure(constraints.copy(minWidth = 0, minHeight = 0))
+        val width = constraints.maxWidth - if (sideways) barShown.width else 0
+        val height = constraints.maxHeight - if (sideways) 0 else barShown.height
+        val panesShown = panesPart.measure(Constraints.fixed(width.coerceAtLeast(0), height.coerceAtLeast(0)))
+        layout(constraints.maxWidth, constraints.maxHeight) {
+            panesShown.place(0, 0)
+            barShown.place(if (sideways) panesShown.width else 0, if (sideways) 0 else panesShown.height)
         }
     }
-    if (confirmDiscard) DiscardDialog(actions.discard) { confirmDiscard = false }
 }
 
 /** The library or the recording in progress, with the countdown and messages on top. */
@@ -283,9 +303,8 @@ private fun Panes(
     initialSearch: String?,
     countdown: Countdown,
     askDiscard: () -> Unit,
-    modifier: Modifier = Modifier,
 ) {
-    Box(modifier) {
+    Box {
         AnimatedContent(
             // An overdub keeps the list on screen, with its backing recording marked.
             targetState = active.takeIf { playback.overdubId == null },

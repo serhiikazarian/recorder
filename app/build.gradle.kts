@@ -174,7 +174,9 @@ ktlint {
 
 // YAMNet, Google's sound recogniser (Apache-2.0, AudioSet's 521 kinds of sound), for SoundTags and the overdub's voice
 // check: fetched when the app is built rather than kept in git, checked against its known hash, and its names of
-// sounds taken from inside it (a .tflite carries them as a zip at its end).
+// sounds taken from inside it (a .tflite carries them as a zip at its end). Kept in the build cache, so CI fetches
+// it once, not in every job; a server that stalls fails the build in half a minute rather than hanging it.
+@CacheableTask
 abstract class FetchYamnet : DefaultTask() {
     @get:Input abstract val url: Property<String>
 
@@ -184,7 +186,11 @@ abstract class FetchYamnet : DefaultTask() {
 
     @TaskAction
     fun fetch() {
-        val bytes = URI(url.get()).toURL().openStream().use { it.readBytes() }
+        val connection = URI(url.get()).toURL().openConnection().apply {
+            connectTimeout = 30_000
+            readTimeout = 30_000
+        }
+        val bytes = connection.getInputStream().use { it.readBytes() }
         val digest = MessageDigest.getInstance("SHA-256").digest(bytes)
         val hash = digest.joinToString("") { "%02x".format(it) }
         check(hash == sha256.get()) { "YAMNet's model is not the one expected: sha256 $hash" }

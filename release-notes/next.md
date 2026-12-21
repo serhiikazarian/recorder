@@ -1,0 +1,5 @@
+- Turning the phone keeps what you had open: a Rename or Trim box, the recordings you selected, the search.
+- Deleting several recordings while one is being trimmed no longer deletes that one after Android's prompt.
+- A recording whose trim was cut off is always offered again, even if you left the app right after opening it.
+- Files copied in with capital endings (.WAV, .M4A) show their names without them.
+- On Android 12, the first start no longer asks about notifications, which need no asking there.

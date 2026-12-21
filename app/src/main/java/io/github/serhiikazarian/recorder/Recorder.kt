@@ -53,10 +53,11 @@ sealed interface RecState {
 
 /**
  * Time captured so far: what was recorded before the last resume, plus the current run if
- * one is going. Separate from [RecState.Active] so it can be tested without Android.
+ * one is going; never below nothing, though a start on sound counts back from its sound. Separate from
+ * [RecState.Active] so it can be tested without Android.
  */
 internal fun capturedMs(accumulatedMs: Long, resumedAt: Long?, now: Long): Long =
-    accumulatedMs + (resumedAt?.let { (now - it).coerceAtLeast(0) } ?: 0L)
+    (accumulatedMs + (resumedAt?.let { (now - it).coerceAtLeast(0) } ?: 0L)).coerceAtLeast(0)
 
 /**
  * How much of an overdub's backing, [lengthMs] long, has played once the take has captured [capturedMs], 0..1:

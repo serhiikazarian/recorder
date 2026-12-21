@@ -20,6 +20,10 @@ class CapturedTimeTest {
         assertEquals(42_000L, capturedMs(42_000, resumedAt = 100_000, now = 99_500))
 
     @Test
+    fun aStartOnSoundAheadOfTheClockNeverShowsBelowNothing() =
+        assertEquals(0L, capturedMs(-300, resumedAt = 100_000, now = 100_200))
+
+    @Test
     fun pauseThenResumeAddsUp() {
         // 10 s recorded, paused, then 4 s more after resuming.
         val atPause = capturedMs(0, resumedAt = 1_000, now = 11_000)

@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.ClipData
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -131,9 +132,11 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 Trims.stuckTrim.filter { it.isNotEmpty() }.collect { ids ->
+                    // Once the list is read: a screen gone meanwhile leaves them to be asked about when it is back.
+                    val listed = viewModel.listed()
                     Trims.asked(ids)
                     // The app's own apart, tried again at once: a no to the prompt opens only those it asked about.
-                    viewModel.listed().filter { it.id in ids }.partition { it.owned }.toList()
+                    listed.filter { it.id in ids }.partition { it.owned }.toList()
                         .filter { it.isNotEmpty() }
                         .forEach { changing(it, Change(Change.What.FINISH_TRIM, it.map { recording -> recording.id })) }
                 }
@@ -368,10 +371,14 @@ class MainActivity : ComponentActivity() {
         if (missing.isNotEmpty()) permissionLauncher.launch(missing)
     }
 
-    /** What recording still needs asked for: the microphone, and notifications the first time only. */
+    /**
+     * What recording still needs asked for: the microphone, and notifications the first time only, from Android 13:
+     * before it, they need no asking.
+     */
     private fun recordingPermissions(): Array<String> {
         val prefs = getPreferences(MODE_PRIVATE)
-        val askNotifications = !hasPermission(Manifest.permission.POST_NOTIFICATIONS) &&
+        val askNotifications = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            !hasPermission(Manifest.permission.POST_NOTIFICATIONS) &&
             !prefs.getBoolean(KEY_ASKED_NOTIFICATIONS, false)
         if (askNotifications) prefs.edit().putBoolean(KEY_ASKED_NOTIFICATIONS, true).apply()
         return listOfNotNull(

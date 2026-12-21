@@ -36,10 +36,15 @@ internal object SaveAhead {
             val mix = Mixdown.read(context, uri)
             if ((!wav.exists() && !raw.exists()) || mix?.alone == false) return
             val fd = Recordings.openForWriting(context, uri)
-            val writer = when {
-                mix != null -> MusicWriter(wav, fd.fileDescriptor, mix.wav)
-                wav.exists() -> WavWriter(wav, fd.fileDescriptor)
-                else -> AacWriter(raw, fd.fileDescriptor)
+            val writer = try {
+                when {
+                    mix != null -> MusicWriter(wav, fd.fileDescriptor, mix.wav)
+                    wav.exists() -> WavWriter(wav, fd.fileDescriptor)
+                    else -> AacWriter(raw, fd.fileDescriptor)
+                }
+            } catch (e: Exception) {
+                fd.close()
+                throw e
             }
             takes[uri] = Ahead(fd, writer)
         } catch (e: Exception) {

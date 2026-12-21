@@ -431,8 +431,10 @@ object Recordings {
 
     internal fun extension(wav: Boolean) = if (wav) WAV_EXTENSION else EXTENSION
 
-    /** A file name without its .m4a or .wav. */
-    internal fun baseName(fileName: String) = fileName.removeSuffix(EXTENSION).removeSuffix(WAV_EXTENSION)
+    /** A file name without its .m4a or .wav, in any case: one copied in may be named Idea.WAV. */
+    internal fun baseName(fileName: String) = fileName.withoutEnd(EXTENSION).withoutEnd(WAV_EXTENSION)
+
+    private fun String.withoutEnd(end: String) = if (endsWith(end, ignoreCase = true)) dropLast(end.length) else this
 
     /** The type to share [recordings] as: theirs, or any sound when they are of both kinds. */
     fun shareType(recordings: List<Recording>): String = when {

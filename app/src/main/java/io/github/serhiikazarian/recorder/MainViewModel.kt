@@ -308,8 +308,8 @@ class MainViewModel(private val app: Application, private val kept: SavedStateHa
             return null
         }
         // Kept in the screen's saved state: a screen rebuilt under the prompt (the phone turned, dark mode, the app
-        // cleared from memory) still carries it out.
-        kept[KEY_WAITING] = change.toBundle()
+        // cleared from memory) still carries it out. Not the busy ones: a yes never deletes one said to stay.
+        kept[KEY_WAITING] = change.copy(ids = recordings.map { it.id }).toBundle()
         return if (delete) Recordings.deleteRequest(app, locked) else Recordings.writeRequest(app, locked)
     }
 
@@ -386,7 +386,13 @@ class MainViewModel(private val app: Application, private val kept: SavedStateHa
 }
 
 /** A change to recordings, kept as data while it waits on Android's prompt ([MainViewModel.change]). */
-class Change(val what: What, val ids: List<Long>, val name: String = "", val startMs: Long = 0, val endMs: Long = 0) {
+data class Change(
+    val what: What,
+    val ids: List<Long>,
+    val name: String = "",
+    val startMs: Long = 0,
+    val endMs: Long = 0,
+) {
     enum class What { BOOKMARK, RENAME, TRIM, DELETE, FINISH_TRIM }
 
     fun toBundle() = Bundle().apply {
