@@ -53,9 +53,6 @@
         </aapt:attr>
     </path>
     <path
-        android:pathData="M42,22.9H66A0.7,0.7 0 0,1 66.7,23.6V23.6A0.7,0.7 0 0,1 66,24.3H42A0.7,0.7 0 0,1 41.3,23.6V23.6A0.7,0.7 0 0,1 42,22.9Z"
-        android:fillColor="#F2FFFFFF" />
-    <path
         android:pathData="M42.8,83.1H65.2A0.5,0.5 0 0,1 65.7,83.6V83.6A0.5,0.5 0 0,1 65.2,84.1H42.8A0.5,0.5 0 0,1 42.3,83.6V83.6A0.5,0.5 0 0,1 42.8,83.1Z"
         android:fillColor="#595E5F66" />
     <path

@@ -1,0 +1,1 @@
+- The thin white stripe across the top of the recorder picture (the lock screen, the player tile and the app icon) is gone.
