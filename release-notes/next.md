@@ -3,3 +3,4 @@
 - A recording whose trim was cut off is always offered again, even if you left the app right after opening it.
 - Files copied in with capital endings (.WAV, .M4A) show their names without them.
 - On Android 12, the first start no longer asks about notifications, which need no asking there.
+- While Start on sound is listening, the widget and the notification show 0:00 standing still, rather than counting up and jumping back when the sound comes.

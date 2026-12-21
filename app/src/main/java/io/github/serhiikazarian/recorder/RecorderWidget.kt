@@ -45,8 +45,8 @@ class RecorderWidget : AppWidgetProvider() {
                 }
 
                 is RecState.Active -> {
-                    if (state.paused) {
-                        views.showStaticTime(formatClock(state.elapsedMs()))
+                    if (state.still) {
+                        views.showStaticTime(formatClock(state.shownMs()))
                     } else {
                         views.showRunningTime(SystemClock.elapsedRealtime() - state.elapsedMs())
                     }

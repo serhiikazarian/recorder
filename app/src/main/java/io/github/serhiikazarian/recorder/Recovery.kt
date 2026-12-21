@@ -27,10 +27,11 @@ private const val LENGTH_SLACK_SHARE = 50
 
 /**
  * Whether a file just written, playing [writtenMs], is as long as it should be, [expectedMs]: only then may it take
- * the place of what it was written from (a raw take, or the recording a trim rewrites). An unreadable one plays 0.
+ * the place of what it was written from (a raw take, or the recording a trim rewrites). An unreadable one plays 0,
+ * and never agrees, however short it should be.
  */
 internal fun lengthAgrees(writtenMs: Long, expectedMs: Long): Boolean =
-    abs(writtenMs - expectedMs) <= LENGTH_SLACK_MS + expectedMs / LENGTH_SLACK_SHARE
+    writtenMs > 0 && abs(writtenMs - expectedMs) <= LENGTH_SLACK_MS + expectedMs / LENGTH_SLACK_SHARE
 
 /**
  * How long a recording's card says it is: [listedMs], what it was listed with from Stop ([Recordings.listAsSaving]),

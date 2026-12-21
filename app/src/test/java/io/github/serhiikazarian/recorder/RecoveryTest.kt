@@ -464,6 +464,8 @@ class RecoveryTest {
         assertTrue(lengthAgrees(writtenMs = 103_000, expectedMs = 100_000))
         assertFalse(lengthAgrees(writtenMs = 96_999, expectedMs = 100_000))
         assertFalse("a file that cannot be read plays 0 ms", lengthAgrees(writtenMs = 0, expectedMs = 5_000))
+        assertFalse("even for a take of under a second", lengthAgrees(writtenMs = 0, expectedMs = 800))
+        assertTrue(lengthAgrees(writtenMs = 790, expectedMs = 800))
     }
 
     @Test

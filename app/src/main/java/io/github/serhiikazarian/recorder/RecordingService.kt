@@ -253,6 +253,7 @@ class RecordingService : Service() {
         val active = state.value as? RecState.Active ?: return
         val take = jobs ?: return
         mutableState.value = active.copy(listening = true)
+        publish()
         Takes.noteDiscard(this, active.uri)
         soundWait = scope.launch(take) {
             val at = withTimeoutOrNull(LISTEN_MS) { awaitSound(applicationContext, music = active.music) }
@@ -709,7 +710,7 @@ class RecordingService : Service() {
     }
 
     private fun notifyTime(active: RecState.Active) {
-        val notification = RecordingNotification.recording(this, paused = active.paused, elapsedMs = active.elapsedMs())
+        val notification = RecordingNotification.recording(this, paused = active.paused, elapsedMs = active.shownMs())
         getSystemService(NotificationManager::class.java).notify(RecordingNotification.ID, notification)
     }
 
@@ -719,11 +720,11 @@ class RecordingService : Service() {
      */
     private suspend fun tickNotification() {
         while (true) {
-            // Paused, the time stands still: wait for it to run again rather than wake for nothing.
-            val active = state.first { it !is RecState.Active || !it.paused } as? RecState.Active ?: break
+            // Paused or listening, the time stands still: wait for it to run again rather than wake for nothing.
+            val active = state.first { it !is RecState.Active || !it.still } as? RecState.Active ?: break
             delay(SECOND_MS - active.elapsedMs() % SECOND_MS)
             val now = state.value as? RecState.Active ?: break
-            if (!now.paused) notifyTime(now)
+            if (!now.still) notifyTime(now)
         }
     }
 

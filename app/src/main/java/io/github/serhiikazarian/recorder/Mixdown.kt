@@ -78,9 +78,13 @@ internal object Mixdown {
     private const val TAG = "Mixdown"
 
     /** Starts the note of the overdub [uri], before it records. Throws if it could not be written. */
-    fun begin(context: Context, uri: Uri, note: MixNote) = Takes.mixFile(context, uri).writeText(note.head())
+    fun begin(context: Context, uri: Uri, note: MixNote) =
+        synchronized(noting) { Takes.mixFile(context, uri).writeText(note.head()) }
 
-    /** Keeps the note's lines whole; apart from [prepare]'s lock, so a decoding backing never holds up the timing. */
+    /**
+     * Keeps the note's lines whole, written and read; apart from [prepare]'s lock, so a decoding backing never holds
+     * up the timing.
+     */
     private val noting = Any()
 
     /** How much of its backing, in µs, each overdub being saved needs, by take: a decoding under way stops there. */
@@ -119,30 +123,33 @@ internal object Mixdown {
     }
 
     /** The note of the overdub [uri]; null for any other take. Throws when it is there but cannot be read. */
-    fun read(context: Context, uri: Uri): MixNote? =
+    fun read(context: Context, uri: Uri): MixNote? = synchronized(noting) {
         Takes.mixFile(context, uri).takeIf { it.exists() }?.let { MixNote.decode(it.readText()) }
+    }
 
     /**
      * Decodes the overdub [uri]'s backing ([note]) once, into [Takes.backingFile]: started with the take, so Stop
      * finds it ready, and [write] waits for one under way, which stops once past what the save needs ([neededUs]).
-     * One whose take was discarded (its note gone) stops and is not kept. Throws if it cannot. Blocking.
+     * One whose take was discarded or already saved (its note gone) is not begun, or stops, and is not kept. Throws
+     * if it cannot. Blocking.
      */
     @Synchronized
     fun prepare(context: Context, uri: Uri, note: MixNote): File {
         val file = Takes.backingFile(context, uri)
         if (file.exists()) return file
+        val mix = Takes.mixFile(context, uri)
+        check(mix.exists()) { "No take for $file" }
         // Whole or not there at all: a kill halfway leaves only the part.
         val part = File(file.path + PART_EXTENSION)
-        val mix = Takes.mixFile(context, uri)
         try {
             decode(context, Uri.parse(note.backing), part) { timeUs ->
                 timeUs <= (neededUs[uri] ?: Long.MAX_VALUE) && mix.exists()
             }
+            check(mix.exists() && part.renameTo(file)) { "Could not keep $file" }
         } finally {
-            // A discarded take's backing is not kept.
-            if (!mix.exists()) part.delete()
+            // One not kept, stopped or failed, leaves nothing behind.
+            part.delete()
         }
-        check(mix.exists() && part.renameTo(file)) { "Could not keep $file" }
         return file
     }
 

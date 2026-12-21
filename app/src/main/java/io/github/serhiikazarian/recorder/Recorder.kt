@@ -48,6 +48,12 @@ sealed interface RecState {
         val paused: Boolean get() = resumedAt == null
 
         fun elapsedMs(now: Long = SystemClock.elapsedRealtime()): Long = capturedMs(accumulatedMs, resumedAt, now)
+
+        /** The time stands still where it shows: paused, or still [listening], when it would only jump back after. */
+        val still: Boolean get() = paused || listening
+
+        /** The time to show: none yet while [listening], as the take's time starts at its sound. */
+        fun shownMs(): Long = if (listening) 0 else elapsedMs()
     }
 }
 
@@ -199,9 +205,10 @@ object Recorder {
         context.startService(intent)
         true
     } catch (e: RuntimeException) {
-        // IllegalStateException when the system considers us in the background.
+        // IllegalStateException when the system considers us in the background. Only a start is worth saying: while a
+        // take records the app is not in the background, so a stop or a pause refused had nothing left to stop.
         Log.w(TAG, "Android refused ${intent.action}", e)
-        notify(context, R.string.error_start)
+        if (intent.action == ACTION_START) notify(context, R.string.error_start)
         false
     }
 }
