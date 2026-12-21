@@ -227,7 +227,8 @@ object Takes {
         val settled = try {
             settle(step, file).also { ok ->
                 if (ok) journal(context).clear(uri.toString())
-                if (file.published) cutHead(context, uri, file.target, head)?.await()
+                // A cut that fails leaves the wait in, and never stops the other takes being settled.
+                if (file.published) cutHead(context, uri, file.target, head)?.let { runCatching { it.await() } }
             }
         } finally {
             if (cutOff) Recordings.doneSaving(uri)
