@@ -464,8 +464,13 @@ class RecoveryTest {
         assertTrue(lengthAgrees(writtenMs = 103_000, expectedMs = 100_000))
         assertFalse(lengthAgrees(writtenMs = 96_999, expectedMs = 100_000))
         assertFalse("a file that cannot be read plays 0 ms", lengthAgrees(writtenMs = 0, expectedMs = 5_000))
-        assertFalse("even for a take of under a second", lengthAgrees(writtenMs = 0, expectedMs = 800))
-        assertTrue(lengthAgrees(writtenMs = 790, expectedMs = 800))
+    }
+
+    /** 5.39 and before took a file that plays 0 for a take of up to about a second, and let its raw take go. */
+    @Test
+    fun anUnreadableFileNeverAgreesHoweverShortTheTake() {
+        assertFalse(lengthAgrees(writtenMs = 0, expectedMs = 800))
+        assertTrue("a short one that plays agrees", lengthAgrees(writtenMs = 790, expectedMs = 800))
     }
 
     @Test
